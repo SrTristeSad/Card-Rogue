@@ -4,6 +4,10 @@ const Catalog = preload("res://scripts/duel/cards.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
+const Actor = preload("res://scripts/actor.gd")
+const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg")]
+const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick"}
+var anim_state: Array[String] = ["idle","idle"]
 var tower_number: int = 0
 var tower_floor: int = 0
 var tower_route: Array = []
@@ -199,6 +203,7 @@ func begin_encounter(slot: int) -> void:
  unlocked_reward = false
  status = "Escolha um ataque ou prepare uma reacao."
  event_cursor = 0
+ anim_state = ["idle","idle"]
  render()
 
 func save_result() -> void:
@@ -236,6 +241,7 @@ func render() -> void:
  if tower_number>0:
   line(root,"TORRE %d | %s %d/4" % [tower_number,"Chefe" if tower_floor==3 else "Encontro",tower_floor+1],20)
  line(root,"%s: %d/%d HP | Energia %d | Mao %d | Reacoes ocultas %d/3" % [rival_name,enemy.hp,enemy.max_hp,enemy.energy,enemy.hand_count,enemy.field_count],22)
+ add_arena(own,enemy)
  var field = HBoxContainer.new()
  root.add_child(field)
  for i in range(3):
@@ -246,6 +252,17 @@ func render() -> void:
   var box: Label = line(field,slot,17)
   box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  line(root,"Mao %d/7 | Monte %d | 1 compra por turno" % [own.hand.size(),own.draw_count],18)
+ if game.winner!=-1:
+  save_result()
+ var controls = HBoxContainer.new()
+ root.add_child(controls)
+ if game.winner==-1:
+  action(controls,"Encerrar turno",enemy_turn)
+ else:
+  if result_saved and tower_number>0 and tower_floor<3 and game.winner==0:
+   action(controls,"Proximo encontro",next_tower_floor)
+  action(controls,"Voltar aos campeoes",show_selection,not result_saved)
+ action(controls,"Voltar ao menu",leave)
  var hand = GridContainer.new()
  hand.columns = 4
  hand.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -254,10 +271,31 @@ func render() -> void:
   var id: String = own.hand[i]
   var c: Dictionary = Catalog.DATA[id]
   var why: String = game.invalid_reason(0,i)
+  var panel = PanelContainer.new()
+  panel.custom_minimum_size = Vector2(260,135)
+  panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  var border = StyleBoxFlat.new()
+  border.bg_color = Color("232c3a") if why.is_empty() else Color("1c222d")
+  border.border_color = Color("bb9155") if c.type!="reaction" else Color("658fbd")
+  border.set_border_width_all(2)
+  border.set_corner_radius_all(6)
+  border.content_margin_left = 8
+  border.content_margin_right = 8
+  border.content_margin_top = 6
+  border.content_margin_bottom = 6
+  panel.add_theme_stylebox_override("panel",border)
+  hand.add_child(panel)
   var card_box = VBoxContainer.new()
-  card_box.custom_minimum_size = Vector2(280,135)
-  card_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-  hand.add_child(card_box)
+  panel.add_child(card_box)
+  var icon_key: String = c.effect if c.type=="reaction" else c.type
+  var icon_path: String = "res://assets/cards/"+str(PORTRAITS[icon_key])+".png"
+  if ResourceLoader.exists(icon_path):
+   var portrait = TextureRect.new()
+   portrait.texture = load(icon_path) as Texture2D
+   portrait.custom_minimum_size = Vector2(0,52)
+   portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+   portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+   card_box.add_child(portrait)
   line(card_box,"%s | Nv.%d | %d energia" % [c.name,c.level,c.cost],19)
   line(card_box,description(id),16)
   action(card_box,("Preparar" if c.type=="reaction" else "Atacar") if why.is_empty() else why,play_card.bind(i),not why.is_empty())
@@ -273,29 +311,30 @@ func render() -> void:
   else:
    line(root,"Falha ao salvar XP. "+profile.error_message,18)
    action(root,"Tentar salvar novamente",render)
- var controls = HBoxContainer.new()
- root.add_child(controls)
- if game.winner==-1:
-  action(controls,"Encerrar turno",enemy_turn)
- else:
-  if result_saved and tower_number>0 and tower_floor<3 and game.winner==0:
-   action(controls,"Proximo encontro",next_tower_floor)
-  action(controls,"Voltar aos campeoes",show_selection,not result_saved)
- action(controls,"Voltar ao menu",leave)
+
 
 func collect_events() -> void:
  var lines: Array[String] = []
+ anim_state = ["idle","idle"]
  while event_cursor<game.events.size():
   var event: Dictionary = game.events[event_cursor]
   event_cursor += 1
   var who: String = "Voce" if int(event.side)==0 else "Inimigo"
   match event.type:
    "prepared": lines.append(who+" preparou uma reacao")
-   "attack": lines.append(who+" usou "+str(Catalog.DATA[event.id].name))
-   "reaction": lines.append(who+" ativou "+str(Catalog.DATA[event.id].name))
-   "damage": lines.append("%s perdeu %d HP" % [who,event.amount])
+   "attack":
+    anim_state[int(event.side)] = "special" if Catalog.DATA[event.id].type=="combo" else "attack"
+    lines.append(who+" usou "+str(Catalog.DATA[event.id].name))
+   "reaction":
+    anim_state[int(event.side)] = "special"
+    lines.append(who+" ativou "+str(Catalog.DATA[event.id].name))
+   "damage":
+    if int(event.amount)>0:
+     anim_state[int(event.side)] = "hurt"
+    lines.append("%s perdeu %d HP" % [who,event.amount])
    "expired": lines.append(who+" perdeu reacao expirada")
    "fatigue": lines.append(who+" sofreu fadiga")
+   "overflow": lines.append(who+" descartou compra: mao cheia")
    "heal": lines.append("%s recuperou %d HP" % [who,event.amount])
    "critical": lines.append(who+" acertou um critico")
  if game.winner!=-1:
@@ -499,3 +538,48 @@ func next_tower_floor() -> void:
   return
  tower_floor += 1
  begin_encounter(selected_slot)
+
+func add_arena(own: Dictionary,enemy: Dictionary) -> void:
+ var arena = Control.new()
+ arena.custom_minimum_size = Vector2(0,158)
+ arena.clip_contents = true
+ root.add_child(arena)
+ var backdrop = TextureRect.new()
+ backdrop.texture = ARENAS[clampi(tower_number-1,0,2)]
+ backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+ backdrop.stretch_mode = TextureRect.STRETCH_SCALE
+ backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+ backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ arena.add_child(backdrop)
+ var player_id: String = "wizard" if champion=="mage" else ("demon" if champion=="renegade" else "warrior")
+ var enemy_id: String = "wizard" if rival=="mage" else "warrior"
+ if tower_number>0:
+  var id: String = tower_route[tower_floor]
+  enemy_id = str({"blood":"blood","demon":"demon","sentinel":"warrior","acolyte":"wizard","hunter":"warrior","boss":"warrior" if tower_number==1 else ("wizard" if tower_number==2 else "demon")}[id])
+ for side in range(2):
+  var sprite = Actor.new()
+  arena.add_child(sprite)
+  sprite.configure(player_id if side==0 else enemy_id,side==1)
+  sprite.scale *= 0.45
+  sprite.position = Vector2(270 if side==0 else 875,136)
+  sprite.act("death" if game.winner==1-side else anim_state[side])
+ var bars = HBoxContainer.new()
+ bars.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+ bars.offset_left = 18
+ bars.offset_right = -18
+ bars.offset_top = 5
+ bars.add_theme_constant_override("separation",32)
+ arena.add_child(bars)
+ for state in [own,enemy]:
+  var bar = ProgressBar.new()
+  bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  bar.custom_minimum_size = Vector2(0,18)
+  bar.max_value = float(state.max_hp)
+  bar.value = float(state.hp)
+  bar.show_percentage = false
+  var fill = StyleBoxFlat.new()
+  fill.bg_color = Color("b64e50")
+  fill.set_corner_radius_all(3)
+  bar.add_theme_stylebox_override("fill",fill)
+  bars.add_child(bar)
