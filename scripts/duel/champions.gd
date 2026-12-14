@@ -1,7 +1,10 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const SAVE_PATH = "user://champions.save"
-const VERSION = 2
+const VERSION = 3
+const FREE_CLASSES = ["warrior","mage"]
+const CLASS_PRICES = {"hunter":1500,"samurai":2500}
+const TOWER_COUNT = 3
 const MAX_LEVEL = 25
 const MAX_GOLD = 9999999
 const ATTR_LIMIT = 15
@@ -9,7 +12,7 @@ const ATTRS = ["strength","intelligence","resistance","vitality","recovery","ene
 const NAMES = {"strength":"Forca","intelligence":"Inteligencia","resistance":"Resistencia","vitality":"Vitalidade","recovery":"Recuperacao","energy":"Energia","precision":"Precisao","agility":"Agilidade","cunning":"Astucia","technique":"Tecnica"}
 const CLASS_NAMES = {"warrior":"Guerreiro","mage":"Mago","renegade":"Renegado","hunter":"Cacadora","samurai":"Samurai"}
 const BASE_HP = {"warrior":72,"mage":62,"renegade":66,"hunter":64,"samurai":68}
-var data: Dictionary = {"version":VERSION,"slots":[{},{}],"gold":250,"collection":Catalog.starter_collection()}
+var data: Dictionary = {"version":VERSION,"slots":[{},{}],"gold":250,"collection":Catalog.starter_collection(),"unlocked":FREE_CLASSES.duplicate(),"tower_cleared":0}
 var error_message: String = ""
 var readable: bool = true
 var path: String = SAVE_PATH
@@ -51,6 +54,15 @@ func valid_profile(raw: Variant) -> bool:
  for id in Catalog.starter_collection():
   if int(raw.collection.get(id,0))<int(Catalog.starter_collection()[id]):
    return false
+ if not raw.get("unlocked") is Array or not raw.get("tower_cleared") is int or raw.tower_cleared<0 or raw.tower_cleared>TOWER_COUNT:
+  return false
+ if not raw.unlocked.has("warrior") or not raw.unlocked.has("mage"):
+  return false
+ for id in raw.unlocked:
+  if not CLASS_NAMES.has(id) or raw.unlocked.count(id)!=1:
+   return false
+ if raw.tower_cleared==TOWER_COUNT and not raw.unlocked.has("renegade"):
+  return false
  var seen: Array[String] = []
  for entry in raw.slots:
   if not entry is Dictionary:
@@ -58,6 +70,8 @@ func valid_profile(raw: Variant) -> bool:
   if entry.is_empty():
    continue
   if not entry.get("id") is String or entry.id.is_empty() or seen.has(entry.id) or not CLASS_NAMES.has(entry.get("class")):
+   return false
+  if not raw.unlocked.has(entry["class"]):
    return false
   seen.append(entry.id)
   if not entry.get("xp") is int or entry.xp<0 or entry.xp>threshold(MAX_LEVEL):
@@ -97,6 +111,13 @@ func load_profile() -> bool:
    error_message = "Falha ao migrar campeoes; arquivo original preservado."
    return false
   return true
+ if raw is Dictionary and raw.get("version")==2:
+  raw = migrate_v2(raw)
+  if raw==null or not write_profile(raw):
+   readable = false
+   error_message = "Falha ao migrar perfil v2; arquivo original preservado."
+   return false
+  return true
  if not valid_profile(raw):
   readable = false
   error_message = "Arquivo de campeoes invalido; preservado."
@@ -123,7 +144,7 @@ func write_profile(candidate: Dictionary) -> bool:
  return true
 
 func create_champion(slot: int, hero: String) -> bool:
- if slot<0 or slot>=2 or not data.slots[slot].is_empty() or not CLASS_NAMES.has(hero):
+ if slot<0 or slot>=2 or not data.slots[slot].is_empty() or not CLASS_NAMES.has(hero) or not data.unlocked.has(hero):
   return false
  var next: Dictionary = data.duplicate(true)
  next.slots[slot] = {"id":Crypto.new().generate_random_bytes(16).hex_encode(),"class":hero,"xp":0,"attributes":empty_attributes(),"last_duel":"","deck":Catalog.DECKS[hero].duplicate()}
@@ -146,7 +167,7 @@ func delete_champion(slot: int, identity: String) -> bool:
  next.slots[slot] = {}
  return write_profile(next)
 
-func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligible_loss: bool) -> int:
+func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligible_loss: bool, tower: int = 0, floor_index: int = -1) -> int:
  if slot<0 or slot>=2 or duel_id.is_empty():
   return -1
  var entry: Dictionary = data.slots[slot]
@@ -154,12 +175,22 @@ func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligib
   return -1
  if entry.last_duel==duel_id:
   return 0
- var earned: int = 40 if won else (10 if eligible_loss else 0)
+ if tower<0 or tower>TOWER_COUNT or (tower>0 and (floor_index<0 or floor_index>3 or tower>int(data.tower_cleared)+1)):
+  return -1
+ var earned: int = (40+15*tower+(30 if floor_index==3 else 0)) if won else (10 if eligible_loss else 0)
  earned = mini(earned,threshold(MAX_LEVEL)-int(entry.xp))
  var next: Dictionary = data.duplicate(true)
  next.slots[slot].xp += earned
  next.slots[slot].last_duel = duel_id
- next.gold = mini(MAX_GOLD,int(next.gold)+gold_reward(won,eligible_loss))
+ var gold_gain: int = gold_reward(won,eligible_loss)
+ if won and tower>0:
+  gold_gain += 20*tower
+  if floor_index==3:
+   gold_gain += 100*tower
+   next.tower_cleared = maxi(int(next.tower_cleared),tower)
+   if tower==TOWER_COUNT and not next.unlocked.has("renegade"):
+    next.unlocked.append("renegade")
+ next.gold = mini(MAX_GOLD,int(next.gold)+gold_gain)
  return earned if write_profile(next) else -1
 
 # V1 nao guardava baralhos nem ouro. Preserva IDs, XP (ate o novo teto)
@@ -168,7 +199,7 @@ func migrate_v1(raw: Dictionary) -> Variant:
  if not raw.get("slots") is Array or raw.slots.size()!=2:
   return null
  var next: Dictionary = raw.duplicate(true)
- next.version = VERSION
+ next.version = 2
  next.gold = 250
  next.collection = Catalog.starter_collection()
  for entry in next.slots:
@@ -180,6 +211,21 @@ func migrate_v1(raw: Dictionary) -> Variant:
    return null
   entry.xp = mini(int(entry.xp),threshold(MAX_LEVEL))
   entry.deck = Catalog.DECKS[entry["class"]].duplicate()
+ return migrate_v2(next)
+
+func migrate_v2(raw: Dictionary) -> Variant:
+ if not raw.get("slots") is Array or raw.slots.size()!=2:
+  return null
+ var next: Dictionary = raw.duplicate(true)
+ next.version = VERSION
+ next.unlocked = FREE_CLASSES.duplicate()
+ next.tower_cleared = 0
+ # Personagens existentes conservam o acesso adquirido na versao anterior.
+ for entry in next.slots:
+  if not entry is Dictionary:
+   return null
+  if not entry.is_empty() and not next.unlocked.has(entry.get("class")):
+   next.unlocked.append(entry.get("class"))
  if not valid_profile(next):
   return null
  return next
@@ -203,4 +249,12 @@ func save_deck(slot: int, identity: String, deck: Array) -> bool:
   return false
  var next: Dictionary = data.duplicate(true)
  next.slots[slot].deck = deck.duplicate()
+ return write_profile(next)
+
+func buy_champion(id: String) -> bool:
+ if not CLASS_PRICES.has(id) or data.unlocked.has(id) or int(data.gold)<int(CLASS_PRICES[id]):
+  return false
+ var next: Dictionary = data.duplicate(true)
+ next.gold -= int(CLASS_PRICES[id])
+ next.unlocked.append(id)
  return write_profile(next)
