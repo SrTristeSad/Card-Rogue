@@ -26,6 +26,7 @@ func run() -> void:
  test_collection()
  test_towers()
  test_tactics()
+ test_playback_events()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
  var second = fixture()
@@ -260,3 +261,37 @@ func test_tactics() -> void:
  game.sides[0].hand = ["guard","renewal","riposte"]
  game.sides[0].field = [{"id":"guard","remaining":1},{"id":"riposte","remaining":2},{"id":"renewal","remaining":2}]
  check(AI.choose(game.view_for(0))==-1,"IA respeita tres reacoes")
+
+func test_playback_events() -> void:
+ var game = fixture()
+ game.sides[0].hand = ["double_cut"]
+ game.sides[0].energy = 4
+ game.sides[1].field = [{"id":"guard","remaining":1}]
+ check(game.play(0,0),"combo com reacao para reproducao")
+ check(game.events.size()==4,"declaracao, reacao e dois impactos")
+ if game.events.size()==4:
+  var first: Dictionary = game.events[2]
+  var second: Dictionary = game.events[3]
+  check(game.events[0].type=="attack" and game.events[1].type=="reaction","ordem de revelacao")
+  check(first.type=="damage" and first.hit==1 and first.hit_count==2 and first.blocked==8 and first.amount==2 and first.hp_after==70,"primeiro impacto e bloqueio")
+  check(second.type=="damage" and second.hit==2 and second.hp_after==56 and game.sides[1].hp==56,"segundo impacto e HP final")
+ game = fixture()
+ game.sides[0].hand = ["heavy"]
+ game.sides[1].field = [{"id":"dodge","remaining":1}]
+ game.play(0,0)
+ check(game.events.size()==3 and game.events[-1].type=="interrupted" and game.events[-1].reason=="dodge" and game.sides[1].hp==72,"esquiva sem impacto ficticio")
+ game = fixture()
+ game.sides[0].hand = ["strike"]
+ game.sides[0].hp = 5
+ game.sides[1].field = [{"id":"riposte","remaining":2}]
+ game.play(0,0)
+ check(game.events.size()==4 and game.events[2].source==1 and game.events[2].hp_after==0 and game.events[-1].reason=="counter" and game.winner==1,"contra-ataque letal interrompe")
+ game = fixture()
+ game.sides[0].hand = ["guard"]
+ game.play(0,0)
+ check(game.events.size()==1 and game.events[0].type=="prepared" and not game.events[0].has("id"),"preparo nao revela identidade")
+ game = fixture()
+ game.sides[0].draw.clear()
+ game.sides[0].hp = 1
+ game.draw(0)
+ check(game.events[-1].amount==1 and game.events[-1].hp_after==0,"fadiga exibe dano real")
