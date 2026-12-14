@@ -84,3 +84,8 @@ A exportação de debug serve para instalação e teste privado, não para publi
 
 ### Diagnóstico
 O workflow de testes ganhou limite explícito de importação e preservação dos logs, mesmo quando a execução falhar depois de iniciar o job. O teste de áudio agora lê o PCM uma única vez por faixa. Runs 49225333236 e 49225337344 retornaram falha e lista de jobs vazia; não foi possível identificar a causa. Não há Godot nem Android SDK no ambiente atual e o download do motor falhou por DNS. APK não gerado; execução e instalação ainda não verificadas.
+
+## 0.0.22 — Integridade e diagnóstico
+Validação do estado antes de gravar checkpoint; recusa de recompensas repetidas, estoque duplicado e resultados incompatíveis com a sala visitada. Avisos de falha de salvamento no mapa, mercador, combate, eventos e recompensas. Tentativa adicional de registrar XP no resultado caso o perfil falhe. A versão do projeto e preset Android passam para 0.0.22, sem alteração do formato 5 de salvamento. A recuperação de XP por nova tentativa exige que a tela de resultado continue aberta.
+
+`tools/testar_pc.bat` cria uma cópia temporária do projeto com nome de aplicativo distinto para isolar os dados do usuário. Arraste o executável de console do Godot 4.3 sobre o BAT. Os logs ficam em `export/test-import.log` e `export/test-smoke.log`; o teste não utiliza a partida principal. Foram adicionados casos de regressão para estado inválido e preservação de checkpoint. Run anterior 49225671628 falhou com lista de jobs vazia. Godot não está instalado no ambiente e a resolução DNS falhou ao verificar acesso a servidores externos. As alterações foram revisadas estaticamente; o BAT, os testes no motor e o APK continuam sem execução confirmada.
