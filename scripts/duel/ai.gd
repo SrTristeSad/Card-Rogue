@@ -61,8 +61,11 @@ static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -
  var risk: float = float(hidden)*(2.5+float(card.level)*0.9)
  if card.type=="combo":
   risk += float(hidden)*1.5
+ risk = maxf(0.0,risk-minf(float(card.get("pierce",0)),float(hidden)*2.0))
  var expected: float = maxf(0.0,damage-risk)
  var score: float = minf(expected,float(enemy.hp))*0.9
+ var heal: float = minf(float(own.max_hp)-float(own.hp),minf(expected,float(enemy.hp))*float(card.get("lifesteal",0))/100.0)
+ score += heal*0.85
  if damage>=float(enemy.hp):
   score += 22.0/(1.0+float(hidden)*1.8)
  if hidden>0 and int(own.hp)<=hidden*9:
@@ -79,6 +82,8 @@ static func reaction_score(card: Dictionary,id: String,field: Array,own: Diction
  var likely: float = 1.0
  match card.trigger:
   "heavy": likely = (float(history.get("heavy",0))+2.0)/(observed+4.0)
+  "light": likely = (observed-float(history.get("heavy",0))+2.0)/(observed+4.0)
+  "physical": likely = (observed-float(history.get("magic",0))+2.0)/(observed+4.0)
   "magic": likely = (float(history.get("magic",0))+2.0)/(observed+4.0)
   "combo": likely = (float(history.get("combo",0))+1.0)/(observed+4.0)
   "low_hp": likely = 0.95 if hp*3<=float(own.max_hp) else (0.30 if hp*2<=float(own.max_hp) else 0.08)
@@ -92,6 +97,8 @@ static func reaction_score(card: Dictionary,id: String,field: Array,own: Diction
   "shield": value = minf(18.0,value+float(bonus.get("shield",0)))*urgency
   "counter": value = minf(float(enemy.hp),value+float(bonus.get("counter",0)))
   "heal": value = minf(value+float(bonus.get("heal",0)),float(own.max_hp)-hp)*urgency
+  "energy": value = minf(value,maxf(0.0,float(own.cap)-float(own.energy)+float(card.cost)))*2.4
+  "drain_energy": value = minf(value,maxf(0.0,float(enemy.energy)+3.0-2.0))*2.6
   "cancel": value = 17.0*urgency
  var score: float = value*exposure*0.85
  for entry in field:
