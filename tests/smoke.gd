@@ -30,6 +30,24 @@ func run() -> void:
  root.add_child(game)
  await process_frame
  check(game.phase=="menu","menu inicial")
+ check(game.potion_status("heal")=="Uso apenas em combate","pocao fora de combate")
+ var old_hp: int = game.hp
+ var old_max: int = game.max_hp
+ var old_gold: int = game.gold
+ game.hp = 8
+ game.max_hp = 72
+ game.gold = 5
+ check(game.event_hint("chest").contains("Risco fatal"),"risco fatal do bau")
+ check(game.event_hint("gamble").contains("Risco fatal"),"risco fatal da aposta")
+ check(game.event_hint("fountain").contains("18 HP"),"cura efetiva da fonte")
+ check(game.shop_upgrade_hint("strike").contains("15 ouro"),"custo faltante de melhoria")
+ game.gold = 20
+ check(game.shop_upgrade_hint("strike").contains("10 de dano"),"previsao de melhoria real")
+ check(game.shop_upgrade_hint("strike+").contains("nao pode"),"carta melhorada bloqueada")
+ game.hp = old_hp
+ game.max_hp = old_max
+ game.gold = old_gold
+
  check(game.hero_accent("warrior")!=game.hero_accent("mage") and game.hero_accent("mage")!=game.hero_accent("renegade"),"paletas dos herois")
  check(game.room_accent("rest")!=game.room_accent("demon") and game.room_accent("event")!=game.room_accent("wizard"),"paletas das salas")
 
