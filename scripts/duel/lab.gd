@@ -325,6 +325,7 @@ func render() -> void:
  title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  if challenge_active:
   title_label.tooltip_text = str(Champions.CHALLENGE_RULES[tower_number])
+  title_label.text += " | "+challenge_progress()
  line(header,"Mao %d/7  |  Monte %d" % [own.hand.size(),own.draw_count],19)
  var stats = HBoxContainer.new()
  root.add_child(stats)
@@ -1157,3 +1158,12 @@ func move_page(delta: int,editor: bool) -> void:
  else:
   shop_page += delta
   show_shop()
+
+func challenge_progress() -> String:
+ if not challenge_active:
+  return ""
+ match tower_number:
+  1: return "Meta: ate 8 rodadas"
+  2: return "Meta: >= 50% HP ao vencer"
+  3: return "Meta: ate 2 reacoes"
+ return ""
