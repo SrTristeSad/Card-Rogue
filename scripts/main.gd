@@ -47,6 +47,19 @@ var enemy_hp = 0
 var enemy_max = 0
 var enemy_name = ""
 var enemy_id = ""
+# ID de encontro separado do tipo de sala e do sprite. Novos inimigos
+# reutilizam as folhas existentes sem alterar os arquivos de arte.
+const ENEMIES = {
+ "blood":{"name":"Monstro de sangue","room":"blood","actor":"blood","hp":32,"gold":15,"tint":"ffffff","pattern":[["attack",7],["attack",9],["heal",6]]},
+ "stalker":{"name":"Perseguidor","room":"blood","actor":"warrior","hp":29,"gold":15,"tint":"aab6c7","pattern":[["double",4],["attack",10],["guard",6]]},
+ "bloodspawn":{"name":"Cria de sangue","room":"blood","actor":"blood","hp":36,"gold":15,"tint":"9cc8b0","pattern":[["attack",6],["heal",8],["heavy",12]]},
+ "demon":{"name":"Demonio","room":"demon","actor":"demon","hp":48,"gold":30,"tint":"ffffff","pattern":[["attack",10],["guard",12],["heavy",18]]},
+ "sentinel":{"name":"Sentinela caido","room":"demon","actor":"warrior","hp":52,"gold":30,"tint":"d9aa83","pattern":[["guard",15],["double",7],["heavy",17]]},
+ "warlock":{"name":"Bruxo abissal","room":"demon","actor":"wizard","hp":44,"gold":30,"tint":"b5e5a4","pattern":[["attack",11],["heal",7],["double",9]]},
+ "wizard":{"name":"Mago maligno","room":"wizard","actor":"wizard","hp":78,"gold":60,"tint":"ffffff","pattern":[["attack",13],["guard",10],["heavy",16]]}
+}
+const COMMON_ENCOUNTERS = ["blood","stalker","bloodspawn"]
+const ELITE_ENCOUNTERS = ["demon","sentinel","warlock"]
 var block = 0
 var bleed = 0
 var energy = 3
@@ -151,8 +164,13 @@ func _process(delta: float) -> void:
   atmosphere_refresh = 0.0
   queue_redraw()
 
+func enemy_room(id: String) -> String:
+ if ENEMIES.has(id):
+  return str(ENEMIES[id]["room"])
+ return ""
+
 func arena_name() -> String:
- match enemy_id:
+ match enemy_room(enemy_id):
   "demon": return "FORJA ABISSAL"
   "wizard": return "SANTUARIO ARCANO"
  return "RUINAS DO CREPUSCULO"
@@ -161,7 +179,7 @@ func _draw() -> void:
  var texture: Texture2D = ARENA_CRYPT
  var accent: Color = Color("739a91")
  if phase == "combat":
-  match enemy_id:
+  match enemy_room(enemy_id):
    "demon":
     texture = ARENA_FORGE
     accent = Color("de9657")
@@ -251,7 +269,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Prototipo 0.0.16  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.17  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -327,6 +345,7 @@ func choose_hero(id: String) -> void:
 func new_run() -> void:
  run_id = Crypto.new().generate_random_bytes(16).hex_encode()
  run_result = {}
+ enemy_id = ""
  var hero: Dictionary = HEROES[hero_id]
  deck = hero.deck.duplicate()
  max_hp = hero.hp
@@ -400,7 +419,7 @@ func select_room(index: int) -> void:
  elif room == "event":
   open_event()
  else:
-  start_battle(room)
+  start_battle(choose_encounter(room))
 
 func show_route() -> void:
  phase = "route"
@@ -427,7 +446,7 @@ func show_route() -> void:
     line.add_point(route_center(column, source))
     line.add_point(route_center(column + 1, target))
     modal.add_child(line)
- var names: Dictionary = {"blood":"Combate\nMonstro de sangue", "demon":"Elite\nReliquia + ouro", "rest":"Descanso\n+12 vida", "event":"Evento\nDesconhecido", "wizard":"CHEFE\nMago maligno"}
+ var names: Dictionary = {"blood":"Combate\nInimigo comum", "demon":"Elite\nReliquia + ouro", "rest":"Descanso\n+12 vida", "event":"Evento\nDesconhecido", "wizard":"CHEFE\nMago maligno"}
  for column in range(route_rows.size()):
   for index in range(route_rows[column].size()):
    var id: String = route_rows[column][index]
@@ -761,6 +780,16 @@ func grant_elite_relic() -> String:
 func turn_energy() -> int:
  return 3 + (1 if turn == 1 and relics.has("ember") else 0)
 
+func choose_encounter(room: String) -> String:
+ # Checkpoints antigos de quatro etapas mantem os inimigos originais.
+ if route_rows.size() == 4 or room == "wizard":
+  return room
+ var pool: Array = COMMON_ENCOUNTERS if room == "blood" else ELITE_ENCOUNTERS
+ var options: Array = pool.duplicate()
+ # Evita repetir o ultimo inimigo enfrentado, mesmo apos descanso/evento.
+ options.erase(enemy_id)
+ return str(options[rng.randi_range(0,options.size()-1)])
+
 func start_battle(id: String) -> void:
  clear_ui(modal)
  clear_ui(hud)
@@ -771,8 +800,8 @@ func start_battle(id: String) -> void:
  atmosphere_time = 0.0
  atmosphere_refresh = 0.0
  enemy_id = id
- enemy_name = {"blood":"Monstro de sangue","demon":"Demonio","wizard":"Mago maligno"}[id]
- enemy_max = {"blood":32,"demon":48,"wizard":78}[id] + stage*3
+ enemy_name = str(ENEMIES[id]["name"])
+ enemy_max = int(ENEMIES[id]["hp"]) + stage*3
  enemy_hp = enemy_max
  enemy_block = 0
  boss_phase = 1
@@ -810,7 +839,8 @@ func spawn_combat_actors() -> void:
  add_child(enemy_actor)
  move_child(enemy_actor,0)
  enemy_actor.position = Vector2(970,350)
- enemy_actor.configure(enemy_id,true)
+ enemy_actor.configure(str(ENEMIES[enemy_id]["actor"]),true)
+ enemy_actor.modulate = Color(str(ENEMIES[enemy_id]["tint"]))
  update_boss_appearance()
 
 # A intencao anunciada permanece fixa durante o turno do jogador.
@@ -818,19 +848,9 @@ func spawn_combat_actors() -> void:
 func next_intent() -> int:
  if enemy_id == "wizard" and enemy_hp * 2 <= enemy_max:
   boss_phase = 2
- var pattern: Array
- match enemy_id:
-  "blood":
-   pattern = [["attack",7],["attack",9],["heal",6]]
-  "demon":
-   pattern = [["attack",10],["guard",12],["heavy",18]]
-  "wizard":
-   if boss_phase == 2:
-    pattern = [["attack",15],["double",8],["heavy",21]]
-   else:
-    pattern = [["attack",13],["guard",10],["heavy",16]]
-  _:
-   pattern = [["attack",7]]
+ var pattern: Array = ENEMIES[enemy_id]["pattern"]
+ if enemy_id == "wizard" and boss_phase == 2:
+  pattern = [["attack",15],["double",8],["heavy",21]]
  var entry: Array = pattern[(turn-1) % pattern.size()]
  intent_kind = entry[0]
  var amount: int = int(entry[1])
@@ -1176,7 +1196,7 @@ func end_turn() -> void:
  else:
   enemy_actor.act("special" if intent_kind == "heavy" or intent_kind == "double" else "attack")
   var tween: Tween = create_tween()
-  tween.tween_property(enemy_actor,"position:x",925.0 if enemy_id == "wizard" else 455.0,0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+  tween.tween_property(enemy_actor,"position:x",925.0 if ENEMIES[enemy_id]["actor"] == "wizard" else 455.0,0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
   tween.tween_property(enemy_actor,"position:x",970.0,0.27).set_delay(0.17)
   await get_tree().create_timer(0.24).timeout
   var hits: int = 2 if intent_kind == "double" else 1
@@ -1233,19 +1253,19 @@ func win_battle() -> void:
  combat_log = "Vitoria!"
  refresh()
  await get_tree().create_timer(0.75).timeout
- gold += (30 if enemy_id == "demon" else (60 if enemy_id == "wizard" else 15)) + (5 if relics.has("coin") else 0)
+ gold += int(ENEMIES[enemy_id]["gold"]) + (5 if relics.has("coin") else 0)
  if route_rows.size() > 4:
   gold += stage*2
  if relics.has("heart"):
   hp = mini(max_hp,hp+5)
  # A nova reliquia passa a valer nos proximos combates, nao retroativamente.
- reward_relic = grant_elite_relic() if enemy_id == "demon" else ""
+ reward_relic = grant_elite_relic() if enemy_room(enemy_id) == "demon" else ""
  stage += 1
  if stage >= route_rows.size():
   finish_run(true)
   return
  reward_potion = ""
- if potions.size() < POTION_CAPACITY and (enemy_id == "demon" or rng.randi_range(1,100) <= 40):
+ if potions.size() < POTION_CAPACITY and (enemy_room(enemy_id) == "demon" or rng.randi_range(1,100) <= 40):
   reward_potion = random_potion()
   potions.append(reward_potion)
  var options: Array = Cards.rewards_for(hero_id)
@@ -1470,7 +1490,7 @@ func valid_checkpoint(d: Dictionary) -> bool:
    return false
   if d.enemy_id != "wizard" and d.boss_phase != 1:
    return false
-  if d.enemy_id not in ["blood","demon","wizard"] or d.route_rows[d.stage][d.route_history[d.stage]] != d.enemy_id:
+  if not ENEMIES.has(d.enemy_id) or d.route_rows[d.stage][d.route_history[d.stage]] != enemy_room(d.enemy_id):
    return false
   if d.enemy_hp <= 0 or d.enemy_hp > d.enemy_max or d.turn < 1 or d.energy < 0 or d.energy > MAX_COMBAT_ENERGY or d.block < 0 or d.bleed < 0 or d.intent < 0:
    return false
@@ -1544,6 +1564,7 @@ func resume_run() -> void:
  hero_id = d.hero
  run_id = d.run_id
  run_result = {}
+ enemy_id = d.enemy_id if ENEMIES.has(d.enemy_id) else ""
  hp = d.hp
  max_hp = d.max_hp
  gold = d.gold
@@ -1585,7 +1606,7 @@ func resume_run() -> void:
    clear_ui(hand_ui)
    remove_actors()
    enemy_id = d.enemy_id
-   enemy_name = {"blood":"Monstro de sangue","demon":"Demonio","wizard":"Mago maligno"}[enemy_id]
+   enemy_name = str(ENEMIES[enemy_id]["name"])
    enemy_hp = d.enemy_hp
    enemy_max = d.enemy_max
    turn = d.turn
