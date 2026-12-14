@@ -37,9 +37,15 @@ func configure(id: String, flipped: bool) -> void:
  flip_h = flipped
  texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
  var factor = 4.0 if id == "warrior" else (3.4 if id == "wizard" else 7.0)
+ var extras: Dictionary = {"hunter":[4.0,97.0,150.0],"samurai":[3.1,128.0,200.0],"eye":[4.2,101.0,150.0],"goblin":[4.5,101.0,150.0],"mushroom":[4.5,101.0,150.0],"skeleton":[3.5,101.0,150.0]}
+ if extras.has(id):
+  factor = float(extras[id][0])
  scale = Vector2.ONE * factor
  var base = 101.0 if id == "warrior" else (100.0 if id == "wizard" else 59.0)
  var size_px = 162.0 if id == "warrior" else (150.0 if id == "wizard" else 100.0)
+ if extras.has(id):
+  base = float(extras[id][1])
+  size_px = float(extras[id][2])
  offset = Vector2(0, size_px / 2.0 - base)
  dying = false
  if not animation_finished.is_connected(_on_animation_finished):
