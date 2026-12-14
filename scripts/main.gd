@@ -8,6 +8,10 @@ var starting_potion: String = "heal"
 var history_page: int = 0
 var progress_return: String = "menu"
 const Actor = preload("res://scripts/actor.gd")
+const GameAudio = preload("res://scripts/game_audio.gd")
+var game_audio = GameAudio.new()
+var music_volume: int = 45
+var effects_volume: int = 65
 const ARENA_CRYPT = preload("res://assets/arenas/crypt.svg")
 const ARENA_FORGE = preload("res://assets/arenas/forge.svg")
 const ARENA_SANCTUM = preload("res://assets/arenas/sanctum.svg")
@@ -148,6 +152,8 @@ func _ready() -> void:
  rng.randomize()
  progress.load_profile()
  load_settings()
+ add_child(game_audio)
+ game_audio.set_volumes(music_volume,effects_volume)
  texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
  mouse_filter = Control.MOUSE_FILTER_IGNORE
  hud = Control.new()
@@ -170,6 +176,12 @@ func _ready() -> void:
 
 # Atmosfera puramente visual: nunca consome o RNG da expedicao.
 func _process(delta: float) -> void:
+ var theme_id: String = "explore"
+ if phase == "combat":
+  theme_id = "boss" if enemy_room(enemy_id) == "wizard" else "battle"
+ elif phase == "reward" or phase == "finished":
+  theme_id = ""
+ game_audio.update_theme(theme_id)
  if phase != "combat":
   return
  atmosphere_time = fposmod(atmosphere_time + delta, 60.0)
@@ -283,7 +295,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.19  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.20  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -1052,6 +1064,7 @@ func float_feedback(content: String, at: Vector2, tint: Color) -> void:
  motion.chain().tween_callback(item.queue_free)
 
 func impact(at: Vector2, tint: Color, direction: float) -> void:
+ game_audio.cue("hit")
  var burst = Node2D.new()
  burst.position = at
  effects.add_child(burst)
@@ -1091,6 +1104,7 @@ func play_card(index: int) -> void:
  if d.kind == "curse" or d.cost > energy:
   return
  busy = true
+ game_audio.cue("card")
  energy -= d.cost
  hand.remove_at(index)
  combat_log = d.name
@@ -1141,6 +1155,7 @@ func play_card(index: int) -> void:
    refresh()
    await tween.finished
   "block", "block_draw", "blood_guard":
+   game_audio.cue("guard")
    block += d.value
    if d.kind == "blood_guard":
     bleed += 2
@@ -1271,6 +1286,7 @@ func end_turn() -> void:
  refresh()
 
 func win_battle() -> void:
+ game_audio.cue("victory")
  enemy_actor.act("death")
  combat_log = "Vitoria!"
  refresh()
@@ -1337,6 +1353,8 @@ func finish_run(won: bool) -> void:
  record_expedition(won)
  clear_checkpoint()
  phase = "finished"
+ if not won:
+  game_audio.cue("defeat")
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
@@ -1850,6 +1868,7 @@ func use_potion(index: int) -> void:
    focus_bonus += amount
    feedback = "+%d foco" % amount
  combat_log = "Pocao de " + str(data["name"])
+ game_audio.cue("potion")
  close_inspection()
  status_ring(Vector2(300,350),Color(data["color"]))
  float_feedback(feedback,Vector2(300,185),Color(data["color"]))
@@ -1922,13 +1941,23 @@ func load_settings() -> void:
   var stored_motion: Variant = config.get_value("video","card_motion",true)
   if stored_motion is bool:
    card_motion = stored_motion
+  var stored_music: Variant = config.get_value("audio","music",45)
+  if stored_music is int:
+   music_volume = clampi(stored_music,0,100)
+  var stored_effects: Variant = config.get_value("audio","effects",65)
+  if stored_effects is int:
+   effects_volume = clampi(stored_effects,0,100)
  Engine.max_fps = fps_limit
+ game_audio.set_volumes(music_volume,effects_volume)
 
 func save_settings() -> void:
  var config = ConfigFile.new()
  config.set_value("video","fps",fps_limit)
  config.set_value("video","particles",ambient_particles)
  config.set_value("video","card_motion",card_motion)
+ config.set_value("audio","music",music_volume)
+ config.set_value("audio","effects",effects_volume)
+ game_audio.set_volumes(music_volume,effects_volume)
  Engine.max_fps = fps_limit
  settings_notice = "Configuracoes salvas." if config.save(SETTINGS_PATH)==OK else "Configuracoes aplicadas, mas nao foi possivel gravar."
  queue_redraw()
@@ -1966,9 +1995,23 @@ func leave_settings() -> void:
  else:
   show_menu()
 
+func adjust_volume(channel: String, amount: int) -> void:
+ if phase != "settings":
+  return
+ if channel == "music":
+  music_volume = clampi(music_volume+amount,0,100)
+ elif channel == "effects":
+  effects_volume = clampi(effects_volume+amount,0,100)
+ else:
+  return
+ save_settings()
+ if channel == "effects":
+  game_audio.cue("card")
+ show_settings()
+
 func show_settings() -> void:
  phase = "settings"
- panel("Configuracoes","Desempenho e conforto visual")
+ panel("Configuracoes","Desempenho, audio e conforto visual")
  var entries: Array = [
   ["Limite de quadros","%d FPS" % fps_limit,"fps"],
   ["Particulas ambientais","Ligadas" if ambient_particles else "Desligadas","particles"],
@@ -1976,10 +2019,18 @@ func show_settings() -> void:
  ]
  for i in range(entries.size()):
   var row: Array = entries[i]
-  label(modal,row[0],Vector2(235,255+i*72),Vector2(590,52),22)
-  button(modal,row[1],Vector2(825,249+i*72),Vector2(220,52),toggle_setting.bind(row[2]))
- button(modal,"Modo economico",Vector2(430,486),Vector2(420,56),set_economy_mode)
- centered(modal,settings_notice,Vector2(100,552),Vector2(1080,35),17)
+  label(modal,row[0],Vector2(235,224+i*55),Vector2(590,44),20)
+  button(modal,row[1],Vector2(825,224+i*55),Vector2(220,44),toggle_setting.bind(row[2]))
+ for i in range(2):
+  var channel: String = "music" if i==0 else "effects"
+  var volume: int = music_volume if i==0 else effects_volume
+  var y: float = 389.0+i*55.0
+  label(modal,"Volume da musica" if i==0 else "Volume dos efeitos",Vector2(235,y),Vector2(590,44),20)
+  button(modal,"-",Vector2(825,y),Vector2(48,44),adjust_volume.bind(channel,-10))
+  centered(modal,"%d%%" % volume,Vector2(878,y),Vector2(110,44),20,GOLD)
+  button(modal,"+",Vector2(997,y),Vector2(48,44),adjust_volume.bind(channel,10))
+ button(modal,"Modo economico",Vector2(430,508),Vector2(420,48),set_economy_mode)
+ centered(modal,settings_notice,Vector2(100,568),Vector2(1080,35),17)
  button(modal,"Voltar",Vector2(490,620),Vector2(300,55),leave_settings)
  queue_redraw()
 
