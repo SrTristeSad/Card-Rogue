@@ -2,3 +2,9 @@
 .import/
 export/
 *.tmp
+
+*.apk
+*.aab
+*.keystore
+*.jks
+export_credentials.cfg
