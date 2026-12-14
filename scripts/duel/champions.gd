@@ -1,7 +1,7 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const SAVE_PATH = "user://champions.save"
-const VERSION = 7
+const VERSION = 8
 const Campaign = preload("res://scripts/duel/campaign.gd")
 const Missions = preload("res://scripts/duel/missions.gd")
 const TOWER_REWARDS = {1:"shield_break",2:"siphon",3:"iron_guard"}
@@ -161,6 +161,13 @@ func load_profile() -> bool:
   if raw==null or not write_profile(raw):
    readable = false
    error_message = "Falha ao migrar perfil v6; arquivo original preservado."
+   return false
+  return true
+ if raw is Dictionary and raw.get("version")==7:
+  raw = migrate_v7(raw)
+  if raw==null or not write_profile(raw):
+   readable = false
+   error_message = "Falha ao migrar perfil v7; arquivo original preservado."
    return false
   return true
  if not valid_profile(raw):
@@ -396,3 +403,18 @@ func claim_mission(id: String) -> bool:
  next.claimed_missions.append(id)
  next.gold = mini(MAX_GOLD,int(next.gold)+int(Missions.DATA[id].gold))
  return write_profile(next)
+
+# Mantem o ultimo duelo antigo vencido e retoma a partir dele.
+# Encontros inseridos antes desse ponto ficam disponiveis no replay.
+func migrate_v7(raw: Dictionary) -> Variant:
+ if not raw.get("campaign_step") is int:
+  return null
+ var mapped: int = Campaign.migrate_checkpoint(int(raw.campaign_step))
+ if mapped<0:
+  return null
+ var next: Dictionary = raw.duplicate(true)
+ next.version = VERSION
+ next.campaign_step = mapped
+ if not valid_profile(next):
+  return null
+ return next
