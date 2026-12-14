@@ -131,13 +131,17 @@ func run() -> void:
   check(game.enemy_id==boss and game.boss_phase==2,"retomar chefe "+boss)
   game.save_and_menu()
   await process_frame
+ # Expedição completa com fixture deterministica: combate real de carta,
+ # vitoria, recompensa, compra, evento, descanso e chefe. HP inimigo
+ # reduzido somente no teste para nao confundir regressao com balanceamento.
+ await test_full_route()
  # Perfil deve premiar exatamente uma vez um resultado.
  var result: Dictionary = game.progress.record_result("smoke-test-id","warrior",7,7,true,0,0)
  var xp: int = game.progress.data.xp
  game.progress.record_result("smoke-test-id","warrior",7,7,true,0,0)
- check(not result.is_empty() and xp==130 and game.progress.data.xp==xp,"perfil sem XP duplicado")
+ check(not result.is_empty() and xp==260 and game.progress.data.xp==xp,"perfil sem XP duplicado")
  game.progress.load_profile()
- check(game.progress.data.wins==1 and game.progress.data.xp==130,"perfil recuperado")
+ check(game.progress.data.wins==2 and game.progress.data.xp==260,"perfil recuperado")
  game.queue_free()
  await process_frame
  for path in TEST_PATHS:
@@ -145,3 +149,81 @@ func run() -> void:
    DirAccess.remove_absolute(path)
  print("CARD_ROGUE_SMOKE: %d checks, %d failures" % [checks,failures])
  quit(1 if failures>0 else 0)
+
+
+func test_full_route() -> void:
+ game.show_hero_selection()
+ game.choose_hero("warrior")
+ # Dois eventos nas colunas permitidas e rota pela faixa central.
+ game.route_rows = [["rest","blood","demon"],["blood","event","demon"],["blood","rest","demon"],["blood","demon","event"],["blood","event","demon"],["blood","rest","demon"],["wizard"]]
+ # Colunas 3 e 4 nao podem ter dois eventos; a coluna 3 e elite.
+ game.route_rows[3] = ["blood","demon","rest"]
+ check(game.save_checkpoint(),"fixture de rota completa valida")
+ var previous_wins: int = game.progress.data.wins
+ var previous_xp: int = game.progress.data.xp
+ for column in range(7):
+  check(game.phase=="route" and game.stage==column,"rota etapa %d" % (column+1))
+  if game.phase!="route":
+   return
+  var index: int = 0 if column==6 else 1
+  game.select_room(index)
+  await process_frame
+  if game.phase=="combat":
+   # Mantem o baralho e a mao validos; troca uma carta se necessario.
+   var strike_index: int = game.hand.find("strike")
+   if strike_index<0:
+    var draw_index: int = game.draw_pile.find("strike")
+    if draw_index<0:
+     check(false,"fixture precisa de Golpe")
+     return
+    var previous: String = game.hand[0]
+    game.hand[0] = game.draw_pile[draw_index]
+    game.draw_pile[draw_index] = previous
+    strike_index = 0
+   game.enemy_hp = 1
+   game.enemy_block = 0
+   await game.play_card(strike_index)
+   if column==6:
+    check(game.phase=="finished" and game.stage==7,"vitoria final real")
+    check(game.progress.data.wins==previous_wins+1 and game.progress.data.xp==previous_xp+130,"XP de expedicao completa")
+    check(not FileAccess.file_exists("user://expedition.save"),"checkpoint removido apos vitoria")
+    game.show_menu()
+    return
+   check(game.phase=="reward","recompensa etapa %d" % (column+1))
+   if game.phase!="reward":
+    return
+   var old_deck_size: int = game.deck.size()
+   var chosen: String = game.reward_options[0]
+   game.open_inspection("deck")
+   game.take_reward(chosen)
+   check(game.phase=="reward" and game.deck.size()==old_deck_size,"recompensa bloqueada pela consulta")
+   game.close_inspection()
+   game.take_reward(chosen)
+   game.take_reward(chosen)
+   check(game.phase=="route" and game.deck.size()==old_deck_size+1,"recompensa unica")
+   if column==0:
+    game.gold = 100
+    game.open_shop()
+    check(game.phase=="shop","mercador disponivel")
+    var before_stock: int = game.deck.size()
+    game.buy_shop_card(0)
+    game.buy_shop_card(0)
+    check(game.deck.size()==before_stock+1 and game.gold==80,"compra unica")
+    game.save_and_menu()
+    game.resume_run()
+    check(game.phase=="shop" and game.shop_stock[0]=="" and game.gold==80,"estoque preservado ao retomar")
+    game.leave_shop()
+  elif game.phase=="event":
+   var old_stage: int = game.stage
+   game.resolve_event(false)
+   game.resolve_event(false)
+   check(game.phase=="event_result" and game.stage==old_stage+1,"evento aplicado uma vez")
+   game.save_and_menu()
+   game.resume_run()
+   check(game.phase=="event_result","resultado de evento recuperado")
+   game.finish_event()
+  else:
+   check(game.phase=="route" and game.stage==column+1,"descanso avancou etapa")
+  check(not game.read_checkpoint().is_empty(),"checkpoint apos etapa %d" % (column+1))
+  await process_frame
+ check(false,"expedicao nao terminou")
