@@ -8,7 +8,7 @@ const DATA = {
  "tower_master":{"name":"Conquistador","metric":"towers","target":3,"gold":500},
  "challenge_master":{"name":"Mestre dos desafios","metric":"challenges","target":3,"gold":500},
  "collector_20":{"name":"Colecionador","metric":"cards","target":20,"gold":200},
- "collector_36":{"name":"Colecao completa","metric":"cards","target":36,"gold":750},
+ "collector_36":{"name":"Colecao avancada","metric":"cards","target":36,"gold":750},
  "level_5":{"name":"Aprendiz","metric":"peak_level","target":5,"gold":200},
  "level_15":{"name":"Especialista","metric":"peak_level","target":15,"gold":500},
  "level_25":{"name":"Mestre","metric":"peak_level","target":25,"gold":1000},
