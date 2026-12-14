@@ -151,3 +151,7 @@ Oito novos duelos nos capítulos VII–X. Total: 68 confrontos, 10 chefes e 20 m
 ## 0.0.66 — Os quatro capítulos finais
 
 88 confrontos, 120 cartas, 10 chefes e 20 minichefes. Os capítulos IV–X passam a dez duelos cada; os oito novos adversários utilizam especialidades das expansões recentes. Perfil v14 migra checkpoints v7–v13. Arte existente reutilizada. Execução Godot/Android pendente.
+
+## 0.0.67 — Campanha de cem confrontos
+
+100 confrontos em dez capítulos de dez duelos, 120 cartas, 10 chefes e 20 minichefes. Doze novos encontros do prólogo com objetivos próprios. Mantidas as recompensas e o desbloqueio após cada chefe original. Perfil v15 migra checkpoints v7–v14. Recursos gráficos existentes reutilizados. Execução Godot/Android pendente.
