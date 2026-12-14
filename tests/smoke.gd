@@ -35,6 +35,11 @@ func run() -> void:
  check(game.fps_limit==30 and not game.ambient_particles and not game.card_motion,"modo economico")
  game.load_settings()
  check(Engine.max_fps==30 and FileAccess.file_exists("user://settings.cfg"),"configuracao persistida")
+ game.confirm_cards = false
+ game.toggle_setting("confirm_cards")
+ game.confirm_cards = false
+ game.load_settings()
+ check(game.confirm_cards,"confirmacao de carta persistida")
  game.adjust_volume("music",-100)
  game.adjust_volume("effects",-100)
  game.load_settings()
@@ -96,10 +101,29 @@ func run() -> void:
   game.open_potion_inventory()
   game.use_potion(0)
   check(game.hp==original_hp and game.potions.is_empty(),"pocao de cura "+hero)
+  var before_preview: Array = game.hand.duplicate()
+  var before_energy: int = game.energy
+  var before_rng: int = game.rng.state
+  game.open_card_preview(0)
+  check(game.inspector.get_child(0).name=="CardPreview" and not game.hud.visible,"carta ampliada "+hero)
+  game.change_card_preview(1)
+  check(game.preview_index==1,"navegar cartas "+hero)
+  game.handle_back()
+  check(game.hand==before_preview and game.energy==before_energy and game.rng.state==before_rng,"cancelar sem alterar partida "+hero)
+  for i in range(game.hand.size()):
+   if game.card_data(game.hand[i]).cost>0:
+    game.energy = 0
+    game.open_card_preview(i)
+    await game.confirm_card_preview()
+    check(game.hand==before_preview and game.energy==0 and game.preview_index==i,"impedir carta sem energia "+hero)
+    game.close_inspection()
+    game.energy = before_energy
+    break
   var played: bool = false
   for i in range(game.hand.size()):
    if game.card_data(game.hand[i]).cost<=game.energy:
-    await game.play_card(i)
+    game.open_card_preview(i)
+    await game.confirm_card_preview()
     played = true
     break
   check(played and game.phase=="combat" and not game.busy,"jogar carta "+hero)
