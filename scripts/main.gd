@@ -311,7 +311,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.43  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.44  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var emblem = TextureRect.new()
  emblem.texture = MENU_EMBLEM
@@ -323,19 +323,19 @@ func show_menu() -> void:
  modal.add_child(emblem)
  var saved: Dictionary = read_checkpoint()
  menu_side_panels(saved)
+ button(modal,"JOGAR | Campeoes e torres",Vector2(430,320),Vector2(420,72),open_duel_lab)
  if not saved.is_empty():
-  button(modal,"Recuperar expedicao" if recovered_checkpoint else "Continuar expedicao",Vector2(460,330),Vector2(360,65),resume_run)
-  button(modal,"Nova expedicao",Vector2(460,410),Vector2(360,65),confirm_new_run)
+  button(modal,"Recuperar expedicao antiga" if recovered_checkpoint else "Continuar expedicao antiga",Vector2(440,403),Vector2(400,42),resume_run)
+  button(modal,"Nova expedicao antiga",Vector2(440,450),Vector2(400,42),confirm_new_run)
  elif FileAccess.file_exists(SAVE_PATH) or FileAccess.file_exists(SAVE_BACKUP):
-  button(modal,"Nova expedicao",Vector2(460,350),Vector2(360,70),confirm_new_run)
+  button(modal,"Nova expedicao antiga",Vector2(440,420),Vector2(400,52),confirm_new_run)
  else:
-  button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),show_hero_selection)
+  button(modal,"Expedicao antiga (legado)",Vector2(440,420),Vector2(400,52),show_hero_selection)
  if not save_error.is_empty():
   centered(modal,save_error,Vector2(100,500),Vector2(1080,40),18,Color("f2a58c"))
  button(modal,"Perfil | Nivel %d" % progress.level(),Vector2(260,545),Vector2(360,52),open_progress.bind("menu"))
  button(modal,"Configuracoes",Vector2(660,545),Vector2(360,52),open_settings.bind("menu"))
- button(modal,"Como jogar",Vector2(460,610),Vector2(360,55),open_guide)
- button(modal,"Novo duelo (teste)",Vector2(850,610),Vector2(330,55),open_duel_lab)
+ button(modal,"Guia da expedicao antiga",Vector2(460,610),Vector2(360,55),open_guide)
  queue_redraw()
 
 func confirm_new_run() -> void:
