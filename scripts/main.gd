@@ -1409,6 +1409,8 @@ func read_checkpoint() -> Dictionary:
  return raw
 
 func save_and_menu() -> void:
+ if inspector.get_child_count()>0:
+  return
  if busy and phase == "combat":
   return
  if save_checkpoint():
@@ -1500,10 +1502,16 @@ func open_inspection(source: String) -> void:
  inspection_source = source
  inspection_filter = "all"
  inspection_page = 0
+ hud.hide()
+ hand_ui.hide()
+ modal.hide()
  show_inspection()
 
 func close_inspection() -> void:
  clear_ui(inspector)
+ hud.show()
+ hand_ui.show()
+ modal.show()
 
 func filter_inspection(next_filter: String) -> void:
  inspection_filter = next_filter
@@ -1554,7 +1562,8 @@ func show_inspection() -> void:
  var following: Button = button(cover,"Proxima",Vector2(900,646),Vector2(190,48),change_inspection_page.bind(1))
  following.disabled = inspection_page >= pages-1
  centered(cover,"%d / %d" % [inspection_page+1,pages],Vector2(400,646),Vector2(150,48),19)
- button(cover,"Fechar",Vector2(560,646),Vector2(250,48),close_inspection)
+ var close_button: Button = button(cover,"Fechar",Vector2(560,646),Vector2(250,48),close_inspection)
+ close_button.grab_focus()
 
 # Cartas viradas voam ate a pilha de descarte; nao participam da logica.
 func animate_discard(count: int) -> void:
