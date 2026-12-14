@@ -1,7 +1,8 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const SAVE_PATH = "user://champions.save"
-const VERSION = 6
+const VERSION = 7
+const Campaign = preload("res://scripts/duel/campaign.gd")
 const Missions = preload("res://scripts/duel/missions.gd")
 const TOWER_REWARDS = {1:"shield_break",2:"siphon",3:"iron_guard"}
 const CHALLENGE_REWARDS = {1:"precision_cut",2:"physical_ward",3:"last_stand"}
@@ -17,7 +18,7 @@ const ATTRS = ["strength","intelligence","resistance","vitality","recovery","ene
 const NAMES = {"strength":"Forca","intelligence":"Inteligencia","resistance":"Resistencia","vitality":"Vitalidade","recovery":"Recuperacao","energy":"Energia","precision":"Precisao","agility":"Agilidade","cunning":"Astucia","technique":"Tecnica"}
 const CLASS_NAMES = {"warrior":"Guerreiro","mage":"Mago","renegade":"Renegado","hunter":"Cacadora","samurai":"Samurai"}
 const BASE_HP = {"warrior":72,"mage":62,"renegade":66,"hunter":64,"samurai":68}
-var data: Dictionary = {"version":VERSION,"slots":[{},{}],"gold":250,"collection":Catalog.starter_collection(),"unlocked":FREE_CLASSES.duplicate(),"tower_cleared":0,"tower_rewards":[],"challenges":[],"stats":Missions.empty_stats(),"claimed_missions":[]}
+var data: Dictionary = {"version":VERSION,"slots":[{},{}],"gold":250,"collection":Catalog.starter_collection(),"unlocked":FREE_CLASSES.duplicate(),"tower_cleared":0,"tower_rewards":[],"challenges":[],"stats":Missions.empty_stats(),"claimed_missions":[],"campaign_step":0}
 var error_message: String = ""
 var last_awards: Array[String] = []
 var readable: bool = true
@@ -76,6 +77,8 @@ func valid_profile(raw: Variant) -> bool:
    if not number is int or number<1 or number>int(raw.tower_cleared) or raw[key].count(number)!=1:
     return false
  if not Missions.valid(raw.get("stats"),raw.get("claimed_missions")):
+  return false
+ if not raw.get("campaign_step") is int or raw.campaign_step<0 or raw.campaign_step>Campaign.TOTAL or floori(float(raw.campaign_step)/4.0)>int(raw.tower_cleared):
   return false
  var seen: Array[String] = []
  for entry in raw.slots:
@@ -153,6 +156,13 @@ func load_profile() -> bool:
    error_message = "Falha ao migrar perfil v5; arquivo original preservado."
    return false
   return true
+ if raw is Dictionary and raw.get("version")==6:
+  raw = migrate_v6(raw)
+  if raw==null or not write_profile(raw):
+   readable = false
+   error_message = "Falha ao migrar perfil v6; arquivo original preservado."
+   return false
+  return true
  if not valid_profile(raw):
   readable = false
   error_message = "Arquivo de campeoes invalido; preservado."
@@ -202,7 +212,7 @@ func delete_champion(slot: int, identity: String) -> bool:
  next.slots[slot] = {}
  return write_profile(next)
 
-func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligible_loss: bool, tower: int = 0, floor_index: int = -1, challenge_won: bool = false) -> int:
+func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligible_loss: bool, tower: int = 0, floor_index: int = -1, challenge_won: bool = false, campaign_index: int = -1) -> int:
  last_awards.clear()
  if slot<0 or slot>=2 or duel_id.is_empty():
   return -1
@@ -214,6 +224,8 @@ func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligib
  if tower<0 or tower>TOWER_COUNT or (tower>0 and (floor_index<0 or floor_index>3 or tower>int(data.tower_cleared)+1)):
   return -1
  if challenge_won and (not won or tower<1 or floor_index!=3 or tower>int(data.tower_cleared)):
+  return -1
+ if campaign_index!=-1 and (campaign_index<0 or campaign_index>=Campaign.TOTAL or campaign_index!=int(data.campaign_step) or tower!=Campaign.chapter(campaign_index) or floor_index!=Campaign.floor_index(campaign_index) or challenge_won):
   return -1
  var awards: Array[String] = []
  var earned: int = (40+15*tower+(30 if floor_index==3 else 0)) if won else (10 if eligible_loss else 0)
@@ -241,6 +253,8 @@ func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligib
     next.challenges.append(tower)
     awards.append("Desafio concluido!")
     gold_gain += grant_card(next,str(CHALLENGE_REWARDS[tower]),awards)+100*tower
+ if won and campaign_index>=0:
+  next.campaign_step = campaign_index+1
  next.gold = mini(MAX_GOLD,int(next.gold)+gold_gain)
  if not write_profile(next):
   return -1
@@ -305,13 +319,20 @@ func migrate_v4(raw: Dictionary) -> Variant:
 
 func migrate_v5(raw: Dictionary) -> Variant:
  var next: Dictionary = raw.duplicate(true)
- next.version = VERSION
+ next.version = 6
  if not next.get("collection") is Dictionary:
   return null
  # Preserva todos os baralhos customizados; oferece as novas cartas iniciais gratuitamente.
  for id in Catalog.starter_collection():
   if not next.collection.has(id):
    next.collection[id] = int(Catalog.starter_collection()[id])
+ return migrate_v6(next)
+
+func migrate_v6(raw: Dictionary) -> Variant:
+ var next: Dictionary = raw.duplicate(true)
+ next.version = VERSION
+ # A historia e nova; nao presume que a exploracao antiga a completou.
+ next.campaign_step = 0
  if not valid_profile(next):
   return null
  return next
