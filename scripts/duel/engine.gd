@@ -113,6 +113,8 @@ func matches_reaction(reaction: Dictionary, attack: Dictionary, defender: int) -
  match reaction.trigger:
   "attack": return true
   "heavy": return int(attack.level)>=2
+  "light": return int(attack.level)==1
+  "physical": return attack.school=="physical"
   "magic": return attack.school=="magic"
   "combo": return attack.type=="combo"
   "low_hp": return int(sides[defender].hp)*3<=int(sides[defender].max_hp)
@@ -144,10 +146,19 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
     var healed: int = mini(int(target.max_hp)-int(target.hp),int(reaction.value))
     target.hp += healed
     events.append({"type":"heal","side":defender,"amount":healed,"hp_after":target.hp})
+   "energy":
+    change_energy(defender,int(reaction.value))
+   "drain_energy":
+    change_energy(attacker,-int(reaction.value))
    "cancel": cancelled = true
  if winner!=-1 or cancelled:
   events.append({"type":"interrupted","side":attacker,"reason":"counter" if winner!=-1 else "dodge"})
   return
+ var ignored: int = mini(protection,int(card.get("pierce",0)))
+ protection -= ignored
+ if ignored>0:
+  events.append({"type":"pierce","side":attacker,"amount":ignored})
+ var total_dealt: int = 0
  var hits: Array = card.hits.duplicate()
  var critical: int = int(sides[attacker].bonuses.critical)
  if critical>0 and rng.randi_range(1,100)<=critical:
@@ -159,9 +170,23 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
   protection -= blocked
   var dealt: int = damage(defender,int(hit)-blocked)
   sides[attacker].damage_dealt += dealt
+  total_dealt += dealt
   events.append({"type":"damage","side":defender,"amount":dealt,"blocked":blocked,"source":attacker,"school":card.school,"hp_after":target.hp,"hit":i+1,"hit_count":hits.size()})
   if winner!=-1:
    break
+ var steal: int = int(card.get("lifesteal",0))
+ if steal>0 and total_dealt>0:
+  var source: Dictionary = sides[attacker]
+  var recovered: int = mini(int(source.max_hp)-int(source.hp),floori(float(total_dealt)*float(steal)/100.0))
+  if recovered>0:
+   source.hp += recovered
+   events.append({"type":"heal","side":attacker,"amount":recovered,"hp_after":source.hp})
+
+func change_energy(side: int,delta: int) -> void:
+ var state: Dictionary = sides[side]
+ var before: int = int(state.energy)
+ state.energy = clampi(before+delta,0,int(state.cap))
+ events.append({"type":"energy","side":side,"amount":int(state.energy)-before,"energy_after":state.energy})
 
 func end_turn(side: int) -> bool:
  if sides.size()!=2 or winner!=-1 or side!=active:
