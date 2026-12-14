@@ -1,13 +1,13 @@
-# Card Rogue — 0.0.45
+# Card Rogue — 0.0.46
 
-RPG offline de cartas, em Godot 4.3 / GDScript, renderizador Compatibility, paisagem 1280x720. Somente o modo atual de campeoes, duelos e torres permanece ativo. A expedicao antiga e seus scripts exclusivos foram removidos do repositorio; o historico permanece no Git.
+RPG offline de cartas, em Godot 4.3 / GDScript, renderizador Compatibility, paisagem 1280x720. Somente o modo atual de campeoes e campanha permanece ativo. A expedicao antiga e seus scripts exclusivos foram removidos do repositorio; o historico permanece no Git.
 
 ## Como testar
 1. Atualize o repositorio privado e extraia CardRogue_0.0.44_Recursos_Completos.zip na raiz, junto a project.godot, mesclando assets.
 2. Abra project.godot no Godot 4.3 e pressione F5. O jogo abre diretamente na selecao de campeoes.
-3. Crie ou escolha um campeao, monte o baralho de 20 cartas e abra Torres.
-4. Use WASD, setas, botoes direcionais ou toque no piso para caminhar ate o inimigo. Ao encontra-lo, inicia o duelo de cartas. A vitoria permite explorar o andar seguinte.
-5. O quarto andar tem o chefe. A tentativa permanece na sessao; sair a encerra. XP, ouro, desbloqueios, missoes e colecao ja gravados permanecem.
+3. Crie ou escolha um campeao, monte o baralho de 20 cartas e inicie a campanha.
+4. Leia a cena e inicie o duelo. Os adversarios sao definidos pela historia, sem labirintos ou selecao de inimigos.
+5. Cada vitoria salva o proximo confronto. Ao perder, repita o mesmo duelo ou volte para melhorar o baralho. Apos o final, e possivel rejogar a campanha e enfrentar os desafios extras em ordem.
 
 ## Combate e conteudo
 42 cartas, cinco campeoes, dois espacos, nivel maximo 25, tres torres, nove monstros e tres chefes. Energia inicial 3, +3 por turno, acumulo ate 9 mais atributos. Um ataque ou combo e uma acao imediata por turno, reacoes limitadas a tres espacos. Dano persistente de fogo, veneno e sangramento; arte e som opcionais do pacote de recursos. Loja e editor, desafios e doze missoes.
@@ -69,3 +69,6 @@ Doze metas de conta: primeira vitoria, 10 e 50 vitorias, 12 vitorias em torres, 
 
 ## 0.0.44 — Correcao do combate e efeitos de habilidades
 O menu principal abre Campeoes e torres; a expedicao antiga continua separada, sem apagar seus saves. Catalogo com 42 cartas: tres acoes imediatas (Curativo, Preparacao, Concentracao) e tres ataques com dano persistente (Chama persistente, Dardo venenoso, Corte sangrento). Cada turno permite um ataque OU combo e uma acao imediata, alem das reacoes preparadas conforme energia e espacos livres. A energia comeca em 3, recupera +3 nos turnos seguintes, acumula ate capacidade base 9 (+atributo), e o custo aparece em cada carta e na revelacao. Os dois lados usam as mesmas regras. Efeitos persistentes so entram se houver dano real e pulsam no inicio de dois turnos da vitima; o mesmo efeito renova a duracao sem empilhar dano. Cada adversario tem uma acao e um ataque persistente no baralho. A IA diferencia ataque de acao, considera efeitos persistentes e respeita as restricoes. Perfil v6 concede cartas iniciais novas a contas antigas; baralhos salvos permanecem intactos. No editor, Baralho inicial atualizado prepara um rascunho que so substitui o anterior ao salvar. A interface mostra tipos de carta, custo, ataques/acoes utilizados, energia atual e recuperacao, efeito secundario e revelacao publica da carta usada. Animacoes usam efeitos do pacote PVFX Foundry 1.3 (folhas renderizadas CC0), selecionadas por habilidade. O ZIP CardRogue_0.0.44_Recursos_Completos.zip contem os recursos 0.0.36 mais 14 folhas de efeitos e licenca, para extrair na raiz do projeto. Binarios novos nao foram publicados no GitHub; sem o ZIP, os recursos anteriores permanecem como fallback. Valores e limite de uma acao por turno sao propostas de balanceamento, mantido o ataque unico combinado. Conferidos estruturalmente os cinco baralhos iniciais e doze inimigos; testes de acoes/energia/dano persistente/migracao adicionados. Godot e aparencia ainda nao verificados em execucao.
+
+## 0.0.46 — Campanha linear
+Removida a exploracao de labirintos e a geracao aleatoria de rotas, conforme solicitado. Doze cenas em tres capitulos: O sino da cripta, A forja do abismo e O pacto de sangue. Cada cena tem contexto, adversario fixo e consequencia da vitoria; usa os cenarios e sprites existentes em apresentacao antes do duelo. Os nove monstros aparecem uma vez, seguidos dos chefes dos respectivos capitulos. Nao ha escolha de adversario ou andar no menu. A campanha grava o proximo encontro junto com XP, ouro e recompensas; derrota nao avanca. Perfil v7 preserva colecao, personagens, ouro, torres e conquistas anteriores e inicia a historia nova do primeiro duelo. O replay apos o final nao apaga a conclusao; desafios extras sao sequenciais e opcionais, liberados apos a campanha. Testes de progressao, migracao, derrota e final adicionados. Nao ha novos binarios; usar o pacote 0.0.44. Historia e apresentacao iniciais, a validar no Godot.
