@@ -9,6 +9,10 @@ var selected_identity: String = ""
 var duel_id: String = ""
 var result_saved: bool = false
 var earned_xp: int = 0
+var earned_gold: int = 0
+var editor_slot: int = -1
+var editor_identity: String = ""
+var draft_deck: Array = []
 var game = DuelEngine.new()
 var root: VBoxContainer
 var champion: String = "warrior"
@@ -65,6 +69,8 @@ func show_selection() -> void:
  clear()
  line(root,"CARD ROGUE | Seus campeoes",32)
  line(root,"Dois espacos independentes. Pontos confirmados nao podem ser removidos.")
+ line(root,"Ouro compartilhado: %d" % profile.data.gold,24)
+ action(root,"Loja de cartas",show_shop,not profile.readable)
  if not profile.error_message.is_empty():
   line(root,profile.error_message)
  for slot in range(2):
@@ -79,6 +85,7 @@ func show_selection() -> void:
    root.add_child(row)
    action(row,"Duelo",start_duel.bind(slot),not profile.readable)
    action(row,"Evoluir",show_attributes.bind(slot),not profile.readable)
+   action(row,"Baralho",open_deck_editor.bind(slot),not profile.readable)
    action(row,"Apagar",confirm_delete.bind(slot),not profile.readable)
  action(root,"Voltar ao jogo",leave)
 
@@ -151,10 +158,11 @@ func start_duel(slot: int) -> void:
  selected_identity = entry.id
  champion = entry["class"]
  rival = "warrior" if champion=="mage" else "mage"
- game.setup(Catalog.DECKS[champion],Catalog.DECKS[rival],randi(),int(Champions.BASE_HP[champion]),int(Champions.BASE_HP[rival]),entry.attributes)
+ game.setup(entry.deck,Catalog.DECKS[rival],randi(),int(Champions.BASE_HP[champion]),int(Champions.BASE_HP[rival]),entry.attributes)
  duel_id = Crypto.new().generate_random_bytes(16).hex_encode()
  result_saved = false
  earned_xp = 0
+ earned_gold = 0
  status = "Escolha um ataque ou prepare uma reacao."
  event_cursor = 0
  render()
@@ -163,9 +171,11 @@ func save_result() -> void:
  if game.winner==-1 or result_saved:
   return
  var eligible_loss: bool = game.round_number>=3 and int(game.sides[0].damage_dealt)>=15
+ var old_gold: int = int(profile.data.gold)
  var result: int = profile.record_duel(selected_slot,selected_identity,duel_id,game.winner==0,eligible_loss)
  if result>=0:
   earned_xp = result
+  earned_gold = int(profile.data.gold)-old_gold
   result_saved = true
 
 func description(id: String) -> String:
@@ -217,7 +227,7 @@ func render() -> void:
  if game.winner!=-1:
   save_result()
   if result_saved:
-   line(root,"Resultado salvo: +%d XP" % earned_xp,20)
+   line(root,"Resultado salvo: +%d XP | +%d ouro" % [earned_xp,earned_gold],20)
   else:
    line(root,"Falha ao salvar XP. "+profile.error_message,18)
    action(root,"Tentar salvar novamente",render)
@@ -275,3 +285,117 @@ func leave() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
  if event.is_action_pressed("ui_cancel"):
   leave()
+
+func base_description(id: String) -> String:
+ var c: Dictionary = Catalog.DATA[id]
+ if c.type=="reaction":
+  var duration: String = "ate ativar" if int(c.duration)==0 else "%d turno(s)" % int(c.duration)
+  var triggers: Dictionary = {"attack":"qualquer ataque","heavy":"ataque nivel 2+","magic":"ataque magico","combo":"combo","low_hp":"HP <= 1/3"}
+  var effects: Dictionary = {"shield":"Bloqueio","counter":"Contra-ataque","cancel":"Cancela golpe","heal":"Cura"}
+  return "%s %s | %s | %s" % [effects[c.effect],"" if c.effect=="cancel" else str(c.value),triggers[c.trigger],duration]
+ var hits: Array[String] = []
+ for hit in c.hits:
+  hits.append(str(hit))
+ return "Dano "+" + ".join(hits)+" | "+("Magico" if c.school=="magic" else "Fisico")
+
+func card_summary(id: String) -> String:
+ var c: Dictionary = Catalog.DATA[id]
+ var restriction: String = Champions.CLASS_NAMES[Catalog.EXCLUSIVE[id]] if Catalog.EXCLUSIVE.has(id) else "Universal"
+ return "%s | %s | Nv.%d | %d energia | %s" % [c.name,Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost,restriction]
+
+func show_shop() -> void:
+ clear()
+ line(root,"LOJA DE CARTAS | %d ouro" % profile.data.gold,32)
+ line(root,"Compre copias com ouro ganho em duelos. Colecao compartilhada; sem sorteios.",18)
+ if not profile.error_message.is_empty():
+  line(root,profile.error_message)
+ action(root,"Voltar aos campeoes",show_selection)
+ for id in Catalog.DATA:
+  var owned: int = int(profile.data.collection.get(id,0))
+  var row = VBoxContainer.new()
+  root.add_child(row)
+  line(row,card_summary(id),20)
+  line(row,base_description(id),16)
+  action(row,"Comprar por %d ouro | %d/%d copias" % [Catalog.price(id),owned,Catalog.copy_limit(id)],purchase_card.bind(id),owned>=Catalog.copy_limit(id) or int(profile.data.gold)<Catalog.price(id))
+ action(root,"Voltar aos campeoes",show_selection)
+
+func purchase_card(id: String) -> void:
+ clear()
+ line(root,"Comprar "+str(Catalog.DATA[id].name)+"?",30)
+ line(root,"%d ouro | Saldo: %d" % [Catalog.price(id),profile.data.gold])
+ line(root,base_description(id))
+ action(root,"Confirmar compra",finish_purchase.bind(id))
+ action(root,"Cancelar",show_shop)
+
+func finish_purchase(id: String) -> void:
+ profile.buy_card(id)
+ show_shop()
+
+func open_deck_editor(slot: int) -> void:
+ if slot<0 or slot>=2 or profile.data.slots[slot].is_empty():
+  return
+ editor_slot = slot
+ var entry: Dictionary = profile.data.slots[slot]
+ editor_identity = entry.id
+ draft_deck = entry.deck.duplicate()
+ show_deck_editor()
+
+func show_deck_editor() -> void:
+ if editor_slot<0 or editor_slot>=2:
+  show_selection()
+  return
+ var entry: Dictionary = profile.data.slots[editor_slot]
+ if entry.is_empty() or entry.id!=editor_identity:
+  show_selection()
+  return
+ clear()
+ line(root,"BARALHO | "+str(Champions.CLASS_NAMES[entry["class"]]),30)
+ var attacks: int = 0
+ for id in draft_deck:
+  if Catalog.DATA[id].type!="reaction":
+   attacks += 1
+ line(root,"%d/20 cartas | %d ataques (min. 6)" % [draft_deck.size(),attacks],22)
+ line(root,"Remova e adicione copias. O baralho anterior permanece ate salvar.",18)
+ if not profile.error_message.is_empty():
+  line(root,profile.error_message)
+ var controls = HBoxContainer.new()
+ root.add_child(controls)
+ action(controls,"Salvar baralho",commit_deck,not Catalog.valid_deck(draft_deck,entry["class"],profile.data.collection))
+ action(controls,"Descartar alteracoes",show_selection)
+ line(root,"CARTAS DO BARALHO",24)
+ for id in Catalog.DATA:
+  var count: int = draft_deck.count(id)
+  if count==0:
+   continue
+  action(root,"Remover 1 | %s x%d" % [Catalog.DATA[id].name,count],remove_draft.bind(id))
+ line(root,"COLECAO DISPONIVEL",24)
+ for id in Catalog.DATA:
+  if not Catalog.allowed(id,entry["class"]) or not profile.data.collection.has(id):
+   continue
+  var owned: int = int(profile.data.collection[id])
+  var used: int = draft_deck.count(id)
+  line(root,card_summary(id),18)
+  line(root,base_description(id),16)
+  action(root,"Adicionar | %d/%d em uso" % [used,owned],add_draft.bind(id),draft_deck.size()>=Catalog.DECK_SIZE or used>=mini(owned,Catalog.copy_limit(id)))
+ action(root,"Voltar sem salvar",show_selection)
+
+func remove_draft(id: String) -> void:
+ draft_deck.erase(id)
+ show_deck_editor()
+
+func add_draft(id: String) -> void:
+ if editor_slot<0 or editor_slot>=2 or draft_deck.size()>=Catalog.DECK_SIZE:
+  return
+ var entry: Dictionary = profile.data.slots[editor_slot]
+ if entry.is_empty() or entry.id!=editor_identity or not Catalog.allowed(id,entry["class"]):
+  return
+ if draft_deck.count(id)>=mini(int(profile.data.collection.get(id,0)),Catalog.copy_limit(id)):
+  return
+ draft_deck.append(id)
+ show_deck_editor()
+
+func commit_deck() -> void:
+ if profile.save_deck(editor_slot,editor_identity,draft_deck):
+  show_selection()
+ else:
+  show_deck_editor()
