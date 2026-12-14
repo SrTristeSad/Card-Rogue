@@ -32,6 +32,7 @@ func run() -> void:
  test_enemy_profiles()
  test_tower_rewards()
  test_missions()
+ test_actions_and_status()
  await test_lab_ui()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
@@ -340,7 +341,7 @@ func test_lab_ui() -> void:
  var all_cards: Array = lab.filtered_cards("all")
  var attacks: Array = lab.filtered_cards("attack")
  var reactions: Array = lab.filtered_cards("reaction")
- check(all_cards.size()==Catalog.DATA.size() and attacks.size()+reactions.size()==all_cards.size(),"filtros separam ataques e reacoes")
+ check(all_cards.size()==Catalog.DATA.size() and attacks.size()+reactions.size()+lab.filtered_cards("action").size()==all_cards.size(),"filtros separam ataques e reacoes")
  check(lab.filtered_cards("exclusive").size()==Catalog.EXCLUSIVE.size(),"filtro de exclusivas")
  check(lab.page_limit(0)==0 and lab.page_limit(6)==0 and lab.page_limit(7)==1,"limites de paginacao")
  lab.open_deck_editor(0)
@@ -370,7 +371,7 @@ func test_lab_ui() -> void:
   DirAccess.remove_absolute(path+".tmp")
 
 func test_new_cards() -> void:
- check(Catalog.DATA.size()==36 and Catalog.EXCLUSIVE.size()==15,"catalogo expandido")
+ check(Catalog.DATA.size()==42 and Catalog.EXCLUSIVE.size()==15,"catalogo expandido")
  for id in Catalog.DATA:
   check(Catalog.RARITY.has(id) and not Catalog.describe(Catalog.DATA[id]).is_empty(),"metadados e descricao "+id)
  var game = fixture()
@@ -530,3 +531,40 @@ func test_missions() -> void:
  DirAccess.remove_absolute(profile.path)
  if FileAccess.file_exists(profile.path+".tmp"):
   DirAccess.remove_absolute(profile.path+".tmp")
+
+func test_actions_and_status() -> void:
+ var game = fixture()
+ game.sides[0].hand = ["action_focus","strike","strike","action_heal"]
+ check(game.play(0,0) and game.sides[0].energy==2 and not game.sides[0].attacked,"acao nao gasta ataque")
+ check(game.play(0,0) and game.sides[1].hp==61 and game.sides[0].focus==0,"foco aumenta apenas proximo ataque")
+ check(not game.play(0,0) and not game.play(0,1),"segundo ataque e segunda acao proibidos")
+ game.end_turn(0)
+ game.end_turn(1)
+ check(game.sides[0].energy==4 and not game.sides[0].action_used,"renova acao e soma tres energia")
+ game = fixture()
+ game.sides[0].hand = ["action_draw"]
+ game.sides[0].draw = ["strike","guard"]
+ check(game.play(0,0) and game.sides[0].hand.size()==2 and game.sides[0].draw.is_empty() and game.sides[0].hp==72,"compra imediata sem fadiga extra")
+ game = fixture()
+ game.sides[0].hand = ["action_heal"]
+ game.sides[0].hp = 70
+ check(game.play(0,0) and game.sides[0].hp==72,"cura nao excede maximo")
+ game = fixture()
+ game.sides[0].hand = ["venom_dart"]
+ check(game.play(0,0) and game.sides[1].hp==63 and game.sides[1].statuses.poison.remaining==2,"veneno aplicado no impacto")
+ game.end_turn(0)
+ check(game.sides[1].hp==59 and game.sides[1].statuses.poison.remaining==1,"primeiro pulso no turno da vitima")
+ game.end_turn(1)
+ game.end_turn(0)
+ check(game.sides[1].hp==55 and game.sides[1].statuses.is_empty(),"segundo pulso e expiracao")
+ game = fixture()
+ game.sides[0].hand = ["venom_dart"]
+ game.sides[1].field = [{"id":"iron_guard","remaining":1}]
+ check(game.play(0,0) and game.sides[1].hp==72 and game.sides[1].statuses.is_empty(),"bloqueio total impede efeito")
+ var profile = Champions.new()
+ var legacy: Dictionary = profile.data.duplicate(true)
+ legacy.version = 5
+ for id in ["action_heal","action_draw","action_focus","burning_bolt","venom_dart","bleeding_cut"]:
+  legacy.collection.erase(id)
+ var migrated: Variant = profile.migrate_v5(legacy)
+ check(migrated!=null and migrated.collection.has("action_focus") and migrated.gold==legacy.gold,"migra cartas iniciais novas sem cobrar")
