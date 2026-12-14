@@ -302,7 +302,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.26  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.27  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -1057,14 +1057,33 @@ func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disab
  art.size = Vector2(114,100)
  art.mouse_filter = Control.MOUSE_FILTER_IGNORE
  b.add_child(art)
- var name_label = centered(b,data.name,Vector2(24,8),Vector2(96,28),12,Color("20222a"))
+ # Faixas escuras uniformizam o contraste entre as molduras originais.
+ var title_band = Panel.new()
+ title_band.position = Vector2(25,7)
+ title_band.size = Vector2(97,30)
+ title_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ title_band.add_theme_stylebox_override("panel",style(Color("252a36"),rarity_color(id).darkened(0.35)))
+ b.add_child(title_band)
+ var name_label = centered(b,data.name,Vector2(27,8),Vector2(93,28),12,INK)
  name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  name_label.add_theme_constant_override("outline_size",0)
- var desc = centered(b,data.desc,Vector2(13,133),Vector2(106,65),13,Color("20222a"))
+ var description_band = Panel.new()
+ description_band.position = Vector2(10,132)
+ description_band.size = Vector2(112,66)
+ description_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ description_band.add_theme_stylebox_override("panel",style(Color("e7dbc3"),Color("756958")))
+ b.add_child(description_band)
+ var desc = centered(b,data.desc,Vector2(14,134),Vector2(104,62),12,Color("20222a"))
  desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
- var cost = centered(b,"X" if data.kind == "curse" else str(data.cost),Vector2(1,1),Vector2(25,25),18,Color.WHITE)
+ var energy_badge = Panel.new()
+ energy_badge.position = Vector2(1,2)
+ energy_badge.size = Vector2(26,30)
+ energy_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ energy_badge.add_theme_stylebox_override("panel",style(Color("263c59") if data.kind!="curse" else Color("59436b"),Color("a5cae9") if data.kind!="curse" else Color("c6a0e0")))
+ b.add_child(energy_badge)
+ var cost = centered(b,"X" if data.kind == "curse" else str(data.cost),Vector2(1,2),Vector2(26,30),18,Color.WHITE)
  cost.add_theme_color_override("font_outline_color",Color("222b40"))
  cost.add_theme_constant_override("outline_size",6)
  var rarity_badge = Panel.new()
@@ -1096,7 +1115,7 @@ func impact(at: Vector2, tint: Color, direction: float) -> void:
  var burst = Node2D.new()
  burst.position = at
  effects.add_child(burst)
- for i in range(7):
+ for i in range(9 if ambient_particles else 5):
   var ray = Line2D.new()
   var angle: float = (float(i) - 3.0) * 0.35
   var axis: Vector2 = Vector2(direction, 0).rotated(angle)
@@ -1105,6 +1124,21 @@ func impact(at: Vector2, tint: Color, direction: float) -> void:
   ray.add_point(axis * 18.0)
   ray.add_point(axis * (32.0 + float(i % 3) * 8.0))
   burst.add_child(ray)
+ # Um rastro diagonal e pequenos fragmentos distinguem impactos de auras.
+ if ambient_particles:
+  var slash = Line2D.new()
+  slash.width = 7.0
+  slash.default_color = tint.lightened(0.25)
+  slash.add_point(Vector2(-34*direction,28))
+  slash.add_point(Vector2(0,0))
+  slash.add_point(Vector2(38*direction,-36))
+  burst.add_child(slash)
+  for i in range(6):
+   var fragment = Polygon2D.new()
+   fragment.polygon = PackedVector2Array([Vector2(0,-4),Vector2(3,0),Vector2(0,4),Vector2(-3,0)])
+   fragment.color = tint
+   fragment.position = Vector2(1,0).rotated(TAU*float(i)/6.0)*26.0
+   burst.add_child(fragment)
  var motion: Tween = burst.create_tween().set_parallel(true)
  motion.tween_property(burst, "scale", Vector2(1.7, 1.7), 0.27).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
  motion.tween_property(burst, "modulate:a", 0.0, 0.27)
@@ -1343,17 +1377,28 @@ func show_reward() -> void:
  clear_ui(hand_ui)
  clear_ui(hud)
  remove_actors()
- panel("Vitoria!", "Escolha uma carta para adicionar ao baralho.")
+ panel("Vitoria!", "%d/%d etapas  |  %d ouro  |  %d/%d vida" % [stage,route_rows.size(),gold,hp,max_hp])
+ centered(modal,"Escolha uma carta para adicionar ao baralho",Vector2(100,202),Vector2(1080,26),18,INK)
  if not reward_relic.is_empty():
-  centered(modal,"Reliquia obtida: " + str(RELICS[reward_relic]["name"]),Vector2(100,215),Vector2(1080,25),20,GOLD)
-  centered(modal,RELICS[reward_relic]["desc"],Vector2(100,242),Vector2(1080,25),16)
+  centered(modal,"Reliquia: " + str(RELICS[reward_relic]["name"]),Vector2(100,230),Vector2(1080,24),19,GOLD)
+  centered(modal,RELICS[reward_relic]["desc"],Vector2(100,255),Vector2(1080,22),15)
  for i in range(reward_options.size()):
-  make_card(modal,reward_options[i],Vector2(420+i*154,270),take_reward.bind(reward_options[i]))
+  var id: String = reward_options[i]
+  var x: float = 410.0+i*230.0
+  var slot = Panel.new()
+  slot.position = Vector2(x-91,280)
+  slot.size = Vector2(182,295)
+  slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+  slot.add_theme_stylebox_override("panel",style(Color("222935"),rarity_color(id).darkened(0.45)))
+  modal.add_child(slot)
+  var reward_card: Button = make_card(modal,id,Vector2(x-79.2,287),take_reward.bind(id))
+  reward_card.scale = Vector2(1.2,1.2)
+  centered(modal,"%d no baralho" % deck.count(id),Vector2(x-85,552),Vector2(170,22),14,INK)
  if not reward_potion.is_empty():
-  centered(modal,"Pocao obtida: " + str(POTIONS[reward_potion]["name"]),Vector2(100,505),Vector2(1080,30),19,Color(POTIONS[reward_potion]["color"]))
- button(modal,"Pular recompensa",Vector2(490,555),Vector2(300,60),skip_reward)
+  centered(modal,"Pocao obtida: " + str(POTIONS[reward_potion]["name"]),Vector2(100,580),Vector2(1080,30),19,Color(POTIONS[reward_potion]["color"]))
+ button(modal,"Pular recompensa",Vector2(145,630),Vector2(300,55),skip_reward)
  button(modal,"Salvar e menu",Vector2(490,630),Vector2(300,55),save_and_menu)
- button(modal,"Ver baralho",Vector2(830,555),Vector2(260,60),open_inspection.bind("deck"))
+ button(modal,"Ver baralho",Vector2(835,630),Vector2(300,55),open_inspection.bind("deck"))
  show_save_warning(modal,Vector2(100,691))
 
 func skip_reward() -> void:
@@ -2205,7 +2250,7 @@ func show_card_preview() -> void:
  card.scale = Vector2(2.0,2.0)
  var heading: Label = centered(cover,data.name,Vector2(475,140),Vector2(650,64),36,GOLD)
  heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
- centered(cover,card_rarity(preview_card_id),Vector2(475,210),Vector2(650,36),22,rarity_color(preview_card_id))
+ centered(cover,"%s  |  %s" % [card_rarity(preview_card_id),card_type_name(str(data.kind))],Vector2(475,210),Vector2(650,36),22,rarity_color(preview_card_id))
  var details: Label = centered(cover,data.desc,Vector2(485,250),Vector2(630,105),26)
  details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  details.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2343,3 +2388,15 @@ func change_guide_page(direction: int) -> void:
   return
  guide_page = clampi(guide_page+direction,0,GUIDE.size()-1)
  show_guide()
+
+# Classificacao visual, sem alterar raridades, custos ou recompensas.
+func card_type_name(kind: String) -> String:
+ match kind:
+  "attack","pierce","drain","rupture","attack_draw": return "Ataque"
+  "block","block_draw","blood_guard": return "Defesa"
+  "combo": return "Ataque e defesa"
+  "heal": return "Cura"
+  "poison","weak": return "Efeito no inimigo"
+  "focus","draw": return "Suporte"
+  "curse": return "Inutilizavel"
+ return "Especial"
