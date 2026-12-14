@@ -27,6 +27,7 @@ func run() -> void:
  test_towers()
  test_tactics()
  test_playback_events()
+ test_new_cards()
  await test_lab_ui()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
@@ -363,3 +364,44 @@ func test_lab_ui() -> void:
  DirAccess.remove_absolute(path)
  if FileAccess.file_exists(path+".tmp"):
   DirAccess.remove_absolute(path+".tmp")
+
+func test_new_cards() -> void:
+ check(Catalog.DATA.size()==36 and Catalog.EXCLUSIVE.size()==15,"catalogo expandido")
+ for id in Catalog.DATA:
+  check(Catalog.RARITY.has(id) and not Catalog.describe(Catalog.DATA[id]).is_empty(),"metadados e descricao "+id)
+ var game = fixture()
+ game.sides[0].hand = ["shield_break"]
+ game.sides[0].energy = 3
+ game.sides[1].field = [{"id":"guard","remaining":1}]
+ check(game.play(0,0) and game.sides[1].hp==60,"penetracao ignora oito de bloqueio")
+ game = fixture()
+ game.sides[0].hand = ["shield_break"]
+ game.sides[0].energy = 3
+ game.sides[1].field = [{"id":"dodge","remaining":1}]
+ check(game.play(0,0) and game.sides[1].hp==72,"penetracao nao ignora esquiva")
+ game = fixture()
+ game.sides[0].hand = ["siphon"]
+ game.sides[0].hp = 40
+ game.sides[1].field = [{"id":"guard","remaining":1}]
+ check(game.play(0,0) and game.sides[0].hp==41 and game.sides[1].hp==70,"cura calculada pelo dano real")
+ game = fixture()
+ game.sides[0].hand = ["arcane"]
+ game.sides[1].energy = 8
+ game.sides[1].field = [{"id":"mana_echo","remaining":2}]
+ check(game.play(0,0) and game.sides[1].energy==9,"recuperacao respeita capacidade")
+ game = fixture()
+ game.sides[0].hand = ["heavy"]
+ game.sides[0].energy = 3
+ game.sides[1].field = [{"id":"hunter_disarm","remaining":3}]
+ check(game.play(0,0) and game.sides[0].energy==0 and game.sides[1].hp==59,"dreno nao cancela ataque pago")
+ game = fixture()
+ game.sides[0].hand = ["strike"]
+ game.sides[1].field = [{"id":"light_trap","remaining":2}]
+ check(game.play(0,0) and game.sides[0].hp==64,"reacao a ataque nivel um")
+ game = fixture()
+ game.sides[0].hand = ["arcane"]
+ game.sides[1].field = [{"id":"physical_ward","remaining":2}]
+ check(game.play(0,0) and game.sides[1].hp==65 and game.sides[1].field.size()==1,"escudo fisico nao reage a magia")
+ for id in Tower.MONSTERS:
+  var encounter: Dictionary = Tower.encounter(3,id,1,10)
+  check(encounter.deck.size()==20,"baralho avancado de monstro "+id)
