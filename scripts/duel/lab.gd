@@ -56,6 +56,10 @@ var game = DuelEngine.new()
 var root: VBoxContainer
 var screen_scroll: ScrollContainer
 var card_preview: Control
+var hand_scroll: ScrollContainer
+var preview_index: int = -1
+var preview_id: String = ""
+var hand_position: int = 0
 var preview_buttons: Array[Button] = []
 var champion: String = "warrior"
 var rival: String = "mage"
@@ -271,6 +275,7 @@ func start_campaign(slot: int) -> void:
  campaign_replay = int(profile.data.campaign_step)==Campaign.TOTAL
  campaign_index = 0 if campaign_replay else int(profile.data.campaign_step)
  story_transition = ""
+ hand_position = 0
  prepare_campaign_scene()
 
 func select_campaign_champion(slot: int) -> bool:
@@ -325,7 +330,7 @@ func begin_encounter(slot: int) -> void:
  rival_style = "balanced"
  rival_hint = "Combate livre"
  if tower_number>0:
-  var encounter: Dictionary = Tower.encounter(tower_number,tower_route[tower_floor],tower_floor,tower_level)
+  var encounter: Dictionary = Tower.story_encounter(campaign_index,tower_level)
   enemy_deck = encounter.deck
   enemy_hp = encounter.hp
   enemy_attrs = encounter.attributes
@@ -360,7 +365,7 @@ func save_result() -> void:
     prepared += 1
   meets = challenge_valid and game.winner==0 and Champions.challenge_met(tower_number,game.round_number,int(game.sides[0].hp),int(game.sides[0].max_hp),prepared)
  var checkpoint: int = campaign_index if not challenge_active and not campaign_replay else -1
- var result: int = profile.record_duel(selected_slot,selected_identity,duel_id,game.winner==0,eligible_loss,tower_number,tower_floor,challenge_active and meets and tower_floor==3,checkpoint)
+ var result: int = profile.record_duel(selected_slot,selected_identity,duel_id,game.winner==0,eligible_loss,Campaign.reward_tower(campaign_index),Campaign.reward_floor(campaign_index),challenge_active and meets and tower_floor==3,checkpoint)
  if result>=0:
   challenge_valid = meets
   reward_messages.assign(profile.last_awards)
@@ -373,6 +378,8 @@ func description(id: String) -> String:
  return Catalog.describe(game.effective_card(0,id))
 
 func render() -> void:
+ if is_instance_valid(hand_scroll):
+  hand_position = hand_scroll.scroll_horizontal
  clear(true)
  arena_actors.clear()
  arena_bars.clear()
@@ -415,16 +422,26 @@ func render() -> void:
  hand_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  var attack_label: Label = line(hand_header,"ATAQUE %d/1 | ACAO %d/1" % [int(own.attacked),int(own.action_used)],18)
  attack_label.modulate = Color("a0a8b8") if own.attacked else Color("f0d39b")
+ var hand_nav = HBoxContainer.new()
+ root.add_child(hand_nav)
+ action(hand_nav,"< Cartas",scroll_hand.bind(-1)).custom_minimum_size.y = 40
+ line(hand_nav,"Deslize para ver a mao completa | PC: 1-7",16).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ action(hand_nav,"Cartas >",scroll_hand.bind(1)).custom_minimum_size.y = 40
+ hand_scroll = ScrollContainer.new()
+ hand_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+ hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+ hand_scroll.custom_minimum_size.y = 194
+ hand_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ root.add_child(hand_scroll)
  var hand = HBoxContainer.new()
- hand.add_theme_constant_override("separation",5)
- hand.size_flags_vertical = Control.SIZE_EXPAND_FILL
- root.add_child(hand)
+ hand.add_theme_constant_override("separation",8)
+ hand_scroll.add_child(hand)
  for i in range(7):
   if i<own.hand.size():
    add_hand_card(hand,i,str(own.hand[i]))
   else:
    var empty = PanelContainer.new()
-   empty.custom_minimum_size = Vector2(0,190)
+   empty.custom_minimum_size = Vector2(210,176)
    empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
    empty.add_theme_stylebox_override("panel",card_style(Color("19202a"),Color("34404f")))
    hand.add_child(empty)
@@ -432,12 +449,13 @@ func render() -> void:
    empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
    empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
    empty_label.modulate = Color("596473")
+ hand_scroll.set_deferred("scroll_horizontal",hand_position)
  if game.winner!=-1:
   save_result()
  var controls = HBoxContainer.new()
  root.add_child(controls)
  if game.winner==-1:
-  action(controls,"Encerrar turno",enemy_turn,playback_busy)
+  action(controls,"Encerrar turno [Espaco]",enemy_turn,playback_busy)
  else:
   var result_text: String = "+%d XP | +%d ouro" % [earned_xp,earned_gold] if result_saved else "Falha ao salvar recompensa."
   if unlocked_reward:
@@ -535,27 +553,27 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  var c: Dictionary = Catalog.DATA[id]
  var why: String = game.invalid_reason(0,index)
  var panel = PanelContainer.new()
- panel.custom_minimum_size = Vector2(0,190)
+ panel.custom_minimum_size = Vector2(210,176)
  panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  panel.add_theme_stylebox_override("panel",card_style(Color("252e3d") if why.is_empty() else Color("1c222d"),card_type_color(c)))
  parent.add_child(panel)
  var content = VBoxContainer.new()
  content.add_theme_constant_override("separation",3)
  panel.add_child(content)
- var meta: Label = line(content,"%s | %d EN" % [type_name(c),c.cost],15)
+ var meta: Label = line(content,"%d. %s | %d EN" % [index+1,type_name(c),c.cost],18)
  meta.modulate = card_type_color(c)
- var name_label: Label = line(content,str(c.name),17)
+ var name_label: Label = line(content,str(c.name),20)
  name_label.custom_minimum_size.y = 40
  name_label.max_lines_visible = 2
  name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- add_card_art(content,id,42)
- var effect: Label = line(content,compact_effect(id),15)
+ add_card_art(content,id,32)
+ var effect: Label = line(content,compact_effect(id),16)
  effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
  effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
  var button_text: String = "Inspecionar" if why.is_empty() else "Ver | Bloqueada"
  var inspect: Button = action(content,button_text,show_card_preview.bind(index,id),playback_busy)
  inspect.add_theme_font_size_override("font_size",15)
- inspect.custom_minimum_size.y = 40
+ inspect.custom_minimum_size.y = 48
 
 func close_preview() -> void:
  for button in preview_buttons:
@@ -566,6 +584,8 @@ func close_preview() -> void:
   remove_child(card_preview)
   card_preview.queue_free()
  card_preview = null
+ preview_index = -1
+ preview_id = ""
 
 func lock_preview_buttons(node: Node) -> void:
  if node is Button and not node.disabled:
@@ -578,6 +598,8 @@ func show_card_preview(index: int,id: String) -> void:
  if playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id:
   return
  close_preview()
+ preview_index = index
+ preview_id = id
  lock_preview_buttons(root)
  var c: Dictionary = game.effective_card(0,id)
  var overlay = ColorRect.new()
@@ -859,10 +881,28 @@ func leave() -> void:
   return
  show_selection()
 
-func _unhandled_key_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+ if not event is InputEventKey or not event.pressed or event.is_echo() or event.ctrl_pressed or event.alt_pressed:
+  return
  if event.is_action_pressed("ui_cancel"):
   get_viewport().set_input_as_handled()
   leave()
+  return
+ if screen_mode!="combat" or playback_busy or game.winner!=-1 or game.active!=0:
+  return
+ if is_instance_valid(card_preview):
+  if event.keycode==KEY_ENTER or event.keycode==KEY_KP_ENTER:
+   get_viewport().set_input_as_handled()
+   confirm_preview(preview_index,preview_id)
+  return
+ if event.keycode>=KEY_1 and event.keycode<=KEY_7:
+  get_viewport().set_input_as_handled()
+  var index: int = int(event.keycode)-KEY_1
+  if index<game.sides[0].hand.size():
+   show_card_preview(index,str(game.sides[0].hand[index]))
+ elif event.keycode==KEY_SPACE:
+  get_viewport().set_input_as_handled()
+  enemy_turn()
 
 func base_description(id: String) -> String:
  return Catalog.describe(Catalog.DATA[id])
@@ -1059,11 +1099,11 @@ func retry_campaign_scene() -> void:
 func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  var arena = Control.new()
  arena_layer = arena
- arena.custom_minimum_size = Vector2(0,158)
+ arena.custom_minimum_size = Vector2(0,120)
  arena.clip_contents = true
  root.add_child(arena)
  var backdrop = TextureRect.new()
- backdrop.texture = ARENAS[clampi(tower_number-1,0,2)]
+ backdrop.texture = ARENAS[Campaign.arena(campaign_index)]
  backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
  backdrop.stretch_mode = TextureRect.STRETCH_SCALE
@@ -1079,10 +1119,11 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
   arena.add_child(sprite)
   var requested: String = player_id if side==0 else enemy_id
   sprite.configure(available_actor(requested),side==1)
-  sprite.scale *= 0.45
-  sprite.position = Vector2(270 if side==0 else 875,136)
+  sprite.scale *= 0.38
+  sprite.position = Vector2(arena.size.x*(0.23 if side==0 else 0.77),arena.custom_minimum_size.y-18)
   sprite.act("death" if game.winner==1-side else "idle")
   arena_actors.append(sprite)
+ arena.resized.connect(position_story_actors.bind(arena,arena_actors.duplicate()))
  var bars = HBoxContainer.new()
  bars.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
  bars.offset_left = 18
@@ -1401,6 +1442,8 @@ func champion_actor(id: String) -> String:
  return str({"mage":"wizard","renegade":"demon","hunter":"hunter","samurai":"samurai","warrior":"warrior"}[id])
 
 func tower_enemy_actor(id: String) -> String:
+ if campaign_index>=Campaign.PROLOGUE_TOTAL:
+  return str(Campaign.scene(campaign_index).actor)
  return str({"blood":"blood","demon":"demon","sentinel":"warrior","acolyte":"wizard","hunter":"hunter","eye":"eye","goblin":"goblin","mushroom":"mushroom","skeleton":"skeleton","boss":"warrior" if tower_number==1 else ("wizard" if tower_number==2 else "demon")}[id])
 
 func show_story() -> void:
@@ -1417,18 +1460,18 @@ func show_story() -> void:
  line(title_row,"Duelo %d/%d" % [campaign_index+1,Campaign.TOTAL],20)
  var track = HBoxContainer.new()
  root.add_child(track)
- for i in range(Campaign.TOTAL):
+ for i in range(Campaign.CHAPTERS.size()):
   var segment = ColorRect.new()
   segment.custom_minimum_size.y = 8
   segment.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-  segment.color = Color("71c8ab") if i<campaign_index else (Color("e0b76b") if i==campaign_index else Color("303d51"))
+  segment.color = Color("71c8ab") if i<tower_number-1 else (Color("e0b76b") if i==tower_number-1 else Color("303d51"))
   track.add_child(segment)
  var stage = Control.new()
  stage.custom_minimum_size.y = 250
  stage.clip_contents = true
  root.add_child(stage)
  var backdrop = TextureRect.new()
- backdrop.texture = ARENAS[tower_number-1]
+ backdrop.texture = ARENAS[Campaign.arena(campaign_index)]
  backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
  backdrop.stretch_mode = TextureRect.STRETCH_SCALE
@@ -1449,7 +1492,7 @@ func show_story() -> void:
   recap.modulate = Color("b3bacb")
  line(body,str(scene.title),30)
  line(body,str(scene.intro),21)
- var enemy_data: Dictionary = Tower.encounter(tower_number,tower_route[tower_floor],tower_floor,tower_level)
+ var enemy_data: Dictionary = Tower.story_encounter(campaign_index,tower_level)
  line(body,"Adversario: %s | %s" % [enemy_data.name,enemy_data.hint],18).modulate = Color("f0d39b")
  if challenge_active:
   line(body,"Desafio: "+str(Champions.CHALLENGE_RULES[tower_number]),18)
@@ -1469,7 +1512,7 @@ func show_campaign_end() -> void:
  screen_mode = "ending"
  line(root,"CAMPANHA CONCLUIDA",36)
  line(root,str(Campaign.SCENES[-1].after),24)
- line(root,"12 confrontos | 3 capitulos | Renegado desbloqueado",20)
+ line(root,"%d confrontos | %d capitulos | Renegado desbloqueado" % [Campaign.TOTAL,Campaign.CHAPTERS.size()],20)
  var progress = ProgressBar.new()
  progress.max_value = Campaign.TOTAL
  progress.value = Campaign.TOTAL
@@ -1503,7 +1546,7 @@ func confirm_abandon() -> void:
 func show_new_guide() -> void:
  clear()
  line(root,"COMO JOGAR",32)
- line(root,"Escolha um campeao e prepare 20 cartas. A historia conduz voce por 12 duelos em tres capitulos, sem escolher adversarios.",22)
+ line(root,"Escolha um campeao e prepare 20 cartas. A historia conduz voce por %d duelos em %d capitulos, sem escolher adversarios." % [Campaign.TOTAL,Campaign.CHAPTERS.size()],22)
  line(root,"Cada vitoria salva o proximo encontro. Se perder, tente novamente ou volte para melhorar seu baralho.",20)
  line(root,"Energia: comece com 3, recupere +3 por turno, acumule ate 9 mais atributos. Cada carta tem custo.",20)
  line(root,"Use um ataque ou combo e uma acao imediata por turno. Prepare reacoes ocultas em ate tres espacos. Efeitos como veneno causam dano nos proximos turnos.",20)
@@ -1539,3 +1582,7 @@ func save_new_settings() -> void:
  config.set_value("video","card_motion",animate_motion)
  config.set_value("audio","effects",sfx_volume)
  config.save("user://settings.cfg")
+
+func scroll_hand(direction: int) -> void:
+ if is_instance_valid(hand_scroll) and not playback_busy and not is_instance_valid(card_preview):
+  hand_scroll.scroll_horizontal += direction*218
