@@ -1012,7 +1012,7 @@ func next_tower_floor() -> void:
 func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  var arena = Control.new()
  arena_layer = arena
- arena.custom_minimum_size = Vector2(0,192)
+ arena.custom_minimum_size = Vector2(0,158)
  arena.clip_contents = true
  root.add_child(arena)
  var backdrop = TextureRect.new()
@@ -1033,8 +1033,8 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
   arena.add_child(sprite)
   var requested: String = player_id if side==0 else enemy_id
   sprite.configure(available_actor(requested),side==1)
-  sprite.scale *= 0.52
-  sprite.position = Vector2(270 if side==0 else 875,170)
+  sprite.scale *= 0.45
+  sprite.position = Vector2(270 if side==0 else 875,136)
   sprite.act("death" if game.winner==1-side else "idle")
   arena_actors.append(sprite)
  var bars = HBoxContainer.new()
@@ -1280,6 +1280,7 @@ func add_energy_row(own: Dictionary,enemy: Dictionary) -> void:
   energy_labels.append(badge)
   update_energy(side,int(state.energy))
   var status_label: Label = line(row,"",14)
+  status_label.max_lines_visible = 1
   status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
   status_labels.append(status_label)
   var labels: Array[String] = []
