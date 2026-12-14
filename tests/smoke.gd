@@ -30,6 +30,9 @@ func run() -> void:
  root.add_child(game)
  await process_frame
  check(game.phase=="menu","menu inicial")
+ check(game.hero_accent("warrior")!=game.hero_accent("mage") and game.hero_accent("mage")!=game.hero_accent("renegade"),"paletas dos herois")
+ check(game.room_accent("rest")!=game.room_accent("demon") and game.room_accent("event")!=game.room_accent("wizard"),"paletas das salas")
+
  check(game.card_type_name("rupture")=="Ataque" and game.card_type_name("blood_guard")=="Defesa","categorias visuais")
  check(game.card_type_name("combo")=="Ataque e defesa" and game.card_type_name("curse")=="Inutilizavel","categorias especiais")
  game.open_guide()
