@@ -106,6 +106,9 @@ var shop_potion: String = ""
 var reward_potion: String = ""
 const SAVE_PATH = "user://expedition.save"
 const SAVE_TEMP = "user://expedition.tmp"
+const SAVE_BACKUP = "user://expedition.bak"
+const SAVE_BACKUP_TEMP = "user://expedition.bak.tmp"
+var recovered_checkpoint: bool = false
 const SAVE_VERSION = 5
 var save_error: String = ""
 const EVENTS = {
@@ -295,13 +298,13 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.23  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.24  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
-  button(modal,"Continuar expedicao",Vector2(460,330),Vector2(360,65),resume_run)
+  button(modal,"Recuperar expedicao" if recovered_checkpoint else "Continuar expedicao",Vector2(460,330),Vector2(360,65),resume_run)
   button(modal,"Nova expedicao",Vector2(460,410),Vector2(360,65),confirm_new_run)
- elif FileAccess.file_exists(SAVE_PATH):
+ elif FileAccess.file_exists(SAVE_PATH) or FileAccess.file_exists(SAVE_BACKUP):
   button(modal,"Nova expedicao",Vector2(460,350),Vector2(360,70),confirm_new_run)
  else:
   button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),show_hero_selection)
@@ -1435,15 +1438,43 @@ func save_checkpoint() -> bool:
  file.flush()
  var status_code: Error = file.get_error()
  file.close()
- if status_code != OK or DirAccess.rename_absolute(SAVE_TEMP, SAVE_PATH) != OK:
+ if status_code != OK:
+  save_error = "Falha ao gravar o salvamento. O anterior foi preservado."
+  push_warning(save_error)
+  return false
+ # Nao conserva uma partida diferente como alternativa de recuperacao.
+ var previous: Dictionary = read_checkpoint_file(SAVE_PATH)
+ if not previous.is_empty() and previous.run_id == run_id:
+  if not copy_checkpoint_backup():
+   save_error = "Falha ao preparar copia de seguranca. Salvamento anterior preservado."
+   push_warning(save_error)
+   return false
+ elif FileAccess.file_exists(SAVE_BACKUP):
+  var backup: Dictionary = read_checkpoint_file(SAVE_BACKUP)
+  if backup.is_empty() or backup.run_id != run_id:
+   if DirAccess.remove_absolute(SAVE_BACKUP) != OK:
+    save_error = "Falha ao remover copia de outra expedicao."
+    push_warning(save_error)
+    return false
+ if DirAccess.rename_absolute(SAVE_TEMP, SAVE_PATH) != OK:
   save_error = "Falha ao gravar o salvamento. O anterior foi preservado."
   push_warning(save_error)
   return false
  save_error = ""
+ recovered_checkpoint = false
+ return true
+
+func copy_checkpoint_backup() -> bool:
+ if DirAccess.copy_absolute(SAVE_PATH,SAVE_BACKUP_TEMP) != OK:
+  return false
+ if DirAccess.rename_absolute(SAVE_BACKUP_TEMP,SAVE_BACKUP) != OK:
+  return false
  return true
 
 func clear_checkpoint() -> void:
- for path in [SAVE_PATH,SAVE_TEMP]:
+ recovered_checkpoint = false
+ # Remove a copia primeiro para evitar retomar uma partida encerrada.
+ for path in [SAVE_BACKUP,SAVE_BACKUP_TEMP,SAVE_TEMP,SAVE_PATH]:
   if FileAccess.file_exists(path):
    if DirAccess.remove_absolute(path) != OK:
     push_warning("Falha ao remover salvamento: " + path)
@@ -1580,16 +1611,14 @@ func valid_checkpoint(d: Dictionary) -> bool:
    return false
  return true
 
-func read_checkpoint() -> Dictionary:
- if not FileAccess.file_exists(SAVE_PATH):
+func read_checkpoint_file(path: String) -> Dictionary:
+ if not FileAccess.file_exists(path):
   return {}
- var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+ var file: FileAccess = FileAccess.open(path, FileAccess.READ)
  if file == null:
-  save_error = "Nao foi possivel abrir o salvamento."
   return {}
  if file.get_length() > 1048576:
   file.close()
-  save_error = "Salvamento invalido."
   return {}
  var raw: Variant = file.get_var(false)
  file.close()
@@ -1612,13 +1641,28 @@ func read_checkpoint() -> Dictionary:
   raw["version"] = SAVE_VERSION
   raw["run_id"] = "legacy:" + str(raw.get("rng_seed",0))
  if not raw is Dictionary or not valid_checkpoint(raw):
-  save_error = "Salvamento invalido ou incompativel."
+  return {}
+ return raw
+
+func read_checkpoint() -> Dictionary:
+ recovered_checkpoint = false
+ save_error = ""
+ var raw: Dictionary = read_checkpoint_file(SAVE_PATH)
+ # Um checkpoint ausente nao significa que uma partida precisa ser restaurada:
+ # a recuperacao e reservada ao arquivo principal existente, mas ilegivel.
+ if raw.is_empty() and FileAccess.file_exists(SAVE_PATH):
+  raw = read_checkpoint_file(SAVE_BACKUP)
+  if not raw.is_empty():
+   recovered_checkpoint = true
+   save_error = "Salvamento principal invalido. Copia anterior disponivel."
+  else:
+   save_error = "Salvamento invalido ou incompativel."
+ if raw.is_empty():
   return {}
  if not progress.find_result(raw.run_id).is_empty():
   clear_checkpoint()
   save_error = ""
   return {}
- save_error = ""
  return raw
 
 func save_and_menu() -> void:
