@@ -8,7 +8,7 @@ const Tower = preload("res://scripts/duel/tower.gd")
 const Campaign = preload("res://scripts/duel/campaign.gd")
 const Actor = preload("res://scripts/actor.gd")
 const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg")]
-const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify"}
+const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify","cleanse":"portrait_heal"}
 var anim_state: Array[String] = ["idle","idle"]
 var playback_busy: bool = false
 var animate_motion: bool = true
@@ -545,9 +545,9 @@ func compact_effect(id: String) -> String:
  var value: String = Catalog.effect_text(c)
  if c.has("status"):
   value += "\n%s %dx%d" % [Catalog.STATUS_NAMES[c.status],c.tick_damage,c.ticks]
- elif c.has("pierce"):
+ if c.has("pierce"):
   value += "\nPenetra %d" % int(c.pierce)
- elif c.has("lifesteal"):
+ if c.has("lifesteal"):
   value += "\nCura %d%%" % int(c.lifesteal)
  return value
 
@@ -733,7 +733,7 @@ func playback_events() -> void:
     var action_card: Dictionary = Catalog.DATA[event.id]
     show_message(who+" usou "+str(action_card.name))
     await reveal_public_card(str(event.id),side)
-    if action_card.effect!="heal":
+    if action_card.effect=="focus" or action_card.effect=="draw":
      await play_vfx("focus" if action_card.effect=="focus" else "energy",side)
     await pause_visual(0.15)
    "action_draw":
@@ -787,6 +787,14 @@ func playback_events() -> void:
    "status":
     show_message(who+" sofreu "+str(Catalog.STATUS_NAMES[event.status])+" por %d turnos" % int(event.remaining))
     await play_vfx(status_vfx(str(event.status)),side)
+   "cleanse":
+    var removed_names: Array[String] = []
+    for effect in event.removed:
+     removed_names.append(str(Catalog.STATUS_NAMES[effect]))
+    show_message(who+" removeu "+", ".join(removed_names))
+    show_impact(side,"PURIFICADO",Color("a8e5ad"))
+    await play_vfx("heal",side)
+    await pause_visual(0.20)
    "status_tick":
     if side<arena_bars.size():
      arena_bars[side].value = float(event.hp_after)
@@ -1387,7 +1395,7 @@ func status_vfx(id: String) -> String:
 
 func hit_vfx(event: Dictionary) -> String:
  var id: String = str(event.get("id",""))
- var mapping: Dictionary = {"fire":"fire","burning_bolt":"fire","venom_dart":"poison","bleeding_cut":"bleed","hunter_arrow":"arrow","renegade_fangs":"bleed","renegade_hunger":"bleed","siphon":"bleed","warrior_crush":"heavy","heavy":"heavy","shield_break":"heavy","arcane_barrage":"lightning","arcane_combo":"arcane","arcane":"arcane"}
+ var mapping: Dictionary = {"fire":"fire","burning_bolt":"fire","venom_dart":"poison","bleeding_cut":"bleed","hunter_arrow":"arrow","renegade_fangs":"bleed","renegade_hunger":"bleed","siphon":"bleed","warrior_crush":"heavy","heavy":"heavy","shield_break":"heavy","arcane_barrage":"lightning","arcane_combo":"arcane","arcane":"arcane","ember_cut":"fire","toxic_combo":"poison","mage_emberstorm":"fire","renegade_reap":"bleed","hunter_venom":"poison","warrior_breaker":"heavy","samurai_tri_cut":"slash"}
  return str(mapping.get(id,"counter" if event.get("school")=="counter" else ("arcane" if event.get("school")=="magic" else "slash")))
 
 func play_vfx(id: String,side: int,flipped: bool = false) -> void:
