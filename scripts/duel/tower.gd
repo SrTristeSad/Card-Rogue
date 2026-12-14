@@ -76,9 +76,17 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
  var specials: Array = scene.get("specialties",[])
  if step-Campaign.PROLOGUE_TOTAL<additions.size():
   specials = additions[step-Campaign.PROLOGUE_TOTAL]
- for id in specials:
-  replace_specialty(result,str(id))
- if step>=20:
+ if step>=28:
+  result.style = str(scene.get("style",result.style))
+  for id in specials:
+   if Catalog.is_offensive(Catalog.DATA[id]):
+    replace_specialty(result,str(id))
+   else:
+    replace_defensive(result,str(id),specials)
+ else:
+  for id in specials:
+   replace_specialty(result,str(id))
+ if step>=20 and step<28:
   var defensive: Array = ["samurai_flow","hunter_tripwire","mage_nullify","mage_unbind","hunter_discover","renegade_reflex","warrior_deflect","renegade_resolve"]
   replace_defensive(result,str(defensive[step-20]),specials)
  return result
