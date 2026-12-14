@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.2
+# Card Rogue — 0.0.3
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -11,3 +11,6 @@ Fonte: https://zerie.itch.io/tiny-rpg-character-asset-pack-02
 
 ## Estado
 Combate por turnos, energia, bloqueio, sangramento, recompensas e expedições. Mapa procedural de quatro etapas com caminhos conectados, rotas visitadas e escolhas disponíveis destacadas. Descanso consome uma etapa. Cenário provisório. Execução gráfica ainda não validada em Godot.
+
+## 0.0.3
+Feedback de dano, cura, bloqueio, sangramento e compra de cartas; partículas de impacto e anéis de status desenhados pelo jogo; aproximação dos combatentes e atualização da interface no instante do golpe. Sem alterações nos valores das cartas ou nas rotas. Validação em execução do Godot pendente.
