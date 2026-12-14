@@ -31,6 +31,15 @@ var stage = 0
 var route_rows: Array = []
 var route_history: Array[int] = []
 var gold = 0
+const SHOP_REMOVE_PRICE = 15
+const SHOP_UPGRADE_PRICE = 20
+const SHOP_CARD_PRICE = 20
+const MIN_DECK_SIZE = 5
+var shop_stage: int = -1
+var shop_stock: Array = []
+var shop_removed: bool = false
+var shop_upgraded: bool = false
+var shop_message: String = ""
 var phase = "menu"
 var busy = false
 var intent = 0
@@ -145,7 +154,7 @@ func show_menu() -> void:
  phase = "menu"
  clear_ui(hud)
  clear_ui(hand_ui)
- panel("CARD ROGUE", "Prototipo 0.0.4  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.5  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),show_hero_selection)
  centered(modal,"PC / Android  -  toque ou clique nas cartas",Vector2(100,590),Vector2(1080,40),18)
@@ -195,6 +204,11 @@ func new_run() -> void:
  hp = max_hp
  gold = 0
  stage = 0
+ shop_stage = -1
+ shop_stock.clear()
+ shop_removed = false
+ shop_upgraded = false
+ shop_message = ""
  generate_route()
  show_route()
 
@@ -274,8 +288,131 @@ func show_route() -> void:
    b.add_theme_stylebox_override("normal", style(tint, GOLD))
    b.add_theme_stylebox_override("disabled", style(Color("363e47") if visited else Color("202632"), GOLD if visited else Color("424954")))
    b.add_theme_color_override("font_disabled_color", GOLD if visited else Color("87909e"))
- centered(modal,"Siga as conexoes douradas. Descansar consome uma etapa; elites rendem mais ouro.",Vector2(100,570),Vector2(1080,55),18)
+ centered(modal,"Siga as conexoes douradas. Descansar consome uma etapa; elites rendem mais ouro.",Vector2(100,550),Vector2(1080,55),18)
+ if stage > 0 and stage < 4:
+  button(modal,"Mercador  |  %d ouro" % gold,Vector2(450,615),Vector2(380,58),open_shop)
  queue_redraw()
+
+# O sufixo + identifica uma copia melhorada, preservando sua arte e custo.
+func base_card_id(id: String) -> String:
+ return id.trim_suffix("+")
+
+func card_data(id: String) -> Dictionary:
+ var d: Dictionary = Cards.DATA[base_card_id(id)].duplicate()
+ if not id.ends_with("+"):
+  return d
+ d["name"] = str(d["name"]) + "+"
+ var kind: String = d["kind"]
+ var bonus: int = 1 if kind == "draw" else (3 if kind == "attack" or kind == "block" else 2)
+ var value: int = int(d["value"]) + bonus
+ d["value"] = value
+ match kind:
+  "attack": d["desc"] = "Cause %d de dano." % value
+  "block": d["desc"] = "Ganhe %d de bloqueio." % value
+  "heal": d["desc"] = "Recupere %d de vida." % value
+  "draw": d["desc"] = "Compre %d cartas." % value
+  "poison": d["desc"] = "Aplique %d de sangramento." % value
+  "combo": d["desc"] = "%d de dano e %d de bloqueio." % [value,value]
+ return d
+
+func open_shop() -> void:
+ if phase != "route" or stage < 1 or stage >= 4:
+  return
+ if shop_stage != stage:
+  shop_stage = stage
+  var choices: Array = Cards.REWARDS.duplicate()
+  choices.shuffle()
+  shop_stock = choices.slice(0,3)
+  shop_removed = false
+  shop_upgraded = false
+  shop_message = "Estoque desta etapa. Escolha com cuidado."
+ show_shop()
+
+func show_shop() -> void:
+ phase = "shop"
+ panel("Mercador", "Ouro: %d   |   Baralho: %d cartas" % [gold,deck.size()])
+ centered(modal, "Cartas a venda", Vector2(80,225),Vector2(660,36),23,GOLD)
+ for i in range(shop_stock.size()):
+  var id: String = shop_stock[i]
+  var x: float = 135.0 + i * 200.0
+  if id.is_empty():
+   centered(modal,"VENDIDA",Vector2(x,335),Vector2(132,60),19)
+  else:
+   make_card(modal,id,Vector2(x,275),buy_shop_card.bind(i),gold < SHOP_CARD_PRICE)
+   var purchase: Button = button(modal,"Comprar: %d" % SHOP_CARD_PRICE,Vector2(x-14,510),Vector2(160,48),buy_shop_card.bind(i))
+   purchase.disabled = gold < SHOP_CARD_PRICE
+ var service_panel = Panel.new()
+ service_panel.position = Vector2(760,230)
+ service_panel.size = Vector2(440,345)
+ service_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ service_panel.add_theme_stylebox_override("panel",style(Color("242b38"),Color("716046")))
+ modal.add_child(service_panel)
+ centered(modal,"Servicos do baralho",Vector2(775,245),Vector2(410,40),23,GOLD)
+ var selection = OptionButton.new()
+ selection.position = Vector2(785,300)
+ selection.size = Vector2(390,48)
+ selection.add_theme_font_size_override("font_size",19)
+ for i in range(deck.size()):
+  var id: String = deck[i]
+  var d: Dictionary = card_data(id)
+  selection.add_item("%02d. %s" % [i+1,d["name"]],i)
+ modal.add_child(selection)
+ if deck.size() > 0:
+  selection.select(0)
+ var remove_button: Button = button(modal,"Remover carta  |  %d ouro" % SHOP_REMOVE_PRICE,Vector2(785,365),Vector2(390,52),shop_service.bind(selection,false))
+ var upgrade_button: Button = button(modal,"Melhorar carta  |  %d ouro" % SHOP_UPGRADE_PRICE,Vector2(785,430),Vector2(390,52),shop_service.bind(selection,true))
+ if shop_removed:
+  remove_button.text = "Remocao utilizada nesta etapa"
+ if shop_upgraded:
+  upgrade_button.text = "Melhoria utilizada nesta etapa"
+ remove_button.disabled = shop_removed or gold < SHOP_REMOVE_PRICE or deck.size() <= MIN_DECK_SIZE
+ upgrade_button.disabled = shop_upgraded or gold < SHOP_UPGRADE_PRICE or deck.is_empty() or str(deck[0]).ends_with("+")
+ selection.item_selected.connect(func(index: int):
+  upgrade_button.disabled = shop_upgraded or gold < SHOP_UPGRADE_PRICE or str(deck[index]).ends_with("+")
+ )
+ centered(modal,"Uma remocao e uma melhoria por etapa.",Vector2(775,510),Vector2(410,35),17)
+ centered(modal,shop_message,Vector2(100,580),Vector2(1080,35),18)
+ button(modal,"Voltar ao mapa",Vector2(465,630),Vector2(350,55),leave_shop)
+ queue_redraw()
+
+func leave_shop() -> void:
+ if phase == "shop":
+  show_route()
+
+func buy_shop_card(index: int) -> void:
+ if phase != "shop" or shop_stage != stage or index < 0 or index >= shop_stock.size():
+  return
+ var id: String = shop_stock[index]
+ if id.is_empty() or gold < SHOP_CARD_PRICE:
+  return
+ gold -= SHOP_CARD_PRICE
+ deck.append(id)
+ shop_stock[index] = ""
+ shop_message = "Comprou " + str(card_data(id)["name"]) + "."
+ show_shop()
+
+func shop_service(selection: OptionButton, upgrade: bool) -> void:
+ if phase != "shop" or shop_stage != stage or not is_instance_valid(selection):
+  return
+ var index: int = selection.selected
+ if index < 0 or index >= deck.size():
+  return
+ var id: String = deck[index]
+ if upgrade:
+  if shop_upgraded or gold < SHOP_UPGRADE_PRICE or id.ends_with("+"):
+   return
+  gold -= SHOP_UPGRADE_PRICE
+  deck[index] = id + "+"
+  shop_upgraded = true
+  shop_message = "Melhoria: " + str(card_data(deck[index])["name"])
+ else:
+  if shop_removed or gold < SHOP_REMOVE_PRICE or deck.size() <= MIN_DECK_SIZE:
+   return
+  gold -= SHOP_REMOVE_PRICE
+  deck.remove_at(index)
+  shop_removed = true
+  shop_message = "Carta removida: " + str(card_data(id)["name"])
+ show_shop()
 
 func rest() -> void:
  hp = mini(max_hp,hp+12)
@@ -379,10 +516,10 @@ func refresh() -> void:
  var spacing = minf(145.0, 935.0/maxi(1,hand.size()))
  var start_x = (1280.0 - spacing * hand.size())/2.0
  for i in range(hand.size()):
-  make_card(hand_ui,hand[i],Vector2(start_x+i*spacing,477),play_card.bind(i),busy or Cards.DATA[hand[i]]["cost"]>energy)
+  make_card(hand_ui,hand[i],Vector2(start_x+i*spacing,477),play_card.bind(i),busy or card_data(hand[i])["cost"]>energy)
 
 func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disabled: bool = false) -> void:
- var data: Dictionary = Cards.DATA[id]
+ var data: Dictionary = card_data(id)
  var b = Button.new()
  b.position = pos
  b.size = Vector2(132,222)
@@ -405,7 +542,7 @@ func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disab
  bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
  b.add_child(bg)
  var art = TextureRect.new()
- art.texture = load("res://assets/cards/portrait_" + id + ".png")
+ art.texture = load("res://assets/cards/portrait_" + base_card_id(id) + ".png")
  art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
  art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
  art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -473,7 +610,7 @@ func play_card(index: int) -> void:
  if busy or phase != "combat" or index >= hand.size():
   return
  var id: String = hand[index]
- var d: Dictionary = Cards.DATA[id]
+ var d: Dictionary = card_data(id)
  if d.cost > energy:
   return
  busy = true
@@ -483,7 +620,7 @@ func play_card(index: int) -> void:
  refresh()
  match d.kind:
   "attack", "combo", "poison":
-   player_actor.act("special" if id == "heavy" or id == "combo" else "attack")
+   player_actor.act("special" if base_card_id(id) == "heavy" or base_card_id(id) == "combo" else "attack")
    var tween = create_tween()
    tween.tween_property(player_actor,"position:x",350.0 if hero_id == "mage" else 815.0,0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
    tween.tween_property(player_actor,"position:x",300.0,0.25).set_delay(0.15)
