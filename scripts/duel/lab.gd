@@ -5,7 +5,7 @@ const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
 const Missions = preload("res://scripts/duel/missions.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
-const TowerMap = preload("res://scripts/duel/tower_map.gd")
+const Campaign = preload("res://scripts/duel/campaign.gd")
 const Actor = preload("res://scripts/actor.gd")
 const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg")]
 const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify"}
@@ -24,8 +24,9 @@ var tower_number: int = 0
 var tower_floor: int = 0
 var tower_route: Array = []
 var tower_level: int = 1
-var tower_seed: int = 0
-var exploration: TowerMap
+var campaign_index: int = 0
+var campaign_replay: bool = false
+var story_transition: String = ""
 var screen_mode: String = "selection"
 var challenge_active: bool = false
 var challenge_valid: bool = false
@@ -94,7 +95,6 @@ func _ready() -> void:
  show_selection()
 
 func clear(combat: bool = false) -> void:
- exploration = null
  screen_mode = "combat" if combat else "menu"
  close_preview()
  screen_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if combat else ScrollContainer.SCROLL_MODE_AUTO
@@ -130,7 +130,12 @@ func show_selection() -> void:
  tower_route.clear()
  challenge_active = false
  challenge_valid = false
- line(root,"CARD ROGUE | Seus campeoes",32)
+ campaign_replay = false
+ story_transition = ""
+ line(root,"CARD ROGUE | CAMPANHA",32)
+ var completed: int = int(profile.data.campaign_step)
+ var chapter_title: String = "Historia concluida" if completed==Campaign.TOTAL else Campaign.CHAPTERS[Campaign.chapter(completed)-1]
+ line(root,"%s | %d/%d duelos da historia" % [chapter_title,completed,Campaign.TOTAL],22)
  var toolbar = HBoxContainer.new()
  root.add_child(toolbar)
  line(toolbar,"Ouro: %d  |  Torres %d/3  |  Desafios %d/3" % [profile.data.gold,profile.data.tower_cleared,profile.data.challenges.size()],20).size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -168,8 +173,9 @@ func show_selection() -> void:
     line(body,"Baralho antigo: abra Baralho e escolha Baralho inicial atualizado.",16)
    var row = HBoxContainer.new()
    body.add_child(row)
-   action(row,"Duelo",start_duel.bind(slot),not profile.readable)
-   action(row,"Torres",show_towers.bind(slot),not profile.readable)
+   action(row,"Rejogar campanha" if completed==Campaign.TOTAL else "Continuar historia" if completed>0 else "Iniciar campanha",start_campaign.bind(slot),not profile.readable)
+   if completed==Campaign.TOTAL and Campaign.next_challenge(profile.data.challenges)>0:
+    action(row,"Desafio extra",start_challenge.bind(slot),not profile.readable)
    row = HBoxContainer.new()
    body.add_child(row)
    action(row,"Evoluir",show_attributes.bind(slot),not profile.readable)
@@ -257,17 +263,56 @@ func delete_champion(slot: int,identity: String) -> void:
  profile.delete_champion(slot,identity)
  show_selection()
 
-func start_duel(slot: int) -> void:
- tower_number = 0
- tower_floor = 0
- tower_route.clear()
+func start_campaign(slot: int) -> void:
+ if not select_campaign_champion(slot):
+  return
  challenge_active = false
  challenge_valid = false
- begin_encounter(slot)
+ campaign_replay = int(profile.data.campaign_step)==Campaign.TOTAL
+ campaign_index = 0 if campaign_replay else int(profile.data.campaign_step)
+ story_transition = ""
+ prepare_campaign_scene()
 
-func begin_encounter(slot: int) -> void:
+func select_campaign_champion(slot: int) -> bool:
+ if not profile.readable or slot<0 or slot>=2:
+  return false
  var entry: Dictionary = profile.data.slots[slot]
  if entry.is_empty():
+  return false
+ selected_slot = slot
+ selected_identity = entry.id
+ champion = entry["class"]
+ return true
+
+func start_challenge(slot: int) -> void:
+ if int(profile.data.campaign_step)!=Campaign.TOTAL or not select_campaign_champion(slot):
+  return
+ var number: int = Campaign.next_challenge(profile.data.challenges)
+ if number==0:
+  return
+ challenge_active = true
+ challenge_valid = true
+ campaign_replay = false
+ campaign_index = (number-1)*4
+ story_transition = ""
+ prepare_campaign_scene()
+
+func prepare_campaign_scene() -> void:
+ if campaign_index<0 or campaign_index>=Campaign.TOTAL:
+  show_campaign_end()
+  return
+ tower_number = Campaign.chapter(campaign_index)
+ tower_floor = Campaign.floor_index(campaign_index)
+ tower_route = Campaign.route(tower_number)
+ tower_level = Champions.level_for(int(profile.data.slots[selected_slot].xp))
+ show_story()
+
+func begin_encounter(slot: int) -> void:
+ if screen_mode!="story" or slot<0 or slot>=2 or tower_route.size()!=4:
+  return
+ var entry: Dictionary = profile.data.slots[slot]
+ if entry.is_empty() or entry.id!=selected_identity:
+  show_selection()
   return
  selected_slot = slot
  selected_identity = entry.id
@@ -314,7 +359,8 @@ func save_result() -> void:
    if event.type=="prepared" and int(event.side)==0:
     prepared += 1
   meets = challenge_valid and game.winner==0 and Champions.challenge_met(tower_number,game.round_number,int(game.sides[0].hp),int(game.sides[0].max_hp),prepared)
- var result: int = profile.record_duel(selected_slot,selected_identity,duel_id,game.winner==0,eligible_loss,tower_number,tower_floor if tower_number>0 else -1,challenge_active and meets and tower_floor==3)
+ var checkpoint: int = campaign_index if not challenge_active and not campaign_replay else -1
+ var result: int = profile.record_duel(selected_slot,selected_identity,duel_id,game.winner==0,eligible_loss,tower_number,tower_floor,challenge_active and meets and tower_floor==3,checkpoint)
  if result>=0:
   challenge_valid = meets
   reward_messages.assign(profile.last_awards)
@@ -339,7 +385,7 @@ func render() -> void:
  root.add_child(header)
  var heading: String = "DUELO | Rodada %d" % game.round_number
  if tower_number>0:
-  heading = "TORRE %d | Encontro %d/4 | Rodada %d" % [tower_number,tower_floor+1,game.round_number]
+  heading = "CAPITULO %d | Duelo %d/4 | Rodada %d" % [tower_number,tower_floor+1,game.round_number]
   if challenge_active:
    heading += " | Desafio "+("ativo" if challenge_valid else "falhou")
  var title_label: Label = line(header,heading,23)
@@ -397,7 +443,7 @@ func render() -> void:
   if unlocked_reward:
    result_text += " | Renegado desbloqueado!"
   if tower_number>0 and tower_floor==3 and game.winner==0:
-   result_text += " | Torre concluida!"
+   result_text += " | Capitulo concluido!"
   if challenge_active and not challenge_valid:
    result_text += " | Desafio nao cumprido."
   if not reward_messages.is_empty():
@@ -406,10 +452,11 @@ func render() -> void:
   combat_caption.tooltip_text = combat_caption.text
   if not result_saved:
    action(controls,"Tentar salvar novamente",render)
-  elif tower_number>0 and tower_floor<3 and game.winner==0:
-   action(controls,"Explorar proximo andar",next_tower_floor)
-  action(controls,"Voltar aos campeoes",show_selection,not result_saved)
- action(controls,"Abandonar torre" if tower_number>0 and game.winner==-1 else "Voltar aos campeoes",leave,playback_busy or (game.winner!=-1 and not result_saved))
+  elif game.winner==0:
+   action(controls,"Continuar historia" if not challenge_active else "Continuar desafio",next_campaign_scene)
+  elif not challenge_active:
+   action(controls,"Tentar novamente",retry_campaign_scene)
+ action(controls,"Sair do duelo" if game.winner==-1 else "Voltar aos campeoes",leave,playback_busy or (game.winner!=-1 and not result_saved))
 
 func card_style(bg: Color,edge: Color) -> StyleBoxFlat:
  var style = StyleBoxFlat.new()
@@ -805,7 +852,9 @@ func leave() -> void:
  if screen_mode=="selection":
   get_tree().quit()
   return
- if (screen_mode=="combat" and game.winner==-1) or screen_mode=="explore":
+ if screen_mode=="combat" and not result_saved and game.winner!=-1:
+  return
+ if screen_mode=="combat" and game.winner==-1:
   confirm_abandon()
   return
  show_selection()
@@ -991,59 +1040,21 @@ func finish_champion_purchase(id: String) -> void:
   play_sfx("purchase")
  show_champion_shop()
 
-func show_towers(slot: int) -> void:
- clear()
- line(root,"TORRES | Escolha seu desafio",32)
- line(root,"Explore quatro andares: encontre tres monstros sorteados e o chefe. Vida completa em cada duelo. Sair encerra a tentativa.",18)
- var grid = HBoxContainer.new()
- root.add_child(grid)
- for i in range(1,Tower.COUNT+1):
-  var unlocked: bool = i<=int(profile.data.tower_cleared)+1
-  var completed: bool = i<=int(profile.data.tower_cleared)
-  var body: VBoxContainer = menu_panel(grid,Color("b69a65") if unlocked else Color("596473"))
-  line(body,"TORRE %d | %s" % [i,"Concluida" if completed else ("Disponivel" if unlocked else "Bloqueada")],22)
-  line(body,Tower.BOSSES[i-1].name,23)
-  line(body,str(Tower.PROFILES["boss_%d" % i].hint),17)
-  var reward_id: String = str(Champions.TOWER_REWARDS[i])
-  add_card_art(body,reward_id,40)
-  line(body,"Premio: "+str(Catalog.DATA[reward_id].name),18)
-  line(body,"Recebido" if profile.data.tower_rewards.has(i) else "Receba na proxima conclusao",16)
-  if i==3:
-   line(body,"Renegado: "+("desbloqueado" if profile.data.unlocked.has("renegade") else "recompensa do chefe"),16)
-  action(body,"Repetir torre" if completed else ("Iniciar torre" if unlocked else "Conclua a anterior"),start_tower.bind(slot,i,false),not unlocked or not profile.readable)
-  line(body,str(Champions.CHALLENGE_NAMES[i]),20)
-  line(body,str(Champions.CHALLENGE_RULES[i]),16)
-  var challenge_id: String = str(Champions.CHALLENGE_REWARDS[i])
-  line(body,"Premio: %s + %d ouro" % [Catalog.DATA[challenge_id].name,100*i],16)
-  var done: bool = profile.data.challenges.has(i)
-  action(body,"Desafio concluido" if done else ("Iniciar desafio" if completed else "Venca a torre primeiro"),start_tower.bind(slot,i,true),not completed or done or not profile.readable)
- action(root,"Voltar",show_selection)
+func next_campaign_scene() -> void:
+ if screen_mode!="combat" or not result_saved or game.winner!=0:
+  return
+ story_transition = str(Campaign.scene(campaign_index).after)
+ if challenge_active and tower_floor==3:
+  show_challenge_end()
+  return
+ campaign_index += 1
+ prepare_campaign_scene()
 
-func start_tower(slot: int,number: int,special: bool = false) -> void:
- if slot<0 or slot>=2 or number<1 or number>Tower.COUNT or number>int(profile.data.tower_cleared)+1:
+func retry_campaign_scene() -> void:
+ if screen_mode!="combat" or not result_saved or game.winner!=1 or challenge_active:
   return
- if special and (number>int(profile.data.tower_cleared) or profile.data.challenges.has(number)):
-  return
- var entry: Dictionary = profile.data.slots[slot]
- if entry.is_empty():
-  return
- tower_number = number
- tower_floor = 0
- tower_level = Champions.level_for(int(entry.xp))
- tower_seed = randi()
- tower_route = Tower.route(number,tower_seed)
- challenge_active = special
- challenge_valid = special
- selected_slot = slot
- selected_identity = entry.id
- champion = entry["class"]
- show_exploration()
-
-func next_tower_floor() -> void:
- if tower_number<=0 or tower_floor>=3 or not result_saved or game.winner!=0:
-  return
- tower_floor += 1
- show_exploration()
+ story_transition = "A derrota nao encerra a historia. Prepare-se para tentar novamente."
+ show_story()
 
 func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  var arena = Control.new()
@@ -1392,68 +1403,108 @@ func champion_actor(id: String) -> String:
 func tower_enemy_actor(id: String) -> String:
  return str({"blood":"blood","demon":"demon","sentinel":"warrior","acolyte":"wizard","hunter":"hunter","eye":"eye","goblin":"goblin","mushroom":"mushroom","skeleton":"skeleton","boss":"warrior" if tower_number==1 else ("wizard" if tower_number==2 else "demon")}[id])
 
-func show_exploration() -> void:
- if tower_number<=0 or tower_route.size()!=4 or tower_floor<0 or tower_floor>3:
-  show_selection()
+func show_story() -> void:
+ clear()
+ screen_mode = "story"
+ var scene: Dictionary = Campaign.scene(campaign_index)
+ if scene.is_empty():
+  show_campaign_end()
   return
- clear(true)
- screen_mode = "explore"
- var heading = HBoxContainer.new()
- root.add_child(heading)
- line(heading,"TORRE %d | ANDAR %d/4" % [tower_number,tower_floor+1],28).size_flags_horizontal = Control.SIZE_EXPAND_FILL
- line(heading,"Ouro: %d" % profile.data.gold,20)
- var progress_row = HBoxContainer.new()
- root.add_child(progress_row)
- for i in range(4):
-  var marker: String = ("Concluido" if i<tower_floor else ("Explorando" if i==tower_floor else "Bloqueado"))
-  var step: Label = line(progress_row,("%d. " % (i+1))+("Chefe" if i==3 else "Monstro")+" | "+marker,16)
-  step.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-  step.modulate = Color("71c8ab") if i<tower_floor else (Color("e0b76b") if i==tower_floor else Color("8991a0"))
- line(root,"Encontre o chefe." if tower_floor==3 else "Encontre o monstro nos corredores. O encontro foi sorteado ao entrar na torre.",18)
+ var title_row = HBoxContainer.new()
+ root.add_child(title_row)
+ var chapter_label: Label = line(title_row,"CAPITULO %d | %s" % [tower_number,Campaign.CHAPTERS[tower_number-1]],26)
+ chapter_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ line(title_row,"Duelo %d/%d" % [campaign_index+1,Campaign.TOTAL],20)
+ var track = HBoxContainer.new()
+ root.add_child(track)
+ for i in range(Campaign.TOTAL):
+  var segment = ColorRect.new()
+  segment.custom_minimum_size.y = 8
+  segment.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  segment.color = Color("71c8ab") if i<campaign_index else (Color("e0b76b") if i==campaign_index else Color("303d51"))
+  track.add_child(segment)
+ var stage = Control.new()
+ stage.custom_minimum_size.y = 250
+ stage.clip_contents = true
+ root.add_child(stage)
+ var backdrop = TextureRect.new()
+ backdrop.texture = ARENAS[tower_number-1]
+ backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+ backdrop.stretch_mode = TextureRect.STRETCH_SCALE
+ backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+ stage.add_child(backdrop)
+ var actors: Array[AnimatedSprite2D] = []
+ for side in range(2):
+  var actor = Actor.new()
+  stage.add_child(actor)
+  actor.configure(available_actor(champion_actor(champion) if side==0 else tower_enemy_actor(tower_route[tower_floor])),side==1)
+  actor.scale *= 0.60
+  actors.append(actor)
+ stage.resized.connect(position_story_actors.bind(stage,actors))
+ position_story_actors(stage,actors)
+ var body: VBoxContainer = menu_panel(root,Color("b69a65"))
+ if not story_transition.is_empty():
+  var recap: Label = line(body,story_transition,17)
+  recap.modulate = Color("b3bacb")
+ line(body,str(scene.title),30)
+ line(body,str(scene.intro),21)
+ var enemy_data: Dictionary = Tower.encounter(tower_number,tower_route[tower_floor],tower_floor,tower_level)
+ line(body,"Adversario: %s | %s" % [enemy_data.name,enemy_data.hint],18).modulate = Color("f0d39b")
  if challenge_active:
-  line(root,"Desafio: "+str(Champions.CHALLENGE_RULES[tower_number]) if challenge_valid else "Desafio perdido; continue para premios normais.",16)
- var map = TowerMap.new()
- root.add_child(map)
- exploration = map
- map.configure(tower_seed+7919*tower_floor,tower_number,tower_floor,available_actor(champion_actor(champion)),available_actor(tower_enemy_actor(tower_route[tower_floor])),animate_motion)
- map.encountered.connect(on_exploration_encounter.bind(map),CONNECT_ONE_SHOT)
+  line(body,"Desafio: "+str(Champions.CHALLENGE_RULES[tower_number]),18)
  var controls = HBoxContainer.new()
  root.add_child(controls)
- action(controls,"←",map.move_by.bind(Vector2i.LEFT))
- action(controls,"↑",map.move_by.bind(Vector2i.UP))
- action(controls,"↓",map.move_by.bind(Vector2i.DOWN))
- action(controls,"→",map.move_by.bind(Vector2i.RIGHT))
- action(controls,"Abandonar",confirm_abandon)
- line(root,"WASD / setas / toque em um piso livre para caminhar.",16)
+ action(controls,"Iniciar duelo",begin_encounter.bind(selected_slot))
+ action(controls,"Voltar aos campeoes",show_selection)
 
-func on_exploration_encounter(map: TowerMap) -> void:
- if exploration!=map or screen_mode!="explore":
+func position_story_actors(stage: Control,actors: Array[AnimatedSprite2D]) -> void:
+ if actors.size()!=2:
   return
- call_deferred("enter_explored_encounter",map)
+ actors[0].position = Vector2(stage.size.x*0.23,stage.size.y-18.0)
+ actors[1].position = Vector2(stage.size.x*0.77,stage.size.y-18.0)
 
-func enter_explored_encounter(map: TowerMap) -> void:
- if exploration!=map or screen_mode!="explore" or not map.finished:
-  return
- begin_encounter(selected_slot)
+func show_campaign_end() -> void:
+ clear()
+ screen_mode = "ending"
+ line(root,"CAMPANHA CONCLUIDA",36)
+ line(root,str(Campaign.SCENES[-1].after),24)
+ line(root,"12 confrontos | 3 capitulos | Renegado desbloqueado",20)
+ var progress = ProgressBar.new()
+ progress.max_value = Campaign.TOTAL
+ progress.value = Campaign.TOTAL
+ progress.custom_minimum_size.y = 24
+ root.add_child(progress)
+ line(root,"Seus campeoes, cartas, ouro e conquistas continuam disponiveis. A campanha pode ser jogada novamente.",20)
+ action(root,"Voltar aos campeoes",show_selection)
+
+func show_challenge_end() -> void:
+ clear()
+ line(root,"DESAFIO CONCLUIDO" if challenge_valid else "META NAO ATINGIDA",32)
+ line(root,story_transition,20)
+ if challenge_valid:
+  line(root,"; ".join(reward_messages),20)
+ else:
+  line(root,"Voce ainda recebeu os premios normais dos duelos.",20)
+ action(root,"Voltar aos campeoes",show_selection)
 
 func confirm_abandon() -> void:
- if playback_busy or (is_instance_valid(exploration) and (exploration.moving or exploration.finished)):
+ if playback_busy:
   return
  var dialog = ConfirmationDialog.new()
- dialog.title = "Abandonar?"
- dialog.dialog_text = "A tentativa atual sera encerrada. Ouro e XP ja recebidos permanecem."
+ dialog.title = "Sair do duelo?"
+ dialog.dialog_text = "O duelo atual sera encerrado. Vitorias da campanha ja salvas permanecem. Desafios extras reiniciam."
  add_child(dialog)
- if is_instance_valid(exploration):
-  exploration.set_process_input(false)
  dialog.confirmed.connect(show_selection)
  dialog.confirmed.connect(dialog.queue_free)
- dialog.canceled.connect(cancel_abandon.bind(dialog))
- dialog.popup_centered(Vector2i(500,180))
+ dialog.canceled.connect(dialog.queue_free)
+ dialog.popup_centered(Vector2i(520,180))
 
 func show_new_guide() -> void:
  clear()
  line(root,"COMO JOGAR",32)
- line(root,"Escolha um campeao, prepare 20 cartas e explore uma torre. Cada andar tem um inimigo; o quarto e o chefe.",22)
+ line(root,"Escolha um campeao e prepare 20 cartas. A historia conduz voce por 12 duelos em tres capitulos, sem escolher adversarios.",22)
+ line(root,"Cada vitoria salva o proximo encontro. Se perder, tente novamente ou volte para melhorar seu baralho.",20)
  line(root,"Energia: comece com 3, recupere +3 por turno, acumule ate 9 mais atributos. Cada carta tem custo.",20)
  line(root,"Use um ataque ou combo e uma acao imediata por turno. Prepare reacoes ocultas em ate tres espacos. Efeitos como veneno causam dano nos proximos turnos.",20)
  line(root,"Vitorias concedem XP e ouro; o nivel maximo e 25. Compre cartas e desbloqueie campeoes com ouro do jogo.",20)
@@ -1488,8 +1539,3 @@ func save_new_settings() -> void:
  config.set_value("video","card_motion",animate_motion)
  config.set_value("audio","effects",sfx_volume)
  config.save("user://settings.cfg")
-
-func cancel_abandon(dialog: ConfirmationDialog) -> void:
- if is_instance_valid(exploration):
-  exploration.set_process_input(true)
- dialog.queue_free()
