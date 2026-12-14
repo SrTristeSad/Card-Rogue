@@ -13,13 +13,14 @@ const DATA = {
  "dodge":{"name":"Esquiva","type":"reaction","level":2,"cost":2,"duration":1,"trigger":"heavy","effect":"cancel","value":0},
  "ward":{"name":"Barreira magica","type":"reaction","level":2,"cost":3,"duration":3,"trigger":"magic","effect":"shield","value":16},
  "ambush":{"name":"Emboscada","type":"reaction","level":2,"cost":3,"duration":3,"trigger":"combo","effect":"counter","value":17},
+ "renewal":{"name":"Folego de emergencia","type":"reaction","level":2,"cost":2,"duration":2,"trigger":"attack","effect":"heal","value":8},
  "vengeance":{"name":"Vinganca","type":"reaction","level":3,"cost":4,"duration":0,"trigger":"low_hp","effect":"counter","value":22}
 }
 
 const DECKS = {
- "warrior":["strike","strike","strike","heavy","heavy","double_cut","guard","guard","riposte","dodge","vengeance","ambush"],
- "mage":["arcane","arcane","arcane","fire","fire","arcane_combo","guard","ward","ward","riposte","ambush","dodge"],
- "renegade":["strike","strike","heavy","arcane","fire","double_cut","guard","riposte","riposte","ambush","vengeance","dodge"],
- "hunter":["strike","strike","strike","heavy","double_cut","arcane","guard","ambush","ambush","riposte","dodge","vengeance"],
- "samurai":["strike","strike","heavy","heavy","double_cut","double_cut","guard","riposte","riposte","dodge","dodge","vengeance"]
+ "warrior":["strike","strike","strike","heavy","heavy","double_cut","guard","renewal","riposte","dodge","vengeance","ambush"],
+ "mage":["arcane","arcane","arcane","fire","fire","arcane_combo","renewal","ward","ward","riposte","ambush","dodge"],
+ "renegade":["strike","strike","heavy","arcane","fire","double_cut","renewal","riposte","riposte","ambush","vengeance","dodge"],
+ "hunter":["strike","strike","strike","heavy","double_cut","arcane","renewal","ambush","ambush","riposte","dodge","vengeance"],
+ "samurai":["strike","strike","heavy","heavy","double_cut","double_cut","renewal","riposte","riposte","dodge","dodge","vengeance"]
 }
