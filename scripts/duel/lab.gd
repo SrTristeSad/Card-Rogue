@@ -1543,7 +1543,7 @@ func show_story() -> void:
  encounter_row.add_theme_constant_override("separation",12)
  root.add_child(encounter_row)
  var body: VBoxContainer = menu_panel(encounter_row,accent)
- body.get_parent().size_flags_stretch_ratio = 1.6
+ (body.get_parent() as Control).size_flags_stretch_ratio = 1.6
  if not story_transition.is_empty():
   line(body,"ANTERIORMENTE",15).modulate = accent
   line(body,story_transition,17).modulate = Color("b3bacb")
