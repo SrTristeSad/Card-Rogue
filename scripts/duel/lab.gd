@@ -7,7 +7,7 @@ const Missions = preload("res://scripts/duel/missions.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
 const Campaign = preload("res://scripts/duel/campaign.gd")
 const Actor = preload("res://scripts/actor.gd")
-const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg"),preload("res://assets/arenas/bronze_gate.svg"),preload("res://assets/arenas/empty_throne.svg"),preload("res://assets/arenas/mirror_city.svg"),preload("res://assets/arenas/ash_monastery.svg"),preload("res://assets/arenas/mountain_core.svg"),preload("res://assets/arenas/void_prison.svg")]
+const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg"),preload("res://assets/arenas/bronze_gate.svg"),preload("res://assets/arenas/empty_throne.svg"),preload("res://assets/arenas/mirror_city.svg"),preload("res://assets/arenas/ash_monastery.svg"),preload("res://assets/arenas/mountain_core.svg"),preload("res://assets/arenas/void_prison.svg"),preload("res://assets/arenas/crown_seal.svg")]
 const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify","cleanse":"portrait_heal","dispel":"portrait_quick","weaken":"portrait_guard"}
 var anim_state: Array[String] = ["idle","idle"]
 var playback_busy: bool = false
@@ -1576,8 +1576,16 @@ func position_story_actors(stage: Control,actors: Array[AnimatedSprite2D]) -> vo
 func show_campaign_end() -> void:
  clear()
  screen_mode = "ending"
- line(root,"FIM DA HISTORIA DISPONIVEL",36)
- line(root,str(Campaign.SCENES[-1].after),24)
+ line(root,"A PRIMEIRA COROA | EPILOGO",36).modulate = Campaign.accent(Campaign.TOTAL-1)
+ var stage = Control.new()
+ stage.custom_minimum_size.y = 184
+ stage.clip_contents = true
+ root.add_child(stage)
+ add_stage_backdrop(stage,0)
+ var body: VBoxContainer = menu_panel(root,Campaign.accent(Campaign.TOTAL-1))
+ line(body,str(Campaign.SCENES[-1].after),22)
+ for paragraph in Campaign.EPILOGUE:
+  line(body,str(paragraph),19)
  line(root,"%d confrontos | %d capitulos | Renegado desbloqueado" % [Campaign.TOTAL,Campaign.CHAPTERS.size()],20)
  var progress = ProgressBar.new()
  progress.max_value = Campaign.TOTAL
@@ -1585,7 +1593,11 @@ func show_campaign_end() -> void:
  progress.custom_minimum_size.y = 24
  root.add_child(progress)
  line(root,"Seus campeoes, cartas, ouro e conquistas continuam disponiveis. A campanha pode ser jogada novamente.",20)
- action(root,"Voltar aos campeoes",show_selection)
+ var controls = HBoxContainer.new()
+ root.add_child(controls)
+ if Campaign.next_challenge(profile.data.challenges)>0:
+  action(controls,"Desafios extras",start_challenge.bind(selected_slot))
+ action(controls,"Voltar aos campeoes",show_selection)
 
 func show_challenge_end() -> void:
  clear()
