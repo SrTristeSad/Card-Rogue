@@ -295,7 +295,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.21  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.22  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -487,7 +487,7 @@ func show_route() -> void:
    b.add_theme_stylebox_override("normal", style(tint, GOLD))
    b.add_theme_stylebox_override("disabled", style(Color("363e47") if visited else Color("202632"), GOLD if visited else Color("424954")))
    b.add_theme_color_override("font_disabled_color", GOLD if visited else Color("87909e"))
- centered(modal,"Siga as conexoes douradas. Elites concedem reliquias.",Vector2(100,534),Vector2(1080,32),18)
+ centered(modal,"Siga as conexoes douradas. Elites concedem reliquias." if save_error.is_empty() else save_error,Vector2(100,534),Vector2(1080,32),18,INK if save_error.is_empty() else Color("f2a58c"))
  relic_strip(modal, Vector2(100, 570))
  button(modal,"Salvar e menu",Vector2(100,615),Vector2(255,58),save_and_menu)
  button(modal,"Ver baralho (%d)" % deck.size(),Vector2(925,615),Vector2(255,58),open_inspection.bind("deck"))
@@ -612,7 +612,7 @@ func show_shop() -> void:
   upgrade_button.disabled = shop_upgraded or gold < SHOP_UPGRADE_PRICE or not can_upgrade_card(str(deck[index]))
  )
  centered(modal,"Uma remocao e uma melhoria por etapa.",Vector2(775,510),Vector2(410,35),17)
- centered(modal,shop_message,Vector2(100,580),Vector2(1080,35),18)
+ centered(modal,shop_message if save_error.is_empty() else save_error,Vector2(100,580),Vector2(1080,35),18,INK if save_error.is_empty() else Color("f2a58c"))
  button(modal,"Voltar ao mapa",Vector2(465,630),Vector2(350,55),leave_shop)
  button(modal,"Ver baralho",Vector2(855,630),Vector2(250,55),open_inspection.bind("deck"))
  queue_redraw()
@@ -683,6 +683,7 @@ func show_event() -> void:
   accept.disabled = true
   centered(modal,"Voce ja possui todas as reliquias.",Vector2(100,425),Vector2(1080,35),18)
  button(modal,"Seguir sem aceitar",Vector2(380,485),Vector2(520,65),resolve_event.bind(false))
+ show_save_warning(modal,Vector2(100,580))
  queue_redraw()
 
 func resolve_event(accept: bool) -> void:
@@ -733,6 +734,7 @@ func show_event_result() -> void:
  outcome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  outcome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  button(modal,"Continuar expedicao",Vector2(380,465),Vector2(520,65),finish_event)
+ show_save_warning(modal,Vector2(100,580))
  queue_redraw()
 
 func finish_event() -> void:
@@ -751,6 +753,8 @@ func remove_actors() -> void:
  clear_ui(effects)
  for a in [player_actor,enemy_actor]:
   if is_instance_valid(a):
+   if a.get_parent() == self:
+    remove_child(a)
    a.queue_free()
  player_actor = null
  enemy_actor = null
@@ -961,6 +965,8 @@ func refresh() -> void:
   centered(hud,"FASE %d / 2" % boss_phase,Vector2(855,119),Vector2(230,30),18,GOLD)
  centered(hud,combat_log,Vector2(360,110),Vector2(560,50),20)
  centered(hud,arena_name(),Vector2(460,173),Vector2(360,26),15,GOLD)
+ if not save_error.is_empty():
+  centered(hud,save_error,Vector2(345,205),Vector2(590,28),15,Color("f2a58c"))
  if focus_bonus > 0:
   centered(hud,"Foco: +%d dano" % focus_bonus,Vector2(185,152),Vector2(230,30),17,GOLD)
  if enemy_weak > 0:
@@ -1329,6 +1335,7 @@ func show_reward() -> void:
  button(modal,"Pular recompensa",Vector2(490,555),Vector2(300,60),skip_reward)
  button(modal,"Salvar e menu",Vector2(490,630),Vector2(300,55),save_and_menu)
  button(modal,"Ver baralho",Vector2(830,555),Vector2(260,60),open_inspection.bind("deck"))
+ show_save_warning(modal,Vector2(100,691))
 
 func skip_reward() -> void:
  if phase == "reward":
@@ -1362,6 +1369,8 @@ func finish_run(won: bool) -> void:
  relic_strip(modal, Vector2(100,260))
  var summary: String = "Perfil nao salvo: " + progress.error_message if run_result.is_empty() else "+%d XP | Nivel %d" % [run_result.xp,progress.level()]
  centered(modal,summary,Vector2(100,302),Vector2(1080,32),22,GOLD)
+ if run_result.is_empty():
+  button(modal,"Tentar salvar perfil",Vector2(845,355),Vector2(335,65),retry_profile_result.bind(won))
  if won and enemy_room(enemy_id) == "wizard":
   centered(modal,str(ENEMIES[enemy_id]["ending"]),Vector2(100,215),Vector2(1080,36),21,GOLD)
  button(modal,"Nova expedicao",Vector2(460,355),Vector2(360,65),show_hero_selection)
@@ -1379,6 +1388,10 @@ func shuffle_run(items: Array) -> void:
   var temporary: Variant = items[i]
   items[i] = items[j]
   items[j] = temporary
+
+func show_save_warning(parent: Node, at: Vector2) -> void:
+ if not save_error.is_empty():
+  centered(parent,save_error,at,Vector2(1080,26),15,Color("f2a58c"))
 
 func save_checkpoint() -> bool:
  if phase not in ["route","shop","event","event_result","reward","combat"]:
@@ -1402,6 +1415,10 @@ func save_checkpoint() -> bool:
   "focus_bonus":focus_bonus, "enemy_weak":enemy_weak,
   "hand":hand, "draw_pile":draw_pile, "discard":discard, "combat_log":combat_log
  }
+ if not valid_checkpoint(snapshot):
+  save_error = "Estado invalido. Salvamento anterior preservado."
+  push_warning(save_error)
+  return false
  var file: FileAccess = FileAccess.open(SAVE_TEMP, FileAccess.WRITE)
  if file == null:
   save_error = "Nao foi possivel salvar a expedicao."
@@ -1509,20 +1526,30 @@ func valid_checkpoint(d: Dictionary) -> bool:
   return false
  if d.shop_stock.size() != (0 if d.shop_stage == -1 else 3):
   return false
+ var stock_seen: Array = []
  for id in d.shop_stock:
-  if not id is String or (id != "" and not Cards.rewards_for(d.hero).has(id)):
+  if not id is String or (id != "" and (not Cards.rewards_for(d.hero).has(id) or stock_seen.has(id))):
    return false
+  if id != "":
+   stock_seen.append(id)
  if d.phase == "shop" and (d.stage < 1 or d.shop_stage != d.stage):
   return false
  if d.phase == "event":
   if not EVENTS.has(d.active_event) or d.route_rows[d.stage][d.route_history[d.stage]] != "event":
    return false
+ if d.phase == "event_result":
+  if d.stage < 1 or d.event_outcome.is_empty() or d.route_rows[d.stage-1][d.route_history[d.stage-1]] != "event":
+   return false
  if d.phase == "reward":
   if d.stage < 1 or d.reward_options.size() != 3:
    return false
+  if d.route_rows[d.stage-1][d.route_history[d.stage-1]] not in ["blood","demon"]:
+   return false
+  var reward_seen: Array = []
   for id in d.reward_options:
-   if not Cards.rewards_for(d.hero).has(id):
+   if not id is String or not Cards.rewards_for(d.hero).has(id) or reward_seen.has(id):
     return false
+   reward_seen.append(id)
   if d.reward_relic != "" and not d.relics.has(d.reward_relic):
    return false
  if d.focus_bonus < 0 or d.enemy_weak < 0:
@@ -2059,3 +2086,15 @@ func handle_back() -> void:
   "menu":
    if OS.get_name()=="Android":
     get_tree().quit()
+
+# Permite recuperar XP se a gravacao do perfil falhar temporariamente.
+func retry_profile_result(won: bool) -> void:
+ if phase != "finished" or not run_result.is_empty():
+  return
+ record_expedition(won)
+ if run_result.is_empty():
+  float_feedback("Falha ao salvar perfil",Vector2(640,80),Color("f2a58c"))
+  return
+ # Reconstroi a tela sem conceder XP novamente.
+ phase = "result_retry"
+ finish_run(won)
