@@ -3,6 +3,15 @@ const Cards = preload("res://scripts/cards.gd")
 const Actor = preload("res://scripts/actor.gd")
 const GOLD = Color("dfbb77")
 const INK = Color("eae3d5")
+# Reliquias unicas, validas somente durante a expedicao.
+const RELICS = {
+ "ember": {"name":"Brasa arcana", "desc":"+1 energia no primeiro turno de cada combate."},
+ "aegis": {"name":"Escudo antigo", "desc":"Comece cada combate com 8 de bloqueio."},
+ "fang": {"name":"Presa afiada", "desc":"A primeira carta de dano direto de cada combate causa +4 de dano."},
+ "heart": {"name":"Coracao de cristal", "desc":"Recupere ate 5 de vida apos cada vitoria."},
+ "coin": {"name":"Moeda encantada", "desc":"Receba 5 de ouro adicional apos cada vitoria."},
+ "tome": {"name":"Tomo perdido", "desc":"Compre 1 carta extra no primeiro turno de cada combate."}
+}
 # Configuracao de herois: manter o guerreiro original e reutilizar os sprites ja integrados.
 const HEROES = {
  "warrior": {"name":"Guerreiro", "hp":72, "actor":"warrior",
@@ -31,6 +40,8 @@ var stage = 0
 var route_rows: Array = []
 var route_history: Array[int] = []
 var gold = 0
+var relics: Array[String] = []
+var first_damage_used: bool = false
 const SHOP_REMOVE_PRICE = 15
 const SHOP_UPGRADE_PRICE = 20
 const SHOP_CARD_PRICE = 20
@@ -154,7 +165,7 @@ func show_menu() -> void:
  phase = "menu"
  clear_ui(hud)
  clear_ui(hand_ui)
- panel("CARD ROGUE", "Prototipo 0.0.5  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.6  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),show_hero_selection)
  centered(modal,"PC / Android  -  toque ou clique nas cartas",Vector2(100,590),Vector2(1080,40),18)
@@ -203,6 +214,8 @@ func new_run() -> void:
  max_hp = hero.hp
  hp = max_hp
  gold = 0
+ relics.clear()
+ first_damage_used = false
  stage = 0
  shop_stage = -1
  shop_stock.clear()
@@ -276,7 +289,7 @@ func show_route() -> void:
     line.add_point(route_center(column, source))
     line.add_point(route_center(column + 1, target))
     modal.add_child(line)
- var names: Dictionary = {"blood":"Combate\nMonstro de sangue", "demon":"Elite\nDemonio", "rest":"Descanso\n+12 vida", "wizard":"CHEFE\nMago maligno"}
+ var names: Dictionary = {"blood":"Combate\nMonstro de sangue", "demon":"Elite\nReliquia + ouro", "rest":"Descanso\n+12 vida", "wizard":"CHEFE\nMago maligno"}
  for column in range(4):
   for index in range(route_rows[column].size()):
    var id: String = route_rows[column][index]
@@ -288,7 +301,8 @@ func show_route() -> void:
    b.add_theme_stylebox_override("normal", style(tint, GOLD))
    b.add_theme_stylebox_override("disabled", style(Color("363e47") if visited else Color("202632"), GOLD if visited else Color("424954")))
    b.add_theme_color_override("font_disabled_color", GOLD if visited else Color("87909e"))
- centered(modal,"Siga as conexoes douradas. Descansar consome uma etapa; elites rendem mais ouro.",Vector2(100,550),Vector2(1080,55),18)
+ centered(modal,"Siga as conexoes douradas. Elites concedem reliquias.",Vector2(100,534),Vector2(1080,32),18)
+ relic_strip(modal, Vector2(100, 570))
  if stage > 0 and stage < 4:
   button(modal,"Mercador  |  %d ouro" % gold,Vector2(450,615),Vector2(380,58),open_shop)
  queue_redraw()
@@ -427,6 +441,61 @@ func remove_actors() -> void:
  player_actor = null
  enemy_actor = null
 
+# A tira de reliquias pode ser consultada por clique/toque ou pelo tooltip.
+func relic_strip(parent: Node, at: Vector2) -> void:
+ label(parent,"RELIQUIAS",at,Vector2(125,32),17,GOLD)
+ if relics.is_empty():
+  label(parent,"Nenhuma",at + Vector2(130,0),Vector2(150,32),17)
+  return
+ for i in range(relics.size()):
+  var id: String = relics[i]
+  var data: Dictionary = RELICS[id]
+  var item = Button.new()
+  item.text = data["name"]
+  item.tooltip_text = data["desc"]
+  item.position = at + Vector2(130+i*205,0)
+  item.size = Vector2(195,32)
+  item.add_theme_font_size_override("font_size",15)
+  item.add_theme_stylebox_override("normal",style(Color("302b25"),Color("94774e")))
+  item.pressed.connect(show_relic_hint.bind(parent,id,at))
+  parent.add_child(item)
+
+func show_relic_hint(parent: Node, id: String, at: Vector2) -> void:
+ if not is_instance_valid(parent) or not RELICS.has(id):
+  return
+ var old: Node = parent.get_node_or_null("RelicHint")
+ if old != null:
+  parent.remove_child(old)
+  old.queue_free()
+ var hint = Panel.new()
+ hint.name = "RelicHint"
+ hint.position = at + Vector2(130,-54)
+ hint.size = Vector2(630,48)
+ hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ hint.add_theme_stylebox_override("panel",style(Color("202632"),GOLD))
+ parent.add_child(hint)
+ var description: Label = centered(hint,RELICS[id]["desc"],Vector2(8,0),Vector2(614,48),16)
+ description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ var fade: Tween = hint.create_tween()
+ fade.tween_interval(3.0)
+ fade.tween_property(hint,"modulate:a",0.0,0.25)
+ fade.tween_callback(hint.queue_free)
+
+func grant_elite_relic() -> String:
+ var pool: Array = []
+ for id in RELICS.keys():
+  if not relics.has(id):
+   pool.append(id)
+ if pool.is_empty():
+  return ""
+ var chosen: String = pool[rng.randi_range(0,pool.size()-1)]
+ relics.append(chosen)
+ return chosen
+
+func turn_energy() -> int:
+ return 3 + (1 if turn == 1 and relics.has("ember") else 0)
+
 func start_battle(id: String) -> void:
  clear_ui(modal)
  clear_ui(hud)
@@ -438,10 +507,11 @@ func start_battle(id: String) -> void:
  enemy_name = {"blood":"Monstro de sangue","demon":"Demonio","wizard":"Mago maligno"}[id]
  enemy_max = {"blood":32,"demon":48,"wizard":78}[id] + stage*3
  enemy_hp = enemy_max
- block = 0
+ block = 8 if relics.has("aegis") else 0
  bleed = 0
- energy = 3
+ first_damage_used = false
  turn = 1
+ energy = turn_energy()
  hand.clear()
  discard.clear()
  draw_pile = deck.duplicate()
@@ -460,7 +530,7 @@ func start_battle(id: String) -> void:
  enemy_actor.configure(id,true)
  combat_log = "Escolha uma carta."
  intent = next_intent()
- draw_cards(5)
+ draw_cards(6 if relics.has("tome") else 5)
  refresh()
  queue_redraw()
 
@@ -499,6 +569,7 @@ func refresh() -> void:
  clear_ui(hand_ui)
  label(hud,"EXPEDICAO  %d/4" % (stage+1),Vector2(25,15),Vector2(280,34),22,GOLD)
  centered(hud,"TURNO %d" % turn,Vector2(480,15),Vector2(320,35),22,GOLD)
+ relic_strip(hud,Vector2(25,52))
  label(hud,"OURO %d" % gold,Vector2(1080,15),Vector2(180,35),22,GOLD)
  centered(hud,"%s  %d/%d" % [HEROES[hero_id]["name"],hp,max_hp],Vector2(185,366),Vector2(230,28),19)
  bar(hud,Vector2(185,397),hp,max_hp,Color("73ad83"))
@@ -509,7 +580,7 @@ func refresh() -> void:
  centered(hud,"PROXIMO ATAQUE: %d" % intent,Vector2(795,76),Vector2(350,36),23,Color("f2a58c"))
  centered(hud,combat_log,Vector2(360,110),Vector2(560,50),20)
  label(hud,"ENERGIA",Vector2(25,487),Vector2(140,30),20,GOLD)
- label(hud,"%d / 3" % energy,Vector2(25,518),Vector2(140,55),36)
+ label(hud,"%d / %d" % [energy,turn_energy()],Vector2(25,518),Vector2(140,55),36)
  label(hud,"Compra: %d\nDescarte: %d" % [draw_pile.size(),discard.size()],Vector2(25,600),Vector2(145,60),18)
  end_button = button(hud,"Encerrar\nturno",Vector2(1120,530),Vector2(140,82),end_turn)
  end_button.disabled = busy
@@ -630,8 +701,12 @@ func play_card(index: int) -> void:
     float_feedback("+%d sangramento" % d.value, Vector2(970, 185), Color("e396ac"))
     impact(Vector2(970, 265), Color("e396ac"), 1.0)
    else:
-    var dealt: int = mini(enemy_hp, int(d.value))
-    enemy_hp = maxi(0,enemy_hp-d.value)
+    var raw_damage: int = int(d.value)
+    if relics.has("fang") and not first_damage_used:
+     raw_damage += 4
+     first_damage_used = true
+    var dealt: int = mini(enemy_hp, raw_damage)
+    enemy_hp = maxi(0,enemy_hp-raw_damage)
     float_feedback("-%d" % dealt, Vector2(970, 185), Color("ffbd9c"))
     impact(Vector2(970, 265), Color("f6d298"), 1.0)
     if d.kind == "combo":
@@ -710,7 +785,7 @@ func end_turn() -> void:
   finish_run(false)
   return
  turn += 1
- energy = 3
+ energy = turn_energy()
  intent = next_intent()
  draw_cards(5)
  busy = false
@@ -721,7 +796,11 @@ func win_battle() -> void:
  combat_log = "Vitoria!"
  refresh()
  await get_tree().create_timer(0.75).timeout
- gold += 30 if enemy_id == "demon" else (60 if enemy_id == "wizard" else 15)
+ gold += (30 if enemy_id == "demon" else (60 if enemy_id == "wizard" else 15)) + (5 if relics.has("coin") else 0)
+ if relics.has("heart"):
+  hp = mini(max_hp,hp+5)
+ # A nova reliquia passa a valer nos proximos combates, nao retroativamente.
+ var acquired: String = grant_elite_relic() if enemy_id == "demon" else ""
  stage += 1
  if stage >= 4:
   finish_run(true)
@@ -730,6 +809,9 @@ func win_battle() -> void:
  clear_ui(hand_ui)
  clear_ui(hud)
  panel("Vitoria!", "Escolha uma carta para adicionar ao baralho.")
+ if not acquired.is_empty():
+  centered(modal,"Reliquia obtida: " + str(RELICS[acquired]["name"]),Vector2(100,215),Vector2(1080,25),20,GOLD)
+  centered(modal,RELICS[acquired]["desc"],Vector2(100,242),Vector2(1080,25),16)
  var options = Cards.REWARDS.duplicate()
  options.shuffle()
  for i in range(3):
@@ -748,6 +830,7 @@ func finish_run(won: bool) -> void:
  clear_ui(hand_ui)
  remove_actors()
  panel("Expedicao concluida!" if won else "Voce foi derrotado", "Ouro: %d  |  Cartas: %d  |  Etapas: %d/4" % [gold,deck.size(),stage])
+ relic_strip(modal, Vector2(100,260))
  button(modal,"Nova expedicao",Vector2(460,330),Vector2(360,65),show_hero_selection)
  button(modal,"Menu",Vector2(460,415),Vector2(360,65),show_menu)
  queue_redraw()
