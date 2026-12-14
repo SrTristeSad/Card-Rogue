@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.53
+# Card Rogue — 0.0.54
 
 RPG offline de cartas, em Godot 4.3 / GDScript, renderizador Compatibility, paisagem 1280x720. Somente o modo atual de campeoes e campanha permanece ativo. A expedicao antiga e seus scripts exclusivos foram removidos do repositorio; o historico permanece no Git.
 
@@ -101,3 +101,6 @@ Sete capitulos com sete cenarios distintos. Os quatro novos fundos SVG originais
 
 ## 0.0.53 — Coracao da montanha e limiar do vazio
 36 confrontos em nove capitulos. Oito novas cenas continuam a historia da primeira coroa, com dois chefes e quatro minichefes novos; cada encontro possui perfil tatico, especialidades e consequencia narrativa. Dois novos cenarios SVG originais no repositorio: mountain_core e void_prison. Recompensas de primeira vitoria dos capitulos VIII e IX: Quebrar ritmo e Desarmar armadilha, ou ouro no limite de copias. A tabela defensiva antiga ficou limitada aos indices 20 a 27; os novos encontros usam os dados de especialidade da cena. Preserva 72 cartas, regras, PC/Android e saves v7; quem venceu 28 duelos continua no 29. Conferencia estrutural por simulacao de 108 baralhos em niveis 1, 5 e 25, incluindo 24 variantes novas, e de nove cenarios referenciados. Testes de regressao ampliados; o workflow anterior 49382867398 falhou, causa ainda nao confirmada. Godot e Android nao validados em execucao. Sprites reaproveitados; a historia ainda nao atingiu a meta de 100 duelos.
+
+## 0.0.54 — A primeira coroa
+Quarenta confrontos em dez capitulos. O capitulo X encerra o arco da primeira coroa com quatro novos duelos, tres minichefes e a Entidade da Primeira Coroa. Cenario original crown_seal.svg integrado. Cada adversario final tem tres especialidades; o chefe tem cura unica de 16 HP na metade da vida. Epilogo com consequencias narrativas e acesso aos desafios sequenciais restantes. Recompensa final: Ultima resistencia (last_stand), ou ouro no limite de copias. Preserva os 36 encontros anteriores, 72 cartas, regras e saves v7; quem venceu 36 duelos continua no 37. Conferencia estrutural por simulacao de 120 variantes de baralhos em niveis 1, 5 e 25 e dez cenarios. Testes de regressao atualizados, mas Godot nao instalado no ambiente e execucao/Android nao confirmados. A meta de 100 confrontos permanece aberta; este encerramento conclui o arco atual, nao a expansao planejada.
