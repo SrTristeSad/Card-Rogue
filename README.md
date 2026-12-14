@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.13
+# Card Rogue — 0.0.14
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -44,3 +44,6 @@ Três arenas originais em SVG de baixa resolução (320×114), ampliadas com fil
 
 ## 0.0.13
 Raridades visuais: 5 comuns, 8 incomuns, 6 raras e a Maldição. As raridades são informativas por enquanto, sem alterar probabilidades ou preços. Consulta somente leitura do baralho no mapa, mercador, recompensa e combate; consulta também das pilhas de compra e descarte no combate. A tela agrupa cópias idênticas (incluindo melhorias separadas), permite filtrar por raridade e usa páginas de até dez tipos. A pilha de compra é exibida por ID, sem revelar a ordem de compra. Controles subjacentes ficam ocultos durante a consulta. Cartas recém-compradas na mão recebem entrada gradual, enquanto cartas descartadas no final do turno animam até a pilha. Ajuste de espaçamento da mão e apresentação de títulos/descrições. Formato de salvamento e regras preservados. Conferência estática e cálculo dos limites de posicionamento concluídos; execução e legibilidade real no Godot pendentes.
+
+## 0.0.14
+Bolsa de três consumíveis; novas expedições começam com uma poção de cura. Cura: até 12 HP; Energia: +2 energia (limite 6); Proteção: +12 bloqueio; Poder: +8 de foco para a próxima carta de dano direto. Uso sem custo de energia, somente durante o turno do jogador, com consumo imediato e checkpoint. Mercador oferece uma poção por etapa por 15 ouro, sem renovar ao sair. Vitória comum tem 40% de chance de conceder uma poção; elites concedem uma se houver espaço. Recompensas são adicionadas automaticamente, sem substituir cartas ou relíquias. Bolsa consultável no mapa, loja e combate. Formato 4 preserva bolsa e oferta, migrando formatos 1–3 com bolsa vazia. Valores e ícones provisórios; quatro simulações isoladas de limites de cura e energia passaram, além das conferências estáticas. Execução e apresentação no Godot ainda pendentes.
