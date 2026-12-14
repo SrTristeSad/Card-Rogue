@@ -90,6 +90,8 @@ func invalid_reason(side: int, index: int) -> String:
   return "Sem cartas para comprar"
  if card.type=="action" and card.effect=="cleanse" and s.statuses.is_empty():
   return "Nenhum efeito negativo ativo"
+ if card.type=="action" and card.effect=="dispel" and sides[1-side].field.is_empty():
+  return "Nenhuma reacao inimiga preparada"
  if Catalog.is_offensive(card) and s.attacked:
   return "Ataque deste turno ja utilizado"
  return ""
@@ -128,6 +130,13 @@ func play(side: int,index: int) -> bool:
     for effect in removed:
      s.statuses.erase(effect)
     events.append({"type":"cleanse","side":side,"removed":removed})
+   "dispel":
+    var opponent: Dictionary = sides[1-side]
+    var count: int = mini(int(card.value),opponent.field.size())
+    for i in range(count):
+     var removed: Dictionary = opponent.field.pop_front()
+     opponent.discard.append(removed.id)
+     events.append({"type":"dispel","side":1-side,"id":removed.id})
  else:
   s.attacked = true
   s.attack_history.total += 1
@@ -159,6 +168,7 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
  var defender: int = 1-attacker
  var target: Dictionary = sides[defender]
  var protection: int = 0
+ var reduction: int = 0
  var cancelled: bool = false
  # Ordem previsivel: primeira carta preparada, primeira a reagir.
  var index: int = 0
@@ -173,6 +183,7 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
   events.append({"type":"reaction","side":defender,"id":entry.id,"effect":reaction.effect,"value":reaction.value})
   match reaction.effect:
    "shield": protection += int(reaction.value)
+   "weaken": reduction += int(reaction.value)
    "counter":
     var dealt: int = damage(attacker,int(reaction.value))
     target.damage_dealt += dealt
@@ -201,6 +212,11 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
   events.append({"type":"critical","side":attacker})
  for i in range(hits.size()):
   var hit: int = int(hits[i])
+  var weakened: int = mini(hit,reduction)
+  reduction -= weakened
+  hit -= weakened
+  if weakened>0:
+   events.append({"type":"weaken","side":attacker,"amount":weakened})
   var blocked: int = mini(protection,hit)
   protection -= blocked
   var dealt: int = damage(defender,int(hit)-blocked)
