@@ -3,6 +3,7 @@ const DuelEngine = preload("res://scripts/duel/engine.gd")
 const Catalog = preload("res://scripts/duel/cards.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
+const Missions = preload("res://scripts/duel/missions.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
 const Actor = preload("res://scripts/actor.gd")
 const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg")]
@@ -122,6 +123,7 @@ func show_selection() -> void:
  line(toolbar,"Ouro: %d  |  Torres %d/3  |  Desafios %d/3" % [profile.data.gold,profile.data.tower_cleared,profile.data.challenges.size()],20).size_flags_horizontal = Control.SIZE_EXPAND_FILL
  action(toolbar,"Loja de cartas",show_shop,not profile.readable)
  action(toolbar,"Campeoes",show_champion_shop,not profile.readable)
+ action(toolbar,"Missoes (%d)" % Missions.ready_count(profile.data),show_missions,not profile.readable)
  if not profile.error_message.is_empty():
   line(root,profile.error_message)
  var slots = HBoxContainer.new()
@@ -1167,3 +1169,45 @@ func challenge_progress() -> String:
   2: return "Meta: >= 50% HP ao vencer"
   3: return "Meta: ate 2 reacoes"
  return ""
+
+func show_missions() -> void:
+ clear()
+ line(root,"MISSOES E CONQUISTAS",32)
+ line(root,"%d/%d resgatadas | %d disponiveis | Ouro: %d" % [profile.data.claimed_missions.size(),Missions.DATA.size(),Missions.ready_count(profile.data),profile.data.gold],20)
+ line(root,"Metas permanentes da conta. Apagar um campeao nao apaga conquistas. Vitorias contabilizadas a partir da atualizacao 0.0.43.",17)
+ if not profile.error_message.is_empty():
+  line(root,profile.error_message,18)
+ action(root,"Voltar aos campeoes",show_selection)
+ var grid = GridContainer.new()
+ grid.columns = 3
+ grid.add_theme_constant_override("h_separation",10)
+ grid.add_theme_constant_override("v_separation",10)
+ root.add_child(grid)
+ var ordered: Array = []
+ for state in [0,1,2]:
+  for id in Missions.DATA:
+   var rank: int = 2 if profile.data.claimed_missions.has(id) else (0 if Missions.ready(profile.data,id) else 1)
+   if rank==state:
+    ordered.append(id)
+ for id in ordered:
+  var task: Dictionary = Missions.DATA[id]
+  var claimed: bool = profile.data.claimed_missions.has(id)
+  var ready: bool = Missions.ready(profile.data,id)
+  var body: VBoxContainer = menu_panel(grid,Color("b69a65") if ready else (Color("659f83") if claimed else Color("596473")))
+  line(body,str(task.name),22)
+  line(body,str(Missions.METRICS[task.metric]),16)
+  var value: int = mini(Missions.progress(profile.data,id),int(task.target))
+  var meter = ProgressBar.new()
+  meter.max_value = float(task.target)
+  meter.value = float(value)
+  meter.custom_minimum_size.y = 20
+  meter.show_percentage = false
+  body.add_child(meter)
+  line(body,"%d/%d | %d ouro" % [value,task.target,task.gold],17)
+  action(body,"Resgatada" if claimed else ("Resgatar" if ready else "Em progresso"),claim_mission_reward.bind(id),not ready or not profile.readable)
+ action(root,"Voltar aos campeoes",show_selection)
+
+func claim_mission_reward(id: String) -> void:
+ if profile.claim_mission(id):
+  play_sfx("purchase")
+ show_missions()
