@@ -84,12 +84,12 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
   result.style = str(scene.get("style",result.style))
   for id in specials:
    if Catalog.is_offensive(Catalog.DATA[id]):
-    replace_specialty(result,str(id))
+    replace_specialty(result,str(id),specials)
    else:
     replace_defensive(result,str(id),specials)
  else:
   for id in specials:
-   replace_specialty(result,str(id))
+   replace_specialty(result,str(id),specials)
  if legacy>=20 and legacy<28:
   var defensive: Array = ["samurai_flow","hunter_tripwire","mage_nullify","mage_unbind","hunter_discover","renegade_reflex","warrior_deflect","renegade_resolve"]
   replace_defensive(result,str(defensive[legacy-20]),specials)
@@ -136,14 +136,14 @@ static func add_tactical_cards(result: Dictionary,step: int,specials: Array) -> 
      break
   protected_ids.append(id)
 
-static func replace_specialty(result: Dictionary,new_id: String) -> void:
+static func replace_specialty(result: Dictionary,new_id: String,protected_ids: Array = []) -> void:
  if not Catalog.allowed(new_id,result["class"]) or result.deck.count(new_id)>=Catalog.copy_limit(new_id):
   return
  var card: Dictionary = Catalog.DATA[new_id]
  for i in range(result.deck.size()-1,-1,-1):
   var old_id: String = str(result.deck[i])
   var old: Dictionary = Catalog.DATA[old_id]
-  if old_id==new_id or Catalog.is_offensive(old)!=Catalog.is_offensive(card):
+  if old_id==new_id or old_id in protected_ids or Catalog.is_offensive(old)!=Catalog.is_offensive(card):
    continue
   # Nao substituir uma nova especialidade ja inserida.
   if old_id in ["hunter_venom","hunter_antidote","samurai_tri_cut","samurai_meditation","mage_emberstorm","mage_purify","warrior_breaker","warrior_rally","action_mana","renegade_reap","renegade_ritual","ember_cut"]:
@@ -157,7 +157,7 @@ static func replace_specialty(result: Dictionary,new_id: String) -> void:
  # Perfis sem acao disponivel podem substituir uma reacao.
  if card.type=="action":
   for i in range(result.deck.size()-1,-1,-1):
-   if Catalog.DATA[result.deck[i]].type=="reaction":
+   if result.deck[i] not in protected_ids and Catalog.DATA[result.deck[i]].type=="reaction":
     result.deck[i] = new_id
     return
 

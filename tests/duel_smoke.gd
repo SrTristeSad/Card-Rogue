@@ -38,6 +38,8 @@ func run() -> void:
  test_boss_powers()
  test_defensive_expansion()
  test_campaign_data()
+ test_specialty_preservation()
+ test_full_catalog_legality()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -779,7 +781,7 @@ func test_campaign_flow() -> void:
  lab.save_result()
  check(lab.profile.data.campaign_step==1,"vitoria salva proxima cena")
  lab.next_campaign_scene()
- check(lab.screen_mode=="story" and lab.campaign_index==1 and lab.tower_route[1]=="skeleton","proxima cena automatica")
+ check(lab.screen_mode=="story" and lab.campaign_index==1 and lab.tower_route[1]==Campaign.route(1)[1] and Campaign.scene(1).title=="As moedas do vigia","proxima cena automatica")
  lab.show_selection()
  var loaded = Champions.new()
  loaded.path = lab.profile.path
@@ -1009,3 +1011,37 @@ func test_defensive_expansion() -> void:
  var public_view: Dictionary = game.view_for(0)
  check(AI.choose(public_view)==0 and not public_view.opponent.has("field"),"IA desarma sem consultar identidade da armadilha")
  check(not Catalog.allowed("mage_unbind","hunter") and Catalog.allowed("mage_unbind","mage"),"controle exclusivo")
+
+# Regressao: duas especialidades ofensivas novas nao devem substituir uma a outra.
+func test_specialty_preservation() -> void:
+ var encounter: Dictionary = Tower.encounter(3,"demon",1,5)
+ var protected_ids: Array = ["warrior_iron_march","warrior_iron_finish"]
+ Tower.replace_specialty(encounter,"warrior_iron_march",protected_ids)
+ Tower.replace_specialty(encounter,"warrior_iron_finish",protected_ids)
+ check(encounter.deck.has("warrior_iron_march") and encounter.deck.has("warrior_iron_finish"),"duas especialidades ofensivas preservadas")
+ var available: Dictionary = {}
+ for id in Catalog.DATA:
+  available[id] = Catalog.copy_limit(id)
+ check(Catalog.valid_deck(encounter.deck,"warrior",available),"especialidades preservam baralho legal")
+
+# Todas as cartas devem poder entrar no motor em condicoes legais.
+# Inclui efeitos condicionais e a conservacao das cartas durante a resolucao.
+func test_full_catalog_legality() -> void:
+ for id in Catalog.DATA:
+  var game = fixture()
+  var card: Dictionary = Catalog.DATA[id]
+  game.sides[0].hand = [id]
+  game.sides[0].energy = int(game.sides[0].cap)
+  game.sides[0].hp = 40
+  game.sides[0].statuses = {"burn":{"damage":1,"remaining":2,"source":1}}
+  game.sides[1].hp = 24
+  game.sides[1].statuses = {"poison":{"damage":1,"remaining":2,"source":0}}
+  if card.type=="action" and card.effect=="dispel":
+   game.sides[1].field = [{"id":"guard","remaining":2}]
+  var owned_before: int = game.sides[0].hand.size()+game.sides[0].draw.size()+game.sides[0].discard.size()+game.sides[0].field.size()
+  check(game.invalid_reason(0,0).is_empty(),"carta legal "+id)
+  check(game.play(0,0),"carta executavel "+id)
+  var own: Dictionary = game.sides[0]
+  var enemy: Dictionary = game.sides[1]
+  check(own.hand.size()+own.draw.size()+own.discard.size()+own.field.size()==owned_before,"conservacao das cartas "+id)
+  check(own.energy>=0 and own.energy<=own.cap and own.hp>=0 and own.hp<=own.max_hp and enemy.hp>=0 and enemy.hp<=enemy.max_hp,"limites apos carta "+id)

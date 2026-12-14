@@ -9,11 +9,13 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    env:
-      XDG_DATA_HOME: ${{ runner.temp }}/card-rogue-test-data
-      XDG_CONFIG_HOME: ${{ runner.temp }}/card-rogue-test-config
     steps:
       - uses: actions/checkout@v4
+      - name: Isolate test saves
+        run: |
+          mkdir -p "$RUNNER_TEMP/card-rogue-test-data" "$RUNNER_TEMP/card-rogue-test-config"
+          echo "XDG_DATA_HOME=$RUNNER_TEMP/card-rogue-test-data" >> "$GITHUB_ENV"
+          echo "XDG_CONFIG_HOME=$RUNNER_TEMP/card-rogue-test-config" >> "$GITHUB_ENV"
       - name: Install Godot 4.3
         run: |
           curl --fail --location --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
@@ -23,13 +25,13 @@ jobs:
           echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
       - name: Import resources
         run: |
-          set -o pipefail
+          set -euo pipefail
           Godot_v4.3-stable_linux.x86_64 --version
           timeout 180s Godot_v4.3-stable_linux.x86_64 --headless --path . --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
       - name: Run duel regression tests
         run: |
-          set -o pipefail
+          set -euo pipefail
           timeout 180s Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/duel_smoke.gd 2>&1 | tee "$RUNNER_TEMP/duel.log"
           grep -E 'CARD_ROGUE_DUEL: [0-9]+ checks, 0 failures' "$RUNNER_TEMP/duel.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/duel.log"; then exit 1; fi

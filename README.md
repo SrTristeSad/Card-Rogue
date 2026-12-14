@@ -155,3 +155,7 @@ Oito novos duelos nos capítulos VII–X. Total: 68 confrontos, 10 chefes e 20 m
 ## 0.0.67 — Campanha de cem confrontos
 
 100 confrontos em dez capítulos de dez duelos, 120 cartas, 10 chefes e 20 minichefes. Doze novos encontros do prólogo com objetivos próprios. Mantidas as recompensas e o desbloqueio após cada chefe original. Perfil v15 migra checkpoints v7–v14. Recursos gráficos existentes reutilizados. Execução Godot/Android pendente.
+
+## 0.0.68 — Estabilidade e diagnóstico
+
+Corrigido o workflow: o contexto runner não é permitido em jobs.<job_id>.env; os diretórios de teste agora são definidos em uma etapa via GITHUB_ENV. O teste de avanço inicial acompanha a rota ampliada. As especialidades dos adversários são protegidas contra substituição pela próxima especialidade. Acrescentados testes de execução de todas as 120 cartas, limites de HP/energia e conservação da mão/monte/descarte/campo. Para executar localmente no Windows, use `testar_windows.bat` com o executável console do Godot 4.3 como argumento. Os logs ficam na pasta temporária exibida ao final. O conteúdo da campanha e os salvamentos v15 não foram modificados.
