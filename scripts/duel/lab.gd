@@ -5,6 +5,7 @@ const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
 const Missions = preload("res://scripts/duel/missions.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
+const TowerMap = preload("res://scripts/duel/tower_map.gd")
 const Actor = preload("res://scripts/actor.gd")
 const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg")]
 const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify"}
@@ -23,6 +24,9 @@ var tower_number: int = 0
 var tower_floor: int = 0
 var tower_route: Array = []
 var tower_level: int = 1
+var tower_seed: int = 0
+var exploration: Control
+var screen_mode: String = "selection"
 var challenge_active: bool = false
 var challenge_valid: bool = false
 var reward_messages: Array[String] = []
@@ -90,6 +94,8 @@ func _ready() -> void:
  show_selection()
 
 func clear(combat: bool = false) -> void:
+ exploration = null
+ screen_mode = "combat" if combat else "menu"
  close_preview()
  screen_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if combat else ScrollContainer.SCROLL_MODE_AUTO
  screen_scroll.scroll_vertical = 0
@@ -119,6 +125,11 @@ func action(parent: Node, value: String, callback: Callable, disabled: bool = fa
 
 func show_selection() -> void:
  clear()
+ screen_mode = "selection"
+ tower_number = 0
+ tower_route.clear()
+ challenge_active = false
+ challenge_valid = false
  line(root,"CARD ROGUE | Seus campeoes",32)
  var toolbar = HBoxContainer.new()
  root.add_child(toolbar)
@@ -167,7 +178,9 @@ func show_selection() -> void:
  var footer = HBoxContainer.new()
  root.add_child(footer)
  action(footer,"Creditos",show_asset_credits)
- action(footer,"Voltar ao jogo",leave)
+ action(footer,"Como jogar",show_new_guide)
+ action(footer,"Configuracoes",show_new_settings)
+ action(footer,"Sair",leave)
 
 func show_create(slot: int) -> void:
  clear()
@@ -394,9 +407,9 @@ func render() -> void:
   if not result_saved:
    action(controls,"Tentar salvar novamente",render)
   elif tower_number>0 and tower_floor<3 and game.winner==0:
-   action(controls,"Proximo encontro",next_tower_floor)
+   action(controls,"Explorar proximo andar",next_tower_floor)
   action(controls,"Voltar aos campeoes",show_selection,not result_saved)
- action(controls,"Voltar ao menu",leave,playback_busy)
+ action(controls,"Abandonar torre" if tower_number>0 and game.winner==-1 else "Voltar aos campeoes",leave,playback_busy or (game.winner!=-1 and not result_saved))
 
 func card_style(bg: Color,edge: Color) -> StyleBoxFlat:
  var style = StyleBoxFlat.new()
@@ -789,7 +802,13 @@ func leave() -> void:
  if is_instance_valid(card_preview):
   close_preview()
   return
- get_tree().change_scene_to_file("res://main.tscn")
+ if screen_mode=="selection":
+  get_tree().quit()
+  return
+ if (screen_mode=="combat" and game.winner==-1) or screen_mode=="explore":
+  confirm_abandon()
+  return
+ show_selection()
 
 func _unhandled_key_input(event: InputEvent) -> void:
  if event.is_action_pressed("ui_cancel"):
@@ -975,7 +994,7 @@ func finish_champion_purchase(id: String) -> void:
 func show_towers(slot: int) -> void:
  clear()
  line(root,"TORRES | Escolha seu desafio",32)
- line(root,"Tres monstros aleatorios e um chefe. Vida completa a cada duelo. Sair encerra a tentativa; premios ja ganhos ficam.",18)
+ line(root,"Explore quatro andares: encontre tres monstros sorteados e o chefe. Vida completa em cada duelo. Sair encerra a tentativa.",18)
  var grid = HBoxContainer.new()
  root.add_child(grid)
  for i in range(1,Tower.COUNT+1):
@@ -1011,16 +1030,20 @@ func start_tower(slot: int,number: int,special: bool = false) -> void:
  tower_number = number
  tower_floor = 0
  tower_level = Champions.level_for(int(entry.xp))
- tower_route = Tower.route(number,randi())
+ tower_seed = randi()
+ tower_route = Tower.route(number,tower_seed)
  challenge_active = special
  challenge_valid = special
- begin_encounter(slot)
+ selected_slot = slot
+ selected_identity = entry.id
+ champion = entry["class"]
+ show_exploration()
 
 func next_tower_floor() -> void:
  if tower_number<=0 or tower_floor>=3 or not result_saved or game.winner!=0:
   return
  tower_floor += 1
- begin_encounter(selected_slot)
+ show_exploration()
 
 func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  var arena = Control.new()
@@ -1036,11 +1059,10 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
  backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
  arena.add_child(backdrop)
- var player_id: String = str({"mage":"wizard","renegade":"demon","hunter":"hunter","samurai":"samurai","warrior":"warrior"}[champion])
+ var player_id: String = champion_actor(champion)
  var enemy_id: String = "wizard" if rival=="mage" else "warrior"
  if tower_number>0:
-  var id: String = tower_route[tower_floor]
-  enemy_id = str({"blood":"blood","demon":"demon","sentinel":"warrior","acolyte":"wizard","hunter":"hunter","eye":"eye","goblin":"goblin","mushroom":"mushroom","skeleton":"skeleton","boss":"warrior" if tower_number==1 else ("wizard" if tower_number==2 else "demon")}[id])
+  enemy_id = tower_enemy_actor(tower_route[tower_floor])
  for side in range(2):
   var sprite = Actor.new()
   arena.add_child(sprite)
@@ -1363,3 +1385,104 @@ func reveal_public_card(id: String,side: int) -> void:
  line(content,"%s | %d EN" % [c.name,c.cost],15)
  await pause_visual(0.40)
  panel.queue_free()
+
+func champion_actor(id: String) -> String:
+ return str({"mage":"wizard","renegade":"demon","hunter":"hunter","samurai":"samurai","warrior":"warrior"}[id])
+
+func tower_enemy_actor(id: String) -> String:
+ return str({"blood":"blood","demon":"demon","sentinel":"warrior","acolyte":"wizard","hunter":"hunter","eye":"eye","goblin":"goblin","mushroom":"mushroom","skeleton":"skeleton","boss":"warrior" if tower_number==1 else ("wizard" if tower_number==2 else "demon")}[id])
+
+func show_exploration() -> void:
+ if tower_number<=0 or tower_route.size()!=4 or tower_floor<0 or tower_floor>3:
+  show_selection()
+  return
+ clear(true)
+ screen_mode = "explore"
+ var heading = HBoxContainer.new()
+ root.add_child(heading)
+ line(heading,"TORRE %d | ANDAR %d/4" % [tower_number,tower_floor+1],28).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ line(heading,"Ouro: %d" % profile.data.gold,20)
+ var progress_row = HBoxContainer.new()
+ root.add_child(progress_row)
+ for i in range(4):
+  var marker: String = ("Concluido" if i<tower_floor else ("Explorando" if i==tower_floor else "Bloqueado"))
+  var step: Label = line(progress_row,("%d. " % (i+1))+("Chefe" if i==3 else "Monstro")+" | "+marker,16)
+  step.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  step.modulate = Color("71c8ab") if i<tower_floor else (Color("e0b76b") if i==tower_floor else Color("8991a0"))
+ line(root,"Encontre o chefe." if tower_floor==3 else "Encontre o monstro nos corredores. O encontro foi sorteado ao entrar na torre.",18)
+ if challenge_active:
+  line(root,"Desafio: "+str(Champions.CHALLENGE_RULES[tower_number]) if challenge_valid else "Desafio perdido; continue para premios normais.",16)
+ var map = TowerMap.new()
+ root.add_child(map)
+ exploration = map
+ map.configure(tower_seed+7919*tower_floor,tower_number,tower_floor,available_actor(champion_actor(champion)),available_actor(tower_enemy_actor(tower_route[tower_floor])),animate_motion)
+ map.encountered.connect(on_exploration_encounter.bind(map),CONNECT_ONE_SHOT)
+ var controls = HBoxContainer.new()
+ root.add_child(controls)
+ action(controls,"←",map.move_by.bind(Vector2i.LEFT))
+ action(controls,"↑",map.move_by.bind(Vector2i.UP))
+ action(controls,"↓",map.move_by.bind(Vector2i.DOWN))
+ action(controls,"→",map.move_by.bind(Vector2i.RIGHT))
+ action(controls,"Abandonar",confirm_abandon)
+ line(root,"WASD / setas / toque em um piso livre para caminhar.",16)
+
+func on_exploration_encounter(map: Control) -> void:
+ if exploration!=map or screen_mode!="explore":
+  return
+ call_deferred("enter_explored_encounter",map)
+
+func enter_explored_encounter(map: Control) -> void:
+ if exploration!=map or screen_mode!="explore" or not map.finished:
+  return
+ begin_encounter(selected_slot)
+
+func confirm_abandon() -> void:
+ if playback_busy:
+  return
+ var dialog = ConfirmationDialog.new()
+ dialog.title = "Abandonar?"
+ dialog.dialog_text = "A tentativa atual sera encerrada. Ouro e XP ja recebidos permanecem."
+ add_child(dialog)
+ dialog.confirmed.connect(show_selection)
+ dialog.confirmed.connect(dialog.queue_free)
+ dialog.canceled.connect(dialog.queue_free)
+ dialog.popup_centered(Vector2i(500,180))
+
+func show_new_guide() -> void:
+ clear()
+ line(root,"COMO JOGAR",32)
+ line(root,"Escolha um campeao, prepare 20 cartas e explore uma torre. Cada andar tem um inimigo; o quarto e o chefe.",22)
+ line(root,"Energia: comece com 3, recupere +3 por turno, acumule ate 9 mais atributos. Cada carta tem custo.",20)
+ line(root,"Use um ataque ou combo e uma acao imediata por turno. Prepare reacoes ocultas em ate tres espacos. Efeitos como veneno causam dano nos proximos turnos.",20)
+ line(root,"Vitorias concedem XP e ouro; o nivel maximo e 25. Compre cartas e desbloqueie campeoes com ouro do jogo.",20)
+ action(root,"Voltar",show_selection)
+
+func show_new_settings() -> void:
+ clear()
+ line(root,"CONFIGURACOES",32)
+ line(root,"Animacoes e efeitos visuais",22)
+ action(root,"Ligadas" if animate_motion else "Desligadas",toggle_new_motion)
+ line(root,"Volume dos efeitos: %d%%" % sfx_volume,22)
+ var buttons = HBoxContainer.new()
+ root.add_child(buttons)
+ action(buttons,"-10%",adjust_new_volume.bind(-10),sfx_volume<=0)
+ action(buttons,"+10%",adjust_new_volume.bind(10),sfx_volume>=100)
+ action(root,"Voltar",show_selection)
+
+func toggle_new_motion() -> void:
+ animate_motion = not animate_motion
+ save_new_settings()
+ show_new_settings()
+
+func adjust_new_volume(delta: int) -> void:
+ sfx_volume = clampi(sfx_volume+delta,0,100)
+ save_new_settings()
+ play_sfx("purchase")
+ show_new_settings()
+
+func save_new_settings() -> void:
+ var config = ConfigFile.new()
+ config.load("user://settings.cfg")
+ config.set_value("video","card_motion",animate_motion)
+ config.set_value("audio","effects",sfx_volume)
+ config.save("user://settings.cfg")
