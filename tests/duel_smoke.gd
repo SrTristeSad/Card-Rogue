@@ -29,6 +29,7 @@ func run() -> void:
  test_playback_events()
  test_new_cards()
  test_enemy_profiles()
+ test_tower_rewards()
  await test_lab_ui()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
@@ -443,3 +444,49 @@ func test_enemy_profiles() -> void:
  var view: Dictionary = game.view_for(0)
  check(AI.guaranteed_lethal(view.own,view.opponent)==-1,"reacao oculta impede certeza")
  check(not view.own.has("weights"),"perfil nao altera estado publico")
+
+func test_tower_rewards() -> void:
+ var profile = Champions.new()
+ profile.path = "user://tower-reward-test-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
+ if not profile.create_champion(0,"warrior"):
+  check(false,"cria campeao para recompensas")
+  return
+ var identity: String = profile.data.slots[0].id
+ check(profile.record_duel(0,identity,"locked-challenge",true,false,1,3,true)==-1,"desafio exige torre concluida")
+ for tower in range(1,4):
+  var reward: String = Champions.TOWER_REWARDS[tower]
+  var old_count: int = int(profile.data.collection.get(reward,0))
+  for floor_index in range(4):
+   check(profile.record_duel(0,identity,"clear-%d-%d" % [tower,floor_index],true,false,tower,floor_index)>0,"vitoria normal")
+   if floor_index<3:
+    check(int(profile.data.collection.get(reward,0))==old_count,"sem premio antes do chefe")
+  check(profile.data.tower_rewards.has(tower) and int(profile.data.collection[reward])==old_count+1,"carta de primeira conclusao")
+  check(profile.record_duel(0,identity,"repeat-%d" % tower,true,false,tower,3)>0 and int(profile.data.collection[reward])==old_count+1,"repeticao nao duplica carta")
+ check(profile.data.unlocked.has("renegade"),"premio de campeao preservado")
+ var candidate: Dictionary = profile.data.duplicate(true)
+ candidate.collection.precision_cut = Catalog.copy_limit("precision_cut")
+ check(profile.write_profile(candidate),"prepara colecao cheia para teste")
+ var gold_before: int = profile.data.gold
+ check(profile.record_duel(0,identity,"challenge-1",true,false,1,3,true)>0,"premio de desafio")
+ check(profile.data.challenges.has(1) and profile.data.gold==gold_before+200+100+Catalog.price("precision_cut"),"copia no limite vira ouro")
+ var repeat_gold: int = profile.data.gold
+ check(profile.record_duel(0,identity,"challenge-1",true,false,1,3,true)==0 and profile.data.gold==repeat_gold,"salvamento repetido nao duplica recompensa")
+ check(profile.record_duel(0,identity,"challenge-repeat-1",true,false,1,3,true)>0 and profile.data.gold==repeat_gold+200,"desafio concluido nao concede bonus novamente")
+ check(profile.record_duel(0,identity,"challenge-2-loss",false,true,2,3,true)==-1,"derrota nao concede desafio")
+ check(profile.record_duel(0,identity,"challenge-2",true,false,2,3,true)>0 and profile.data.collection.physical_ward==1,"carta do desafio 2")
+ check(profile.record_duel(0,identity,"challenge-3",true,false,3,3,true)>0 and profile.data.collection.last_stand==1,"carta lendaria do desafio 3")
+ check(Champions.challenge_met(1,8,1,72,0) and not Champions.challenge_met(1,9,72,72,0),"limite de rodadas")
+ check(Champions.challenge_met(2,5,36,72,0) and not Champions.challenge_met(2,5,35,72,0),"limite de HP")
+ check(Champions.challenge_met(3,5,20,72,2) and not Champions.challenge_met(3,5,20,72,3),"limite de reacoes")
+ var loaded = Champions.new()
+ loaded.path = profile.path
+ check(loaded.load_profile() and loaded.data.tower_rewards.size()==3 and loaded.data.challenges.size()==3,"conquistas sobrevivem ao reload")
+ var legacy: Dictionary = profile.data.duplicate(true)
+ legacy.version = 3
+ legacy.erase("tower_rewards")
+ legacy.erase("challenges")
+ var migrated: Variant = profile.migrate_v3(legacy)
+ check(migrated!=null and migrated.tower_cleared==3 and migrated.unlocked.has("renegade") and migrated.collection==profile.data.collection and migrated.gold==profile.data.gold and migrated.tower_rewards.is_empty() and migrated.challenges.is_empty(),"migracao conserva economia e progresso")
+ DirAccess.remove_absolute(profile.path)
+ if FileAccess.file_exists(profile.path+".tmp"):
+  DirAccess.remove_absolute(profile.path+".tmp")
