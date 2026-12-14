@@ -8,7 +8,7 @@ const Tower = preload("res://scripts/duel/tower.gd")
 const Campaign = preload("res://scripts/duel/campaign.gd")
 const Actor = preload("res://scripts/actor.gd")
 const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg")]
-const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify","cleanse":"portrait_heal"}
+const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify","cleanse":"portrait_heal","dispel":"portrait_quick","weaken":"portrait_guard"}
 var anim_state: Array[String] = ["idle","idle"]
 var playback_busy: bool = false
 var animate_motion: bool = true
@@ -503,7 +503,7 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
   group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
   group.add_theme_constant_override("separation",3)
   fields.add_child(group)
-  line(group,"SUAS REACOES" if side==0 else "REACOES INIMIGAS",15)
+  line(group,"SUAS REACOES" if side==0 else "REACOES INIMIGAS (%d/3)" % int(enemy.field_count),15)
   var slots = HBoxContainer.new()
   group.add_child(slots)
   for i in range(3):
@@ -767,6 +767,15 @@ func playback_events() -> void:
     if event.effect!="heal":
      await play_vfx(reaction_fx,side)
     await pause_visual(0.32)
+   "dispel":
+    show_message(who+" perdeu uma reacao: "+str(Catalog.DATA[event.id].name))
+    await reveal_public_card(str(event.id),side)
+    show_impact(side,"DESARMADO",Color("d8bcff"))
+    await play_vfx("counter",side)
+   "weaken":
+    show_message("Dano reduzido em %d" % int(event.amount))
+    show_impact(side,"-%d DANO" % int(event.amount),Color("94c9f4"))
+    await pause_visual(0.18)
    "interrupted":
     show_message("Golpe interrompido por "+("esquiva." if event.reason=="dodge" else "contra-ataque."))
     show_impact(side,"CANCELADO",Color("cfdbf6"))
