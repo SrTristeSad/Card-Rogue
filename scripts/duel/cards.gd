@@ -136,3 +136,13 @@ static func describe(card: Dictionary) -> String:
  if card.has("status"):
   result += " | "+str(STATUS_NAMES[card.status])+": %d dano por %d turnos" % [card.tick_damage,card.ticks]
  return result
+
+# Prioriza a maior perda de HP futura; empate resolvido por ID.
+static func cleanse_order(statuses: Dictionary,limit: int) -> Array:
+ var keys: Array = statuses.keys()
+ keys.sort_custom(func(a,b):
+  var damage_a: int = int(statuses[a].damage)*int(statuses[a].remaining)
+  var damage_b: int = int(statuses[b].damage)*int(statuses[b].remaining)
+  return str(a)<str(b) if damage_a==damage_b else damage_a>damage_b
+ )
+ return keys.slice(0,mini(maxi(0,limit),keys.size()))
