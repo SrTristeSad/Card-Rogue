@@ -22,7 +22,11 @@ const RELICS = {
  "fang": {"name":"Presa afiada", "desc":"A primeira carta de dano direto de cada combate causa +4 de dano."},
  "heart": {"name":"Coracao de cristal", "desc":"Recupere ate 5 de vida apos cada vitoria."},
  "coin": {"name":"Moeda encantada", "desc":"Receba 5 de ouro adicional apos cada vitoria."},
- "tome": {"name":"Tomo perdido", "desc":"Compre 1 carta extra no primeiro turno de cada combate."}
+ "tome": {"name":"Tomo perdido", "desc":"Compre 1 carta extra no primeiro turno de cada combate."},
+ "needle": {"name":"Agulha rubra", "desc":"Aplique 3 de sangramento ao iniciar cada combate."},
+ "lantern": {"name":"Lanterna", "desc":"Comece cada combate com 3 de foco para a proxima carta de dano direto."},
+ "bracelet": {"name":"Bracelete", "desc":"Ganhe 3 de bloqueio no inicio de cada turno."},
+ "herbs": {"name":"Ervas raras", "desc":"Recupere 6 HP adicionais ao descansar."}
 }
 # Configuracao de herois: manter o guerreiro original e reutilizar os sprites ja integrados.
 const HEROES = {
@@ -56,10 +60,13 @@ const ENEMIES = {
  "demon":{"name":"Demonio","room":"demon","actor":"demon","hp":48,"gold":30,"tint":"ffffff","pattern":[["attack",10],["guard",12],["heavy",18]]},
  "sentinel":{"name":"Sentinela caido","room":"demon","actor":"warrior","hp":52,"gold":30,"tint":"d9aa83","pattern":[["guard",15],["double",7],["heavy",17]]},
  "warlock":{"name":"Bruxo abissal","room":"demon","actor":"wizard","hp":44,"gold":30,"tint":"b5e5a4","pattern":[["attack",11],["heal",7],["double",9]]},
- "wizard":{"name":"Mago maligno","room":"wizard","actor":"wizard","hp":78,"gold":60,"tint":"ffffff","pattern":[["attack",13],["guard",10],["heavy",16]]}
+ "wizard":{"name":"Mago maligno","room":"wizard","actor":"wizard","hp":78,"gold":60,"tint":"ffffff","pattern":[["attack",13],["guard",10],["heavy",16]],"phase2":[["attack",15],["double",8],["heavy",21]],"ending":"O selo arcano foi desfeito."},
+ "warden":{"name":"Guardiao de ferro","room":"wizard","actor":"warrior","hp":88,"gold":60,"tint":"c3cbd6","pattern":[["guard",16],["attack",14],["heavy",19]],"phase2":[["double",9],["guard",12],["heavy",23]],"ending":"A fortaleza perdeu seu guardiao."},
+ "bloodlord":{"name":"Soberano rubro","room":"wizard","actor":"demon","hp":80,"gold":60,"tint":"f1a4a4","pattern":[["attack",12],["heal",8],["double",7]],"phase2":[["heavy",19],["heal",10],["double",10]],"ending":"O dominio rubro foi interrompido."}
 }
 const COMMON_ENCOUNTERS = ["blood","stalker","bloodspawn"]
 const ELITE_ENCOUNTERS = ["demon","sentinel","warlock"]
+const BOSS_ENCOUNTERS = ["wizard","warden","bloodlord"]
 var block = 0
 var bleed = 0
 var energy = 3
@@ -189,7 +196,7 @@ func _draw() -> void:
  draw_rect(Rect2(0,0,1280,720),Color("171b28"))
  draw_texture_rect(texture,Rect2(0,0,1280,456),false)
  if phase == "combat":
-  if enemy_id == "wizard" and boss_phase == 2:
+  if enemy_room(enemy_id) == "wizard" and boss_phase == 2:
    draw_rect(Rect2(0,0,1280,456),Color(0.55,0.10,0.19,0.12))
   # Particulas pequenas e discretas atras dos combatentes.
   for i in range(28):
@@ -269,7 +276,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Prototipo 0.0.17  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.18  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -446,7 +453,7 @@ func show_route() -> void:
     line.add_point(route_center(column, source))
     line.add_point(route_center(column + 1, target))
     modal.add_child(line)
- var names: Dictionary = {"blood":"Combate\nInimigo comum", "demon":"Elite\nReliquia + ouro", "rest":"Descanso\n+12 vida", "event":"Evento\nDesconhecido", "wizard":"CHEFE\nMago maligno"}
+ var names: Dictionary = {"blood":"Combate\nInimigo comum", "demon":"Elite\nReliquia + ouro", "rest":"Descanso\n+%d vida" % rest_healing(), "event":"Evento\nDesconhecido", "wizard":"CHEFE\nDesconhecido"}
  for column in range(route_rows.size()):
   for index in range(route_rows[column].size()):
    var id: String = route_rows[column][index]
@@ -711,8 +718,11 @@ func finish_event() -> void:
  if phase == "event_result":
   show_route()
 
+func rest_healing() -> int:
+ return 12 + (6 if relics.has("herbs") else 0)
+
 func rest() -> void:
- hp = mini(max_hp,hp+12)
+ hp = mini(max_hp,hp+rest_healing())
  stage += 1
  show_route()
 
@@ -782,9 +792,9 @@ func turn_energy() -> int:
 
 func choose_encounter(room: String) -> String:
  # Checkpoints antigos de quatro etapas mantem os inimigos originais.
- if route_rows.size() == 4 or room == "wizard":
+ if route_rows.size() == 4:
   return room
- var pool: Array = COMMON_ENCOUNTERS if room == "blood" else ELITE_ENCOUNTERS
+ var pool: Array = BOSS_ENCOUNTERS if room == "wizard" else (COMMON_ENCOUNTERS if room == "blood" else ELITE_ENCOUNTERS)
  var options: Array = pool.duplicate()
  # Evita repetir o ultimo inimigo enfrentado, mesmo apos descanso/evento.
  options.erase(enemy_id)
@@ -805,10 +815,10 @@ func start_battle(id: String) -> void:
  enemy_hp = enemy_max
  enemy_block = 0
  boss_phase = 1
- focus_bonus = 0
+ focus_bonus = 3 if relics.has("lantern") else 0
  enemy_weak = 0
- block = 8 if relics.has("aegis") else 0
- bleed = 0
+ block = (8 if relics.has("aegis") else 0) + (3 if relics.has("bracelet") else 0)
+ bleed = 3 if relics.has("needle") else 0
  first_damage_used = false
  turn = 1
  energy = turn_energy()
@@ -846,11 +856,11 @@ func spawn_combat_actors() -> void:
 # A intencao anunciada permanece fixa durante o turno do jogador.
 # A segunda fase do chefe inicia no proximo turno apos atingir metade da vida.
 func next_intent() -> int:
- if enemy_id == "wizard" and enemy_hp * 2 <= enemy_max:
+ if enemy_room(enemy_id) == "wizard" and enemy_hp * 2 <= enemy_max:
   boss_phase = 2
  var pattern: Array = ENEMIES[enemy_id]["pattern"]
- if enemy_id == "wizard" and boss_phase == 2:
-  pattern = [["attack",15],["double",8],["heavy",21]]
+ if enemy_room(enemy_id) == "wizard" and boss_phase == 2:
+  pattern = ENEMIES[enemy_id]["phase2"]
  var entry: Array = pattern[(turn-1) % pattern.size()]
  intent_kind = entry[0]
  var amount: int = int(entry[1])
@@ -879,8 +889,9 @@ func enemy_direct_damage(raw: int) -> int:
  return dealt
 
 func update_boss_appearance() -> void:
- if enemy_id == "wizard" and is_instance_valid(enemy_actor):
-  enemy_actor.modulate = Color("ff9999") if boss_phase == 2 else Color.WHITE
+ if enemy_room(enemy_id) == "wizard" and is_instance_valid(enemy_actor):
+  var base_tint: Color = Color(str(ENEMIES[enemy_id]["tint"]))
+  enemy_actor.modulate = base_tint.lerp(Color("ff7777"),0.65) if boss_phase == 2 else base_tint
   queue_redraw()
 
 func draw_cards(count: int) -> void:
@@ -925,7 +936,7 @@ func refresh() -> void:
  centered(hud,"Sangramento: %d  |  Escudo: %d" % [bleed,enemy_block],Vector2(785,414),Vector2(370,30),17,Color("e79991"))
  var intent_color: Color = Color("91c7ef") if intent_kind == "guard" else (Color("96d7a5") if intent_kind == "heal" else Color("f2a58c"))
  centered(hud,intent_text(),Vector2(755,82),Vector2(480,36),22,intent_color)
- if enemy_id == "wizard":
+ if enemy_room(enemy_id) == "wizard":
   centered(hud,"FASE %d / 2" % boss_phase,Vector2(855,119),Vector2(230,30),18,GOLD)
  centered(hud,combat_log,Vector2(360,110),Vector2(560,50),20)
  centered(hud,arena_name(),Vector2(460,173),Vector2(360,26),15,GOLD)
@@ -1237,10 +1248,12 @@ func end_turn() -> void:
   return
  turn += 1
  energy = turn_energy()
+ if relics.has("bracelet"):
+  block += 3
  var previous_phase: int = boss_phase
  intent = next_intent()
  if boss_phase != previous_phase:
-  combat_log = "O mago entrou na segunda fase!"
+  combat_log = "O chefe entrou na segunda fase!"
   update_boss_appearance()
   status_ring(Vector2(970,350),Color("f2a58c"))
  draw_cards(5)
@@ -1322,6 +1335,8 @@ func finish_run(won: bool) -> void:
  relic_strip(modal, Vector2(100,260))
  var summary: String = "Perfil nao salvo: " + progress.error_message if run_result.is_empty() else "+%d XP | Nivel %d" % [run_result.xp,progress.level()]
  centered(modal,summary,Vector2(100,302),Vector2(1080,32),22,GOLD)
+ if won and enemy_room(enemy_id) == "wizard":
+  centered(modal,str(ENEMIES[enemy_id]["ending"]),Vector2(100,215),Vector2(1080,36),21,GOLD)
  button(modal,"Nova expedicao",Vector2(460,355),Vector2(360,65),show_hero_selection)
  button(modal,"Menu",Vector2(460,440),Vector2(360,65),show_menu)
  button(modal,"Historico e desbloqueios",Vector2(460,525),Vector2(360,60),open_progress.bind("menu"))
@@ -1488,7 +1503,7 @@ func valid_checkpoint(d: Dictionary) -> bool:
  if d.phase == "combat":
   if d.intent_kind not in ["attack","heavy","double","guard","heal"] or d.enemy_block < 0 or d.boss_phase not in [1,2]:
    return false
-  if d.enemy_id != "wizard" and d.boss_phase != 1:
+  if enemy_room(d.enemy_id) != "wizard" and d.boss_phase != 1:
    return false
   if not ENEMIES.has(d.enemy_id) or d.route_rows[d.stage][d.route_history[d.stage]] != enemy_room(d.enemy_id):
    return false
