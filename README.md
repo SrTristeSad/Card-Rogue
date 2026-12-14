@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.7
+# Card Rogue — 0.0.8
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -26,3 +26,6 @@ Relíquias únicas por expedição. Cada elite derrotada concede uma relíquia a
 
 ## 0.0.7
 Uma sala de evento substitui um descanso na segunda ou terceira etapa, preservando as conexões e os demais tipos de encontro. Quatro eventos possíveis: baú (-8 HP/+30 ouro), fonte (-15 ouro/cura de até 18 HP), altar (relíquia única e carta Maldição) e aposta (50% de +25 ouro, caso contrário -10 HP). Recusar também consome a etapa. Dano de evento pode encerrar a expedição. A maldição ocupa espaço na mão, não pode ser jogada nem melhorada, mas pode ser removida pelo mercador. Reutiliza temporariamente a arte de Ferida. Os números são provisórios. Conferência estática concluída; execução no Godot pendente.
+
+## 0.0.8
+Salvamento local em `user://expedition.save`, com versão de formato, gravação em arquivo temporário antes da substituição e validação dos dados. O menu permite continuar ou confirmar nova expedição. São preservados herói, vida, ouro, baralho, melhorias, maldições, relíquias, mapa, escolhas, mercador, eventos revelados, recompensas pendentes, estado do gerador aleatório e combate entre comandos completos (turno, inimigo, energia, bloqueio, sangramento, mão e pilhas). Fechar durante uma animação pode retornar ao último comando completo. Vitória final ou morte remove o salvamento; não há ressurgimento intencional. Conferência estática das integrações realizada, mas testes de leitura/gravação e execução no Godot ainda pendentes.
