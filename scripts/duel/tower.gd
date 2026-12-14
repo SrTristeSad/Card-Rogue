@@ -17,6 +17,7 @@ const BOSSES = [
  {"name":"Feiticeiro abissal","hp":78,"deck":"mage","focus":["intelligence","energy","recovery"]},
  {"name":"Senhor do sangue","hp":84,"deck":"renegade","focus":["cunning","technique","vitality"]}
 ]
+const PROFILES = {"blood":{"hero":"renegade","style":"sustain","hint":"Absorcao de vida","deck":["strike","strike","strike","arcane","arcane","heavy","heavy","siphon","siphon","double_cut","renewal","renewal","renewal","guard","guard","riposte","riposte","blood_oath","vengeance","ward"],"upgrades":[["heavy","renegade_fangs"],["double_cut","renegade_hunger"]]},"demon":{"hero":"warrior","style":"aggressive","hint":"Pressao e golpes pesados","deck":["strike","strike","strike","heavy","heavy","heavy","precision_cut","precision_cut","precision_cut","double_cut","double_cut","fire","fire","guard","guard","riposte","riposte","dodge","dodge","warrior_bastion"],"upgrades":[["heavy","warrior_crush"],["guard","warrior_parry"]]},"sentinel":{"hero":"samurai","style":"defensive","hint":"Defesa e resposta","deck":["strike","strike","strike","heavy","heavy","heavy","precision_cut","precision_cut","double_cut","guard","guard","guard","iron_guard","iron_guard","physical_ward","physical_ward","riposte","riposte","ward","dodge"],"upgrades":[["double_cut","samurai_edge"],["riposte","samurai_patience"]]},"acolyte":{"hero":"mage","style":"control","hint":"Controle de energia","deck":["arcane","arcane","arcane","fire","fire","fire","arcane_combo","arcane_combo","guard","guard","ward","ward","ward","mana_echo","mana_echo","mana_echo","renewal","renewal","light_trap","light_trap"],"upgrades":[["ward","mage_surge"],["light_trap","mage_seal"]]},"hunter":{"hero":"hunter","style":"trickster","hint":"Armadilhas e ataques precisos","deck":["strike","strike","strike","precision_cut","precision_cut","precision_cut","heavy","heavy","hunter_arrow","hunter_arrow","guard","guard","hunter_snare","hunter_snare","dodge","dodge","dodge","light_trap","light_trap","ambush"],"upgrades":[["heavy","hunter_arrow"],["guard","hunter_disarm"]]},"eye":{"hero":"mage","style":"aggressive","hint":"Magia ofensiva","deck":["arcane","arcane","arcane","fire","fire","fire","arcane_combo","arcane_combo","arcane_barrage","arcane_barrage","siphon","siphon","guard","guard","ward","ward","mana_echo","mana_echo","renewal","renewal"],"upgrades":[["mana_echo","mage_surge"],["ward","mage_seal"]]},"goblin":{"hero":"hunter","style":"trickster","hint":"Punicao de ataques leves e pesados","deck":["strike","strike","strike","heavy","heavy","heavy","precision_cut","precision_cut","hunter_arrow","light_trap","light_trap","light_trap","ambush","ambush","hunter_snare","hunter_snare","dodge","dodge","riposte","riposte"],"upgrades":[["heavy","hunter_arrow"],["riposte","hunter_disarm"]]},"mushroom":{"hero":"renegade","style":"sustain","hint":"Cura e defesa prolongada","deck":["arcane","arcane","arcane","strike","strike","heavy","heavy","siphon","siphon","renewal","renewal","renewal","guard","guard","guard","iron_guard","iron_guard","blood_oath","blood_oath","ward"],"upgrades":[["heavy","renegade_fangs"],["strike","renegade_fangs"]]},"skeleton":{"hero":"samurai","style":"counter","hint":"Contra-ataques e combos","deck":["strike","strike","strike","heavy","heavy","double_cut","double_cut","precision_cut","precision_cut","riposte","riposte","riposte","light_trap","light_trap","light_trap","ambush","ambush","dodge","dodge","guard"],"upgrades":[["double_cut","samurai_edge"],["light_trap","samurai_patience"]]},"boss_1":{"hero":"warrior","style":"defensive","hint":"Bastiao e quebra de guarda","deck":["strike","strike","strike","heavy","heavy","heavy","warrior_crush","warrior_crush","shield_break","shield_break","guard","guard","guard","iron_guard","iron_guard","warrior_bastion","warrior_bastion","physical_ward","physical_ward","warrior_parry"],"upgrades":[]},"boss_2":{"hero":"mage","style":"control","hint":"Rajadas e drenagem de energia","deck":["arcane","arcane","arcane","fire","fire","fire","arcane_combo","arcane_combo","arcane_barrage","arcane_barrage","ward","ward","mage_surge","mage_surge","mage_seal","mage_seal","mana_echo","mana_echo","renewal","renewal"],"upgrades":[]},"boss_3":{"hero":"renegade","style":"sustain","hint":"Roubo de vida e vinganca","deck":["strike","strike","strike","heavy","heavy","siphon","siphon","renegade_fangs","renegade_fangs","renegade_hunger","renegade_hunger","blood_oath","blood_oath","renewal","renewal","riposte","riposte","vengeance","last_stand","guard"],"upgrades":[]}}
 const Catalog = preload("res://scripts/duel/cards.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
 
@@ -44,26 +45,13 @@ static func encounter(tower: int,id: String,floor_index: int,level_value: int) -
  for i in range(budget):
   var key: String = template.focus[i%template.focus.size()]
   attrs[key] += 1
- var deck: Array = Catalog.DECKS[template.deck].duplicate()
- # Chefes ganham cartas caracteristicas, sem mudar regras ou conhecer a mao rival.
- if id=="boss":
-  var exclusive: String = "warrior_bastion" if tower==1 else ("arcane_barrage" if tower==2 else "blood_oath")
-  for i in range(2):
-   deck[i] = exclusive
- # Novas cartas aparecem gradualmente, sem modificar os baralhos iniciais dos jogadores.
- var options: Dictionary = {"warrior":["warrior_crush","warrior_parry"],"mage":["mage_surge","mage_seal"],"renegade":["renegade_fangs","renegade_hunger"],"hunter":["hunter_arrow","hunter_disarm"],"samurai":["samurai_edge","samurai_patience"]}
- if tower>=2 or level_value>=5:
-  var extra: Array = options[template.deck]
-  var used: int = 0
-  for id_new in extra:
-   var card: Dictionary = Catalog.DATA[id_new]
-   for i in range(deck.size()-1,-1,-1):
-    if deck[i] in extra:
-     continue
-    if (Catalog.DATA[deck[i]].type=="reaction")==(card.type=="reaction"):
-     deck[i] = id_new
-     used += 1
-     break
-   if tower==1 and used>=1:
-    break
- return {"name":template.name,"hp":int(template.hp)+4*(tower-1)+floor_index,"deck":deck,"attributes":attrs}
+ var profile_id: String = "boss_%d" % tower if id=="boss" else id
+ var profile: Dictionary = PROFILES[profile_id]
+ var deck: Array = profile.deck.duplicate()
+ var upgrade_count: int = profile.upgrades.size() if tower>=2 else (1 if level_value>=5 else 0)
+ for i in range(mini(upgrade_count,profile.upgrades.size())):
+  var pair: Array = profile.upgrades[i]
+  var index: int = deck.find(pair[0])
+  if index>=0:
+   deck[index] = pair[1]
+ return {"name":template.name,"hp":int(template.hp)+4*(tower-1)+floor_index,"deck":deck,"attributes":attrs,"style":profile.style,"hint":profile.hint,"class":profile.hero}
