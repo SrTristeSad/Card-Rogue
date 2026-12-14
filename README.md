@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.16
+# Card Rogue — 0.0.17
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -53,3 +53,6 @@ Perfil permanente separado em `user://profile.save`. Vitórias e derrotas conclu
 
 ## 0.0.16
 Terceiro herói jogável, Renegado (66 HP, 3 energia), disponível desde o início. Reutiliza o sprite animado do demônio já integrado, com tonalidade violeta; retratos das cartas são provisórios. Baralho inicial: 2 Golpes, 3 Guardas, 2 Drenagens, 1 Ruptura, 1 Guarda rubra e 1 Garra rubra. Quatro cartas exclusivas: Drenagem (1 energia, 6 dano, cura metade do dano efetivamente causado, arredondada para baixo); Ruptura (1 energia, 5 dano, consome até 4 pontos de sangramento para +2 dano por ponto); Guarda rubra (1 energia, 5 bloqueio, 2 sangramentos); Garra rubra (0 energia, 2 sangramentos). Todas podem ser melhoradas. Mercador, recompensas, perfil, histórico e salvamento incluem o novo herói. Guerreiro e Mago preservados. Total: 23 cartas jogáveis e 1 maldição. Quatro simulações independentes das fórmulas e três verificações estruturais passaram; execução, balanceamento e apresentação no Godot ainda pendentes.
+
+## 0.0.17
+Bestiário ampliado para sete encontros: três comuns, três elites e o chefe. Perseguidor (29 HP, ataque duplo 2x4, ataque 10, escudo 6), Cria de sangue (36 HP, ataque 6, cura 8, golpe pesado 12), Sentinela caído (52 HP, escudo 15, duplo 2x7, pesado 17) e Bruxo abissal (44 HP, ataque 11, cura 7, duplo 2x9). Valores base recebem a escala de dificuldade existente. Seleção de encontro por categoria usa RNG persistido e evita repetir o último adversário quando pertence à mesma categoria. As novas variantes reutilizam sprites existentes com tonalidades diferentes. Elites mantêm ouro, relíquia e poção conforme as regras anteriores. Arenas são selecionadas por categoria da sala, não por ID do inimigo. Salvamentos formato 5 e mapas antigos de quatro etapas preservados; combates ativos mantêm adversário e intenção. Verificações estáticas e enumeração dos grupos concluídas; execução, arte e balanceamento no Godot pendentes.
