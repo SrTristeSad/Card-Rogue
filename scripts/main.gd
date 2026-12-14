@@ -31,7 +31,10 @@ const HEROES = {
   "deck":["strike","strike","strike","strike","guard","guard","guard","guard","heavy","heal"]},
  "mage": {"name":"Mago", "hp":62, "actor":"wizard",
   "summary":"Fragil: sangramento, compra de cartas e magia.",
-  "deck":["strike","strike","strike","guard","guard","draw","draw","poison","poison","heavy"]}
+  "deck":["strike","strike","strike","guard","guard","draw","draw","poison","poison","heavy"]},
+ "renegade": {"name":"Renegado", "hp":66, "actor":"demon",
+  "summary":"Drena vida e converte sangramento em dano direto.",
+  "deck":["strike","strike","guard","guard","guard","drain","drain","rupture","bloodguard","bloodclaw"]}
 }
 var deck: Array = []
 var draw_pile: Array = []
@@ -248,7 +251,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Prototipo 0.0.15  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.16  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -275,28 +278,32 @@ func show_hero_selection() -> void:
  clear_ui(hand_ui)
  remove_actors()
  panel("Escolha seu heroi", "Cada classe possui um baralho inicial e vida diferentes.")
- var ids: Array[String] = ["warrior", "mage"]
+ var ids: Array[String] = ["warrior", "mage", "renegade"]
  for i in range(ids.size()):
   var id: String = ids[i]
   var hero: Dictionary = HEROES[id]
-  var x: float = 350.0 + i * 580.0
+  var x: float = 240.0 + i * 400.0
   var backdrop = Panel.new()
-  backdrop.position = Vector2(x - 255, 235)
-  backdrop.size = Vector2(510, 355)
+  backdrop.position = Vector2(x - 185, 235)
+  backdrop.size = Vector2(370, 355)
   backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
   backdrop.add_theme_stylebox_override("panel", style(Color("242b38"), Color("716046")))
   modal.add_child(backdrop)
-  centered(modal, hero.name, Vector2(x-230, 248), Vector2(460, 42), 28, GOLD)
+  centered(modal, hero.name, Vector2(x-175, 248), Vector2(350, 42), 28, GOLD)
   var preview = Actor.new()
   modal.add_child(preview)
   preview.position = Vector2(x, 423)
   preview.configure(hero.actor, false)
-  preview.scale *= 0.58
+  preview.scale *= 0.54
   if id == "mage":
    preview.modulate = Color("c2ddff")
-  centered(modal, "%d VIDA  |  10 CARTAS  |  3 ENERGIA" % hero.hp, Vector2(x-230, 432), Vector2(460, 35), 19)
-  centered(modal, hero.summary, Vector2(x-245, 470), Vector2(490, 35), 17)
-  button(modal, "Jogar com " + hero.name, Vector2(x-190, 517), Vector2(380, 55), choose_hero.bind(id))
+  elif id == "renegade":
+   preview.modulate = Color("c5b1f2")
+  centered(modal, "%d VIDA | %d CARTAS | 3 ENERGIA" % [hero.hp,hero.deck.size()], Vector2(x-175, 432), Vector2(350, 35), 16)
+  var summary: Label = centered(modal, hero.summary, Vector2(x-175, 470), Vector2(350, 43), 16)
+  summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+  summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+  button(modal, "Jogar com " + hero.name, Vector2(x-160, 525), Vector2(320, 55), choose_hero.bind(id))
  var potion_select = OptionButton.new()
  potion_select.position = Vector2(95,615)
  potion_select.size = Vector2(390,55)
@@ -450,9 +457,9 @@ func card_rarity(id: String) -> String:
  var base: String = base_card_id(id)
  if base == "curse":
   return "Maldicao"
- if base in ["cleave","shieldbash","arcane","bloodrite","meditate","firstaid"]:
+ if base in ["cleave","shieldbash","arcane","bloodrite","meditate","firstaid","rupture"]:
   return "Rara"
- if base in ["heavy","draw","fortify","combo","sharpen","brace","hex","feint"]:
+ if base in ["heavy","draw","fortify","combo","sharpen","brace","hex","feint","drain","bloodguard"]:
   return "Incomum"
  return "Comum"
 
@@ -486,6 +493,9 @@ func card_data(id: String) -> Dictionary:
   "pierce": d["desc"] = "%d de dano ignorando escudo." % value
   "block_draw": d["desc"] = "%d de bloqueio e compre 1 carta." % value
   "attack_draw": d["desc"] = "%d de dano e compre 1 carta." % value
+  "drain": d["desc"] = "%d de dano. Cura metade do dano real." % value
+  "rupture": d["desc"] = "%d dano. Consome ate 4 sangramentos: +2 dano por ponto." % value
+  "blood_guard": d["desc"] = "%d bloqueio e 2 sangramentos." % value
  return d
 
 func can_upgrade_card(id: String) -> bool:
@@ -794,6 +804,8 @@ func spawn_combat_actors() -> void:
  player_actor.configure(HEROES[hero_id]["actor"],false)
  if hero_id == "mage":
   player_actor.modulate = Color("c2ddff")
+ elif hero_id == "renegade":
+  player_actor.modulate = Color("c5b1f2")
  enemy_actor = Actor.new()
  add_child(enemy_actor)
  move_child(enemy_actor,0)
@@ -1044,7 +1056,7 @@ func play_card(index: int) -> void:
  combat_log = d.name
  refresh()
  match d.kind:
-  "attack", "combo", "poison", "pierce", "attack_draw":
+  "attack", "combo", "poison", "pierce", "attack_draw", "drain", "rupture":
    player_actor.act("special" if base_card_id(id) == "heavy" or base_card_id(id) == "combo" else "attack")
    var tween = create_tween()
    tween.tween_property(player_actor,"position:x",350.0 if hero_id == "mage" else 815.0,0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -1057,6 +1069,10 @@ func play_card(index: int) -> void:
    else:
     var raw_damage: int = int(d.value) + focus_bonus
     focus_bonus = 0
+    if d.kind == "rupture":
+     var consumed: int = mini(4,bleed)
+     bleed -= consumed
+     raw_damage += consumed*2
     if relics.has("fang") and not first_damage_used:
      raw_damage += 4
      first_damage_used = true
@@ -1068,6 +1084,12 @@ func play_card(index: int) -> void:
      dealt = enemy_direct_damage(raw_damage)
     float_feedback("-%d" % dealt, Vector2(970, 185), Color("ffbd9c"))
     impact(Vector2(970, 265), Color("f6d298"), 1.0)
+    if d.kind == "drain":
+     var healed: int = mini(max_hp-hp,floori(float(dealt)/2.0))
+     hp += healed
+     if healed > 0:
+      status_ring(Vector2(300,350),Color("96d7a5"))
+      float_feedback("+%d vida" % healed,Vector2(300,185),Color("96d7a5"))
     if d.kind == "combo":
      block += d.value
      status_ring(Vector2(300, 350), Color("91c7ef"))
@@ -1078,8 +1100,11 @@ func play_card(index: int) -> void:
     enemy_actor.act("hurt")
    refresh()
    await tween.finished
-  "block", "block_draw":
+  "block", "block_draw", "blood_guard":
    block += d.value
+   if d.kind == "blood_guard":
+    bleed += 2
+    float_feedback("+2 sangramento",Vector2(970,185),Color("e396ac"))
    if d.kind == "block_draw":
     draw_cards(1)
    status_ring(Vector2(300, 350), Color("91c7ef"))
