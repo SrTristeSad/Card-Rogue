@@ -78,7 +78,9 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
   specials = additions[step-Campaign.PROLOGUE_TOTAL]
  for id in specials:
   replace_specialty(result,str(id))
-
+ if step>=20:
+  var defensive: Array = ["samurai_flow","hunter_tripwire","mage_nullify","mage_unbind","hunter_discover","renegade_reflex","warrior_deflect","renegade_resolve"]
+  replace_defensive(result,str(defensive[step-20]),specials)
  return result
 
 static func replace_specialty(result: Dictionary,new_id: String) -> void:
@@ -103,5 +105,22 @@ static func replace_specialty(result: Dictionary,new_id: String) -> void:
  if card.type=="action":
   for i in range(result.deck.size()-1,-1,-1):
    if Catalog.DATA[result.deck[i]].type=="reaction":
+    result.deck[i] = new_id
+    return
+
+static func replace_defensive(result: Dictionary,new_id: String,protected_ids: Array) -> void:
+ if not Catalog.allowed(new_id,result["class"]) or result.deck.count(new_id)>=Catalog.copy_limit(new_id):
+  return
+ for i in range(result.deck.size()-1,-1,-1):
+  var old_id: String = str(result.deck[i])
+  if old_id in protected_ids or old_id==new_id or Catalog.is_offensive(Catalog.DATA[old_id]):
+   continue
+  if Catalog.DATA[old_id].type==Catalog.DATA[new_id].type:
+   result.deck[i] = new_id
+   return
+ # Uma acao de controle pode ocupar a vaga de uma reacao, preservando ataques.
+ if Catalog.DATA[new_id].type=="action":
+  for i in range(result.deck.size()-1,-1,-1):
+   if result.deck[i] not in protected_ids and Catalog.DATA[result.deck[i]].type=="reaction":
     result.deck[i] = new_id
     return
