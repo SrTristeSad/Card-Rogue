@@ -21,19 +21,6 @@ const PROFILES = {"blood":{"hero":"renegade","style":"sustain","hint":"Absorcao 
 const Catalog = preload("res://scripts/duel/cards.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
 
-static func route(tower: int, seed_value: int) -> Array:
- if tower<1 or tower>COUNT:
-  return []
- var rng = RandomNumberGenerator.new()
- rng.seed = seed_value
- var pool: Array = MONSTERS.keys()
- var result: Array = []
- for i in range(3):
-  var index: int = rng.randi_range(0,pool.size()-1)
-  result.append(pool.pop_at(index))
- result.append("boss")
- return result
-
 static func encounter(tower: int,id: String,floor_index: int,level_value: int) -> Dictionary:
  if tower<1 or tower>COUNT or floor_index<0 or floor_index>3:
   return {}
