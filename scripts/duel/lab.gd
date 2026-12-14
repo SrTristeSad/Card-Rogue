@@ -14,6 +14,7 @@ var playback_busy: bool = false
 var animate_motion: bool = true
 var arena_actors: Array[AnimatedSprite2D] = []
 var arena_bars: Array[ProgressBar] = []
+var hp_labels: Array[Label] = []
 var energy_labels: Array[Label] = []
 var status_labels: Array[Label] = []
 var arena_layer: Control
@@ -386,6 +387,7 @@ func render() -> void:
  clear(true)
  arena_actors.clear()
  arena_bars.clear()
+ hp_labels.clear()
  energy_labels.clear()
  status_labels.clear()
  var view: Dictionary = game.view_for(0)
@@ -415,6 +417,7 @@ func render() -> void:
   enemy_stats.text += " | Poder "+("usado" if game.enemy_power_used else "pronto")
  enemy_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
  enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ hp_labels.assign([player_stats,enemy_stats])
  add_energy_row(own,enemy)
  add_arena(own,enemy)
  combat_caption = line(root,status,19)
@@ -788,8 +791,7 @@ func playback_events() -> void:
     if event.has("source"):
      await show_strike(int(event.source),side,str(event.get("school","physical")))
      await play_vfx("shield" if amount==0 and blocked>0 else hit_vfx(event),side,int(event.source)==1)
-    if side<arena_bars.size():
-     arena_bars[side].value = float(event.hp_after)
+    update_health(side,int(event.hp_after))
     if amount>0:
      actor_act(side,"hurt")
      play_sfx("damage")
@@ -797,8 +799,7 @@ func playback_events() -> void:
     show_message(prefix+"%s perdeu %d HP" % [who,amount]+(" | %d bloqueado" % blocked if blocked>0 else ""))
     await pause_visual(0.32)
    "heal":
-    if side<arena_bars.size():
-     arena_bars[side].value = float(event.hp_after)
+    update_health(side,int(event.hp_after))
     show_message("%s recuperou %d HP" % [who,event.amount])
     show_impact(side,"+%d" % int(event.amount),Color("a8e5ad"))
     play_sfx("heal")
@@ -816,8 +817,7 @@ func playback_events() -> void:
     await play_vfx("heal",side)
     await pause_visual(0.20)
    "status_tick":
-    if side<arena_bars.size():
-     arena_bars[side].value = float(event.hp_after)
+    update_health(side,int(event.hp_after))
     show_message("%s: %s causou %d dano | %d turno(s)" % [who,Catalog.STATUS_NAMES[event.status],event.amount,event.remaining])
     show_impact(side,"-%d" % int(event.amount),Color("ffb1a0"))
     await play_vfx(status_vfx(str(event.status)),side)
@@ -839,8 +839,7 @@ func playback_events() -> void:
     show_message(who+" perdeu uma reacao expirada.")
     await pause_visual(0.15)
    "fatigue":
-    if side<arena_bars.size():
-     arena_bars[side].value = float(event.hp_after)
+    update_health(side,int(event.hp_after))
     show_message("%s sofreu %d de fadiga" % [who,event.amount])
     show_impact(side,"-%d" % int(event.amount),Color("ffb1a0"))
     await pause_visual(0.25)
@@ -1619,3 +1618,16 @@ func save_new_settings() -> void:
 func scroll_hand(direction: int) -> void:
  if is_instance_valid(hand_scroll) and not playback_busy and not is_instance_valid(card_preview):
   hand_scroll.scroll_horizontal += direction*218
+
+func update_health(side: int,hp: int) -> void:
+ if side<arena_bars.size() and is_instance_valid(arena_bars[side]):
+  arena_bars[side].value = float(hp)
+ if side>=hp_labels.size() or not is_instance_valid(hp_labels[side]):
+  return
+ var state: Dictionary = game.sides[side]
+ var name_value: String = Champions.CLASS_NAMES[champion] if side==0 else rival_name
+ hp_labels[side].text = "%s %d/%d HP" % [name_value,hp,state.max_hp]
+ if side==1:
+  hp_labels[side].text += " | Mao %d" % state.hand.size()
+  if not game.enemy_power.is_empty():
+   hp_labels[side].text += " | Poder "+("usado" if game.enemy_power_used else "pronto")
