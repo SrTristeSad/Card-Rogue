@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.51
+# Card Rogue — 0.0.52
 
 RPG offline de cartas, em Godot 4.3 / GDScript, renderizador Compatibility, paisagem 1280x720. Somente o modo atual de campeoes e campanha permanece ativo. A expedicao antiga e seus scripts exclusivos foram removidos do repositorio; o historico permanece no Git.
 
@@ -95,3 +95,6 @@ No terminal, dentro da pasta do projeto, usando o executavel de console do Godot
 "C:\Godot\Godot_v4.3-stable_win64_console.exe" --headless --path . --script res://tests/duel_smoke.gd > duel.log 2>&1
 ```
 Se houver erro, preserve import.log e duel.log para diagnostico. O teste aprovado deve terminar com CARD_ROGUE_DUEL e 0 failures; mensagens SCRIPT ERROR tambem precisam ser investigadas.
+
+## 0.0.52 — Identidade visual da campanha
+Sete capitulos com sete cenarios distintos. Os quatro novos fundos SVG originais e editaveis (Muralha de bronze, Sala do trono, Cidade invertida, Mosteiro das cinzas) estao no repositorio, sem dependencia de novo pacote. Fundos preservam proporcao e alinhamento ao piso, com recorte vertical quando necessario. Arena de combate passa a 156 unidades logicas de altura; sprites maiores, sombras e tonalidades discretas para inimigos avancados, chefes e minichefes em escala diferenciada. A apresentacao da historia separa narrativa e resumo anterior do painel de adversario, estrategia, poder e recompensa quando aplicavel. Ao retomar a campanha, recupera a consequencia da ultima vitoria do checkpoint existente. Campanha, cartas, regras, controles e formato do save preservados. Verificacao estrutural dos sete SVG e do mapeamento dos capitulos realizada; testes de carregamento, proporcao e resumo adicionados. A execucao 49381837987 de 0.0.51 falhou e nao retornou jobs pelo conector. Godot ausente no ambiente; aparencia e funcionamento em PC/Android ainda nao verificados em execucao.
