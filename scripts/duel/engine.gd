@@ -45,7 +45,7 @@ func make_side(deck: Array, life: int, attrs: Dictionary = {}) -> Dictionary:
   var temp = pile[i]
   pile[i] = pile[j]
   pile[j] = temp
- return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT+int(bonuses.capacity),"bonuses":bonuses,"damage_dealt":0,"attack_history":{"total":0,"heavy":0,"magic":0,"combo":0},"attacked":false,"started":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
+ return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT+int(bonuses.capacity),"bonuses":bonuses,"damage_dealt":0,"attack_history":{"total":0,"heavy":0,"magic":0,"combo":0},"attacked":false,"action_used":false,"focus":0,"statuses":{},"started":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
 
 func draw(side: int) -> void:
  var s: Dictionary = sides[side]
@@ -80,7 +80,11 @@ func invalid_reason(side: int, index: int) -> String:
   return "Energia insuficiente"
  if card.type=="reaction" and s.field.size()>=REACTION_LIMIT:
   return "Tres espacos de reacao ocupados"
- if card.type!="reaction" and s.attacked:
+ if card.type=="action" and s.action_used:
+  return "Acao deste turno ja utilizada"
+ if card.type=="action" and card.effect=="draw" and (s.draw.is_empty() or s.hand.size()>HAND_LIMIT):
+  return "Sem cartas para comprar"
+ if Catalog.is_offensive(card) and s.attacked:
   return "Ataque deste turno ja utilizado"
  return ""
 
@@ -94,7 +98,23 @@ func play(side: int,index: int) -> bool:
  s.hand.remove_at(index)
  if card.type=="reaction":
   s.field.append({"id":id,"remaining":int(card.duration)})
-  events.append({"type":"prepared","side":side})
+  events.append({"type":"prepared","side":side,"energy_after":s.energy})
+ elif card.type=="action":
+  s.action_used = true
+  s.discard.append(id)
+  events.append({"type":"action","side":side,"id":id,"energy_after":s.energy})
+  match card.effect:
+   "heal":
+    var recovered: int = mini(int(s.max_hp)-int(s.hp),int(card.value))
+    s.hp += recovered
+    events.append({"type":"heal","side":side,"amount":recovered,"hp_after":s.hp})
+   "draw":
+    var amount: int = mini(int(card.value),mini(s.draw.size(),HAND_LIMIT-s.hand.size()))
+    for i in range(amount):
+     draw(side)
+    events.append({"type":"action_draw","side":side,"amount":amount})
+   "focus":
+    s.focus = maxi(int(s.focus),int(card.value))
  else:
   s.attacked = true
   s.attack_history.total += 1
@@ -105,7 +125,9 @@ func play(side: int,index: int) -> bool:
   if card.type=="combo":
    s.attack_history.combo += 1
   s.discard.append(id)
-  events.append({"type":"attack","side":side,"id":id,"cost":int(card.cost)})
+  s.focus = 0
+  card["id"] = id
+  events.append({"type":"attack","side":side,"id":id,"cost":int(card.cost),"energy_after":s.energy})
   resolve_attack(side,card)
  return true
 
@@ -171,9 +193,14 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
   var dealt: int = damage(defender,int(hit)-blocked)
   sides[attacker].damage_dealt += dealt
   total_dealt += dealt
-  events.append({"type":"damage","side":defender,"amount":dealt,"blocked":blocked,"source":attacker,"school":card.school,"hp_after":target.hp,"hit":i+1,"hit_count":hits.size()})
+  events.append({"type":"damage","side":defender,"amount":dealt,"blocked":blocked,"source":attacker,"school":card.school,"hp_after":target.hp,"hit":i+1,"hit_count":hits.size(),"id":card.get("id","")})
   if winner!=-1:
    break
+ if winner==-1 and total_dealt>0 and card.has("status"):
+  var effect: String = str(card.status)
+  var old: Dictionary = target.statuses.get(effect,{})
+  target.statuses[effect] = {"damage":maxi(int(card.tick_damage),int(old.get("damage",0))),"remaining":maxi(int(card.ticks),int(old.get("remaining",0))),"source":attacker}
+  events.append({"type":"status","side":defender,"status":effect,"remaining":target.statuses[effect].remaining})
  var steal: int = int(card.get("lifesteal",0))
  if steal>0 and total_dealt>0:
   var source: Dictionary = sides[attacker]
@@ -207,19 +234,23 @@ func end_turn(side: int) -> bool:
   round_number += 1
  var s: Dictionary = sides[active]
  s.attacked = false
+ s.action_used = false
+ tick_statuses(active)
+ if winner!=-1:
+  return true
  if s.started:
   s.energy = mini(int(s.cap),int(s.energy)+ENERGY_GAIN)
   draw(active)
  else:
   s.started = true
- events.append({"type":"turn","side":active,"round":round_number})
+ events.append({"type":"turn","side":active,"round":round_number,"energy_after":s.energy})
  return true
 
 # A IA recebe somente a mao propria e informacoes publicas do adversario.
 func view_for(side: int) -> Dictionary:
  var own: Dictionary = sides[side]
  var opponent: Dictionary = sides[1-side]
- return {"active":active,"winner":winner,"round":round_number,"own":{"bonuses":own.bonuses.duplicate(),"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"draw_count":own.draw.size()},"opponent":{"attack_history":opponent.attack_history.duplicate(),"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"field_count":opponent.field.size(),"draw_count":opponent.draw.size()}}
+ return {"active":active,"winner":winner,"round":round_number,"own":{"bonuses":own.bonuses.duplicate(),"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"action_used":own.action_used,"focus":own.focus,"statuses":own.statuses.duplicate(true),"draw_count":own.draw.size()},"opponent":{"attack_history":opponent.attack_history.duplicate(),"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"statuses":opponent.statuses.duplicate(true),"field_count":opponent.field.size(),"draw_count":opponent.draw.size()}}
 
 # A mesma formula serve para o texto da carta e a resolucao real.
 func effective_card(side: int,id: String) -> Dictionary:
@@ -231,8 +262,24 @@ func effective_card(side: int,id: String) -> Dictionary:
    "counter": card.value += int(bonus.counter)
    "heal": card.value += int(bonus.heal)
    "cancel": card.duration += int(bonus.dodge_duration)
+ elif card.type=="action":
+  if card.effect=="heal":
+   card.value += int(bonus.heal)
  else:
-  card.hits[0] += int(bonus.magic if card.school=="magic" else bonus.physical)
+  card.hits[0] += int(bonus.magic if card.school=="magic" else bonus.physical)+int(sides[side].focus)
   if card.type=="combo":
    card.hits[0] += int(bonus.combo)
  return card
+
+func tick_statuses(side: int) -> void:
+ var state: Dictionary = sides[side]
+ for id in state.statuses.keys():
+  if winner!=-1:
+   break
+  var effect: Dictionary = state.statuses[id]
+  var dealt: int = damage(side,int(effect.damage))
+  sides[int(effect.source)].damage_dealt += dealt
+  effect.remaining -= 1
+  events.append({"type":"status_tick","side":side,"status":id,"amount":dealt,"hp_after":state.hp,"remaining":effect.remaining})
+  if effect.remaining<=0:
+   state.statuses.erase(id)
