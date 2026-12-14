@@ -37,17 +37,24 @@ const DATA = {
  "hunter_arrow":{"name":"Flecha perfurante","type":"attack","level":1,"cost":2,"hits":[8],"school":"physical","pierce":9},
  "hunter_disarm":{"name":"Armadilha de exaustao","type":"reaction","level":2,"cost":2,"duration":3,"trigger":"heavy","effect":"drain_energy","value":4},
  "samurai_edge":{"name":"Corte de abertura","type":"combo","level":2,"cost":3,"hits":[8,9],"school":"physical","pierce":5},
- "samurai_patience":{"name":"Postura de espera","type":"reaction","level":2,"cost":2,"duration":2,"trigger":"light","effect":"counter","value":15}
+ "samurai_patience":{"name":"Postura de espera","type":"reaction","level":2,"cost":2,"duration":2,"trigger":"light","effect":"counter","value":15},
+ "action_heal":{"name":"Curativo","type":"action","level":1,"cost":1,"effect":"heal","value":5},
+ "action_draw":{"name":"Preparacao","type":"action","level":1,"cost":1,"effect":"draw","value":2},
+ "action_focus":{"name":"Concentracao","type":"action","level":1,"cost":1,"effect":"focus","value":4},
+ "burning_bolt":{"name":"Chama persistente","type":"attack","level":2,"cost":3,"hits":[12],"school":"magic","status":"burn","tick_damage":3,"ticks":2},
+ "venom_dart":{"name":"Dardo venenoso","type":"attack","level":2,"cost":3,"hits":[9],"school":"physical","status":"poison","tick_damage":4,"ticks":2},
+ "bleeding_cut":{"name":"Corte sangrento","type":"attack","level":2,"cost":3,"hits":[11],"school":"physical","status":"bleed","tick_damage":3,"ticks":2}
 }
 
 
+const STATUS_NAMES = {"burn":"Queimadura","poison":"Veneno","bleed":"Sangramento"}
 const DECK_SIZE = 20
-const RARITY = {"strike":"common","heavy":"common","arcane":"common","fire":"common","guard":"common","double_cut":"rare","arcane_combo":"rare","riposte":"uncommon","dodge":"uncommon","ward":"uncommon","ambush":"rare","renewal":"uncommon","vengeance":"legendary","precision_cut":"uncommon","arcane_barrage":"epic","iron_guard":"rare","hunter_snare":"rare","blood_oath":"epic","samurai_flurry":"epic","warrior_bastion":"epic","last_stand":"legendary","shield_break":"rare","mana_echo":"uncommon","light_trap":"uncommon","physical_ward":"uncommon","siphon":"rare","warrior_crush":"rare","warrior_parry":"rare","mage_surge":"rare","mage_seal":"rare","renegade_fangs":"rare","renegade_hunger":"epic","hunter_arrow":"uncommon","hunter_disarm":"rare","samurai_edge":"rare","samurai_patience":"rare"}
+const RARITY = {"strike":"common","heavy":"common","arcane":"common","fire":"common","guard":"common","double_cut":"rare","arcane_combo":"rare","riposte":"uncommon","dodge":"uncommon","ward":"uncommon","ambush":"rare","renewal":"uncommon","vengeance":"legendary","precision_cut":"uncommon","arcane_barrage":"epic","iron_guard":"rare","hunter_snare":"rare","blood_oath":"epic","samurai_flurry":"epic","warrior_bastion":"epic","last_stand":"legendary","shield_break":"rare","mana_echo":"uncommon","light_trap":"uncommon","physical_ward":"uncommon","siphon":"rare","warrior_crush":"rare","warrior_parry":"rare","mage_surge":"rare","mage_seal":"rare","renegade_fangs":"rare","renegade_hunger":"epic","hunter_arrow":"uncommon","hunter_disarm":"rare","samurai_edge":"rare","samurai_patience":"rare","action_heal":"common","action_draw":"common","action_focus":"common","burning_bolt":"uncommon","venom_dart":"uncommon","bleeding_cut":"uncommon"}
 const EXCLUSIVE = {"arcane_barrage":"mage","hunter_snare":"hunter","blood_oath":"renegade","samurai_flurry":"samurai","warrior_bastion":"warrior","warrior_crush":"warrior","warrior_parry":"warrior","mage_surge":"mage","mage_seal":"mage","renegade_fangs":"renegade","renegade_hunger":"renegade","hunter_arrow":"hunter","hunter_disarm":"hunter","samurai_edge":"samurai","samurai_patience":"samurai"}
 const PRICES = {"common":100,"uncommon":250,"rare":500,"epic":1000,"legendary":2500}
 const COPY_LIMITS = {"common":3,"uncommon":3,"rare":2,"epic":2,"legendary":1}
 const RARITY_NAMES = {"common":"Comum","uncommon":"Incomum","rare":"Rara","epic":"Epica","legendary":"Lendaria"}
-const DECKS = {"warrior":["strike","strike","strike","heavy","heavy","heavy","double_cut","double_cut","guard","guard","guard","renewal","renewal","riposte","riposte","dodge","dodge","vengeance","ambush","ward"],"mage":["arcane","arcane","arcane","fire","fire","fire","arcane_combo","arcane_combo","guard","guard","renewal","renewal","ward","ward","riposte","riposte","ambush","ambush","dodge","dodge"],"renegade":["strike","strike","heavy","heavy","arcane","arcane","fire","fire","double_cut","double_cut","guard","guard","renewal","renewal","riposte","riposte","ambush","ambush","vengeance","dodge"],"hunter":["strike","strike","strike","heavy","heavy","double_cut","double_cut","arcane","arcane","guard","guard","renewal","renewal","ambush","ambush","riposte","riposte","dodge","dodge","vengeance"],"samurai":["strike","strike","strike","heavy","heavy","heavy","double_cut","double_cut","guard","guard","renewal","renewal","riposte","riposte","dodge","dodge","ambush","ambush","vengeance","ward"]}
+const DECKS = {"warrior":["strike","strike","strike","bleeding_cut","heavy","heavy","double_cut","double_cut","action_focus","guard","guard","action_heal","renewal","action_draw","riposte","dodge","dodge","vengeance","ambush","ward"],"mage":["arcane","arcane","arcane","burning_bolt","fire","fire","arcane_combo","arcane_combo","action_focus","guard","action_heal","renewal","ward","ward","action_draw","riposte","ambush","ambush","dodge","dodge"],"renegade":["strike","strike","bleeding_cut","heavy","arcane","arcane","fire","fire","double_cut","double_cut","action_focus","guard","action_heal","renewal","action_draw","riposte","ambush","ambush","vengeance","dodge"],"hunter":["strike","strike","strike","venom_dart","heavy","double_cut","double_cut","arcane","arcane","action_focus","guard","action_heal","renewal","ambush","ambush","action_draw","riposte","dodge","dodge","vengeance"],"samurai":["strike","strike","strike","bleeding_cut","heavy","heavy","double_cut","double_cut","action_focus","guard","action_heal","renewal","action_draw","riposte","dodge","dodge","ambush","ambush","vengeance","ward"]}
 
 static func copy_limit(id: String) -> int:
  return int(COPY_LIMITS[RARITY[id]])
@@ -76,12 +83,18 @@ static func valid_deck(deck: Variant, hero: String, collection: Dictionary) -> b
    return false
   if deck.count(id)>mini(copy_limit(id),int(collection.get(id,0))):
    return false
-  if DATA[id].type!="reaction":
+  if is_offensive(DATA[id]):
    attacks += 1
  return attacks>=6
 
 # Descricao compartilhada por loja, mao e inspecao; usa carta efetiva quando fornecida.
+static func is_offensive(card: Dictionary) -> bool:
+ return card.type=="attack" or card.type=="combo"
+
 static func effect_text(card: Dictionary) -> String:
+ if card.type=="action":
+  var action_labels: Dictionary = {"heal":"Cura","draw":"Compra cartas","focus":"Proximo ataque +"}
+  return str(action_labels[card.effect])+" "+str(card.value)
  if card.type=="reaction":
   var labels: Dictionary = {"shield":"Bloqueio","counter":"Contra-ataque","heal":"Cura","cancel":"Esquiva","energy":"Recupera energia","drain_energy":"Retira energia inimiga"}
   return str(labels[card.effect])+(" "+str(card.value) if card.effect!="cancel" else "")
@@ -92,6 +105,8 @@ static func effect_text(card: Dictionary) -> String:
 
 static func describe(card: Dictionary) -> String:
  var result: String = effect_text(card)
+ if card.type=="action":
+  return result+" | Imediata, nao gasta ataque. Limite 1 acao por turno."
  if card.type=="reaction":
   var triggers: Dictionary = {"attack":"qualquer ataque","heavy":"ataque nivel 2+","light":"ataque nivel 1","physical":"ataque fisico","magic":"ataque magico","combo":"combo","low_hp":"ataque com HP <= 1/3"}
   var duration: String = "ate ativar" if int(card.duration)==0 else "%d turno(s)" % int(card.duration)
@@ -101,4 +116,6 @@ static func describe(card: Dictionary) -> String:
   result += " | Ignora ate %d de bloqueio" % int(card.pierce)
  if int(card.get("lifesteal",0))>0:
   result += " | Cura %d%% do dano real" % int(card.lifesteal)
+ if card.has("status"):
+  result += " | "+str(STATUS_NAMES[card.status])+": %d dano por %d turnos" % [card.tick_damage,card.ticks]
  return result
