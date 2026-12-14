@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.10
+# Card Rogue — 0.0.11
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -35,3 +35,6 @@ Inimigos com ciclos determinísticos de três ações anunciadas: Monstro de San
 
 ## 0.0.10
 Dez cartas novas (quatro exclusivas de cada herói e duas comuns), totalizando 19 cartas jogáveis e a Maldição. Guerreiro: Talho brutal (2 energia/19 dano), Golpe de escudo (1/7 dano e 7 bloqueio), Afiar (1/+6 foco), Postura firme (1/5 bloqueio e compra 1). Mago: Raio arcano (1/7 dano que ignora escudo), Enfraquecer (1/-4 dano por golpe na próxima ação ofensiva), Rito de sangue (2/8 sangramento), Meditação (1/+8 foco). Comuns: Primeiros socorros (2/cura 12), Finta (1/5 dano e compra 1). Foco acumula até a próxima carta de dano direto; fraqueza acumula até a próxima ação ofensiva inimiga, inclusive ataques duplos. Ambos reiniciam a cada combate. Mercador e recompensas filtram o conjunto por herói, preservando as cartas comuns antigas. Todas as cartas novas podem ser melhoradas; retratos reutilizados provisoriamente. Baralhos iniciais preservados. Salvamento formato 3 mantém os efeitos pendentes, com migração dos formatos 1 e 2. Conferência estática e três simulações isoladas de fórmulas concluídas; execução no Godot pendente. Valores experimentais.
+
+## 0.0.11
+Novas expedições com sete etapas, 19 salas no mapa (seis colunas de três salas e um chefe), 239 sequências de caminhos possíveis por mapa. Duas salas de evento são distribuídas entre as etapas 2–3 e 4–5; as demais colunas mantêm descanso, combate e elite. A última etapa antes do chefe oferece descanso como opção, sujeito às conexões. Vida inimiga continua aumentando 3 HP por etapa; nas rotas longas, ataques recebem +1 a cada três etapas concluídas e vitórias rendem +2 ouro por etapa concluída antes do combate. Interface de mapa e faixa de relíquias ajustadas à quantidade de elementos. Salvamentos antigos permanecem com quatro etapas e o balanceamento anterior. Formato de salvamento 3 mantido. Conferência estática e enumeração independente das rotas concluídas; execução, legibilidade e balanceamento no Godot ainda pendentes.
