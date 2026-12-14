@@ -1460,22 +1460,9 @@ func hit_vfx(event: Dictionary) -> String:
 func play_vfx(id: String,side: int,flipped: bool = false) -> void:
  if not animate_motion or DisplayServer.get_name()=="headless" or arena_actors.size()!=2 or not is_instance_valid(arena_layer):
   return
- var path: String = "res://assets/duel/vfx/"+id+".png"
- if not ResourceLoader.exists(path):
+ var frames: SpriteFrames = cached_vfx(id)
+ if frames==null:
   return
- var texture = load(path) as Texture2D
- if texture==null or texture.get_height()<=0:
-  return
- var cell: int = texture.get_height()
- var frames = SpriteFrames.new()
- frames.add_animation("effect")
- frames.set_animation_loop("effect",false)
- frames.set_animation_speed("effect",24.0)
- for i in range(floori(float(texture.get_width())/float(cell))):
-  var frame_texture = AtlasTexture.new()
-  frame_texture.atlas = texture
-  frame_texture.region = Rect2(i*cell,0,cell,cell)
-  frames.add_frame("effect",frame_texture)
  var fx = AnimatedSprite2D.new()
  fx.sprite_frames = frames
  fx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -1485,8 +1472,10 @@ func play_vfx(id: String,side: int,flipped: bool = false) -> void:
  fx.z_index = 5
  arena_layer.add_child(fx)
  fx.play("effect")
- await fx.animation_finished
- fx.queue_free()
+ # Tempo limitado evita bloquear o turno se a animacao nao emitir o sinal.
+ await get_tree().create_timer(float(frames.get_frame_count("effect"))/24.0+0.05).timeout
+ if is_instance_valid(fx):
+  fx.queue_free()
 
 func reveal_public_card(id: String,side: int) -> void:
  if not animate_motion or DisplayServer.get_name()=="headless" or not is_instance_valid(arena_layer):
@@ -1657,7 +1646,7 @@ func save_new_settings() -> void:
  config.save("user://settings.cfg")
 
 func scroll_hand(direction: int) -> void:
- if is_instance_valid(hand_scroll) and not playback_busy and not is_instance_valid(card_preview):
+ if is_instance_valid(hand_scroll) and not playback_busy and not is_instance_valid(card_preview) and not is_instance_valid(abandon_dialog):
   hand_scroll.scroll_horizontal += direction*218
 
 func update_health(side: int,hp: int) -> void:
@@ -1684,3 +1673,30 @@ func _notification(what: int) -> void:
    close_abandon()
   else:
    leave()
+
+func cached_vfx(id: String) -> SpriteFrames:
+ if vfx_cache.has(id):
+  return vfx_cache[id]
+ var path: String = "res://assets/duel/vfx/"+id+".png"
+ if not ResourceLoader.exists(path):
+  vfx_cache[id] = null
+  return null
+ var texture = load(path) as Texture2D
+ if texture==null or texture.get_height()<=0 or texture.get_width()<texture.get_height():
+  vfx_cache[id] = null
+  return null
+ var cell: int = texture.get_height()
+ var count: int = floori(float(texture.get_width())/float(cell))
+ if count<=0:
+  return null
+ var frames = SpriteFrames.new()
+ frames.add_animation("effect")
+ frames.set_animation_loop("effect",false)
+ frames.set_animation_speed("effect",24.0)
+ for i in range(count):
+  var frame_texture = AtlasTexture.new()
+  frame_texture.atlas = texture
+  frame_texture.region = Rect2(i*cell,0,cell,cell)
+  frames.add_frame("effect",frame_texture)
+ vfx_cache[id] = frames
+ return frames
