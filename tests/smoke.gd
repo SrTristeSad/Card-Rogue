@@ -30,6 +30,8 @@ func run() -> void:
  root.add_child(game)
  await process_frame
  check(game.phase=="menu","menu inicial")
+ check(game.card_type_name("rupture")=="Ataque" and game.card_type_name("blood_guard")=="Defesa","categorias visuais")
+ check(game.card_type_name("combo")=="Ataque e defesa" and game.card_type_name("curse")=="Inutilizavel","categorias especiais")
  game.open_guide()
  check(game.inspector.get_child(0).name=="Guide","guia acessivel no menu")
  game.change_guide_page(1)
