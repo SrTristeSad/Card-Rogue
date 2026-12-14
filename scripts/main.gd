@@ -12,6 +12,7 @@ const GameAudio = preload("res://scripts/game_audio.gd")
 var game_audio = GameAudio.new()
 var music_volume: int = 45
 var effects_volume: int = 65
+const MENU_EMBLEM = preload("res://assets/icon.svg")
 const ARENA_CRYPT = preload("res://assets/arenas/crypt.svg")
 const ARENA_FORGE = preload("res://assets/arenas/forge.svg")
 const ARENA_SANCTUM = preload("res://assets/arenas/sanctum.svg")
@@ -220,7 +221,7 @@ func _draw() -> void:
     texture = ARENA_SANCTUM
     accent = Color("a39ad9") if boss_phase == 1 else Color("e18388")
  draw_rect(Rect2(0,0,1280,720),Color("171b28"))
- draw_texture_rect(texture,Rect2(0,0,1280,456),false)
+ draw_texture_rect(texture,Rect2(0,0,1280,456 if phase=="combat" else 720),false)
  if phase == "combat":
   if enemy_room(enemy_id) == "wizard" and boss_phase == 2:
    draw_rect(Rect2(0,0,1280,456),Color(0.55,0.10,0.19,0.12))
@@ -239,6 +240,8 @@ func _draw() -> void:
     draw_circle(Vector2.ZERO,48.0,Color(0,0,0,0.18))
   draw_set_transform(Vector2.ZERO)
  # Faixa de interface escura, mantendo o contraste das cartas.
+ if phase != "combat":
+  return
  draw_rect(Rect2(0,456,1280,264),Color("171923"))
  draw_rect(Rect2(0,456,1280,3),Color("0c1019"))
  draw_rect(Rect2(0,459,1280,2),accent.darkened(0.32))
@@ -291,8 +294,9 @@ func button(parent: Node, content: String, pos: Vector2, dimensions: Vector2, ca
 func panel(title_text: String, subtitle: String) -> void:
  clear_ui(modal)
  var shade = ColorRect.new()
- shade.color = Color(0.06,0.08,0.12,0.90)
+ shade.color = Color(0.06,0.08,0.12,0.76 if phase in ["menu","hero_selection","route"] else 0.90)
  shade.size = Vector2(1280,720)
+ shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
  modal.add_child(shade)
  centered(modal,title_text,Vector2(100,96),Vector2(1080,60),44,GOLD)
  centered(modal,subtitle,Vector2(100,166),Vector2(1080,50),22)
@@ -302,9 +306,18 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.27  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.28  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
+ var emblem = TextureRect.new()
+ emblem.texture = MENU_EMBLEM
+ emblem.position = Vector2(596,10)
+ emblem.size = Vector2(88,88)
+ emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+ emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ modal.add_child(emblem)
  var saved: Dictionary = read_checkpoint()
+ menu_side_panels(saved)
  if not saved.is_empty():
   button(modal,"Recuperar expedicao" if recovered_checkpoint else "Continuar expedicao",Vector2(460,330),Vector2(360,65),resume_run)
   button(modal,"Nova expedicao",Vector2(460,410),Vector2(360,65),confirm_new_run)
@@ -344,23 +357,32 @@ func show_hero_selection() -> void:
   backdrop.position = Vector2(x - 185, 235)
   backdrop.size = Vector2(370, 355)
   backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-  backdrop.add_theme_stylebox_override("panel", style(Color("242b38"), Color("716046")))
+  var accent: Color = hero_accent(id)
+  backdrop.add_theme_stylebox_override("panel", style(Color("242b38"),accent.darkened(0.35)))
   modal.add_child(backdrop)
-  centered(modal, hero.name, Vector2(x-175, 248), Vector2(350, 42), 28, GOLD)
+  var heading: Label = centered(modal, hero.name, Vector2(x-175, 248), Vector2(350, 42), 28, accent)
+  heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+  var platform = Panel.new()
+  platform.position = Vector2(x-126,300)
+  platform.size = Vector2(252,124)
+  platform.mouse_filter = Control.MOUSE_FILTER_IGNORE
+  platform.add_theme_stylebox_override("panel",style(Color("171e2a"),accent.darkened(0.62)))
+  modal.add_child(platform)
   var preview = Actor.new()
   modal.add_child(preview)
   preview.position = Vector2(x, 423)
   preview.configure(hero.actor, false)
-  preview.scale *= 0.54
+  preview.scale *= 0.49
   if id == "mage":
    preview.modulate = Color("c2ddff")
   elif id == "renegade":
    preview.modulate = Color("c5b1f2")
-  centered(modal, "%d VIDA | %d CARTAS | 3 ENERGIA" % [hero.hp,hero.deck.size()], Vector2(x-175, 432), Vector2(350, 35), 16)
+  centered(modal, "%d VIDA | %d CARTAS | 3 ENERGIA" % [hero.hp,hero.deck.size()], Vector2(x-175, 432), Vector2(350, 35), 16,accent)
   var summary: Label = centered(modal, hero.summary, Vector2(x-175, 470), Vector2(350, 43), 16)
   summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
   summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-  button(modal, "Jogar com " + hero.name, Vector2(x-160, 525), Vector2(320, 55), choose_hero.bind(id))
+  var select_button: Button = button(modal, "Jogar com " + hero.name, Vector2(x-160, 525), Vector2(320, 55), choose_hero.bind(id))
+  select_button.add_theme_stylebox_override("normal",style(accent.darkened(0.72),accent))
  var potion_select = OptionButton.new()
  potion_select.position = Vector2(95,615)
  potion_select.size = Vector2(390,55)
@@ -431,7 +453,7 @@ func route_column_width() -> float:
  return 1160.0 / float(maxi(1,route_rows.size()))
 
 func route_center(column: int, index: int) -> Vector2:
- return Vector2(60.0 + (float(column)+0.5)*route_column_width(), 290 + route_lane(column, index) * 105)
+ return Vector2(60.0 + (float(column)+0.5)*route_column_width(), 284 + route_lane(column, index) * 100)
 
 func route_connected(column: int, from_index: int, to_index: int, length: int = -1) -> bool:
  var total: int = route_rows.size() if length < 0 else length
@@ -471,8 +493,19 @@ func show_route() -> void:
  button(modal,"Configuracoes",Vector2(65,30),Vector2(270,50),open_settings.bind("route"))
  button(modal,"Pocoes %d/%d" % [potions.size(),POTION_CAPACITY],Vector2(945,30),Vector2(270,50),open_potion_inventory)
  var node_width: float = minf(210.0,route_column_width()-14.0)
+ var map_board = Panel.new()
+ map_board.position = Vector2(48,220)
+ map_board.size = Vector2(1184,309)
+ map_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ map_board.add_theme_stylebox_override("panel",style(Color(0.08,0.11,0.16,0.84),Color("6c604d")))
+ modal.add_child(map_board)
  for column in range(route_rows.size()):
-  centered(modal, "ETAPA %d" % (column + 1), Vector2(route_center(column,0).x-node_width/2.0,225), Vector2(node_width,30), 17, GOLD)
+  var heading: String = "ETAPA %d" % (column+1)
+  if column<stage:
+   heading += " OK"
+  elif column==stage:
+   heading = "AGORA %d" % (column+1)
+  centered(modal,heading,Vector2(route_center(column,0).x-node_width/2.0,221),Vector2(node_width,24),15,GOLD if column<=stage else Color("9aa5b4"))
  for column in range(route_rows.size()-1):
   for source in range(route_rows[column].size()):
    for target in range(route_rows[column + 1].size()):
@@ -481,8 +514,8 @@ func show_route() -> void:
     var line = Line2D.new()
     var traversed: bool = route_history.size() > column + 1 and route_history[column] == source and route_history[column + 1] == target
     var next_edge: bool = stage == column + 1 and route_history.size() > column and route_history[column] == source
-    line.default_color = GOLD if traversed or next_edge else Color("424954")
-    line.width = 4.0 if traversed or next_edge else 2.0
+    line.default_color = Color("8ca995") if traversed else (GOLD if next_edge else Color("424954"))
+    line.width = 5.0 if next_edge else (3.0 if traversed else 2.0)
     line.add_point(route_center(column, source))
     line.add_point(route_center(column + 1, target))
     modal.add_child(line)
@@ -492,14 +525,19 @@ func show_route() -> void:
    var id: String = route_rows[column][index]
    var visited: bool = column < route_history.size() and route_history[column] == index
    var available: bool = route_available(column, index)
-   var b: Button = button(modal, names[id], route_center(column, index) - Vector2(node_width/2.0, 38), Vector2(node_width, 76), select_room.bind(index))
+   var caption: String = str(names[id])
+   if visited:
+    caption = str(names[id]).get_slice("\n",0)+"\nConcluido"
+   var b: Button = button(modal,caption,route_center(column,index)-Vector2(node_width/2.0,35),Vector2(node_width,70),select_room.bind(index))
    b.add_theme_font_size_override("font_size",15 if route_rows.size()>4 else 19)
    b.disabled = not available
-   var tint: Color = Color("7b4446") if id == "demon" or id == "wizard" else (Color("365b50") if id == "rest" else (Color("58456d") if id == "event" else Color("39465c")))
-   b.add_theme_stylebox_override("normal", style(tint, GOLD))
-   b.add_theme_stylebox_override("disabled", style(Color("363e47") if visited else Color("202632"), GOLD if visited else Color("424954")))
-   b.add_theme_color_override("font_disabled_color", GOLD if visited else Color("87909e"))
- centered(modal,"Siga as conexoes douradas. Elites concedem reliquias." if save_error.is_empty() else save_error,Vector2(100,534),Vector2(1080,32),18,INK if save_error.is_empty() else Color("f2a58c"))
+   var tint: Color = room_accent(id)
+   b.add_theme_stylebox_override("normal",style(tint.darkened(0.65),GOLD))
+   b.add_theme_stylebox_override("hover",style(tint.darkened(0.40),GOLD))
+   b.add_theme_stylebox_override("pressed",style(tint.darkened(0.50),GOLD))
+   b.add_theme_stylebox_override("disabled",style(tint.darkened(0.79),Color("8ca995") if visited else tint.darkened(0.40)))
+   b.add_theme_color_override("font_disabled_color",Color("b6cfb6") if visited else Color("9aa5b4"))
+ centered(modal,"Dourado: caminho disponivel  |  Verde: caminho concluido" if save_error.is_empty() else save_error,Vector2(100,534),Vector2(1080,32),18,INK if save_error.is_empty() else Color("f2a58c"))
  relic_strip(modal, Vector2(100, 570))
  button(modal,"Salvar e menu",Vector2(100,615),Vector2(255,58),save_and_menu)
  button(modal,"Ver baralho (%d)" % deck.size(),Vector2(925,615),Vector2(255,58),open_inspection.bind("deck"))
@@ -2400,3 +2438,41 @@ func card_type_name(kind: String) -> String:
   "focus","draw": return "Suporte"
   "curse": return "Inutilizavel"
  return "Especial"
+
+
+# Paletas de apresentacao: nao interferem nas estatisticas.
+func hero_accent(id: String) -> Color:
+ match id:
+  "warrior": return Color("dfbb77")
+  "mage": return Color("91c7ef")
+  "renegade": return Color("c5a6e9")
+ return GOLD
+
+func room_accent(id: String) -> Color:
+ match id:
+  "blood": return Color("8ca9d4")
+  "demon": return Color("db9677")
+  "rest": return Color("8ccaa6")
+  "event": return Color("c2a1e0")
+  "wizard": return Color("e58a8a")
+ return GOLD
+
+func menu_side_panels(saved: Dictionary) -> void:
+ for x in [65,900]:
+  var frame = Panel.new()
+  frame.position = Vector2(x,326)
+  frame.size = Vector2(315,158)
+  frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+  frame.add_theme_stylebox_override("panel",style(Color(0.09,0.12,0.17,0.90),Color("74644b")))
+  modal.add_child(frame)
+ centered(modal,"EXPEDICAO",Vector2(75,335),Vector2(295,28),17,GOLD)
+ if saved.is_empty():
+  centered(modal,"Nenhuma partida ativa",Vector2(75,386),Vector2(295,38),17)
+ else:
+  var hero: Dictionary = HEROES[saved.hero]
+  centered(modal,str(hero.name),Vector2(75,367),Vector2(295,30),23,hero_accent(saved.hero))
+  centered(modal,"Etapa %d/%d  |  %d ouro" % [saved.stage+1,saved.route_rows.size(),saved.gold],Vector2(75,401),Vector2(295,28),16)
+  centered(modal,"Vida %d/%d" % [saved.hp,saved.max_hp],Vector2(75,433),Vector2(295,28),16)
+ centered(modal,"REGISTRO",Vector2(910,335),Vector2(295,28),17,GOLD)
+ centered(modal,"Nivel %d" % progress.level(),Vector2(910,367),Vector2(295,32),23)
+ centered(modal,"%d vitorias  |  %d derrotas" % [progress.data.wins,progress.data.losses],Vector2(910,405),Vector2(295,28),16)
