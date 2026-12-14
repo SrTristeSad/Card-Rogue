@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.49
+# Card Rogue — 0.0.50
 
 RPG offline de cartas, em Godot 4.3 / GDScript, renderizador Compatibility, paisagem 1280x720. Somente o modo atual de campeoes e campanha permanece ativo. A expedicao antiga e seus scripts exclusivos foram removidos do repositorio; o historico permanece no Git.
 
@@ -81,3 +81,6 @@ Cinco capitulos e vinte duelos: as doze cenas anteriores permanecem, seguidas de
 
 ## 0.0.49 — Cidade dos espelhos e mosteiro das cinzas
 28 duelos em sete capitulos, com oito novos encontros, dois chefes e quatro minichefes. Poderes anunciados antes da luta para os sete chefes e quatro minichefes: uma unica ativacao no inicio do turno inimigo com HP <= 50%, depois dos pulsos de dano e da recuperacao normal; purificacao espera efeito negativo ativo. Foco, energia, cura e purificacao nao concedem ataque extra, nao ultrapassam limites e nao ressuscitam derrotados. A interface mostra poder pronto/usado e animacao de ativacao. Primeira conclusao dos capitulos VI e VII concede Purificacao e Reserva de mana respectivamente, ou ouro se no limite de copias; checkpoint e recompensa atomicos. Salvamentos v7 preservados, quem terminou os 20 duelos continua no 21. Arte e baralhos base reutilizados com especialidades; nao ha novos binarios. Conferencia estrutural dos 28 encontros em niveis 1, 5 e 25 (84 variantes) realizada por simulacao das substituicoes; testes GDScript adicionados, execucao e balanceamento no Godot/Android pendentes.
+
+## 0.0.50 — Defesa e controle
+72 cartas (37 universais e 35 exclusivas). Quinze novas cartas: cinco universais e duas por classe. Reacoes de reducao diminuem o dano total do ataque antes do escudo, consumindo a reducao entre os golpes do combo; penetracao nao ignora essa reducao. Acoes de desarme descartam as reacoes mais antigas sem ativacao, ate o limite da carta, com custo e limite de acao normais; sem armadilhas nao consomem energia. A IA usa apenas a quantidade publica de reacoes e considera desarme antes de atacar. Oito encontros dos capitulos VI/VII incluem novas cartas defensivas. Interface mostra reacoes inimigas, desarme, reducao e atualiza HP numerico durante os efeitos. Baralhos iniciais, campanha, precos e salvamentos preservados. Conferencia estrutural de 84 variantes de inimigos e cinco baralhos iniciais; testes GDScript adicionados. O workflow da versao anterior falhou sem jobs/logs retornados pelo conector; execucao no Godot e Android nao confirmada. Valores provisorios e arte reutilizada.
