@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.18
+# Card Rogue — 0.0.19
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -59,3 +59,9 @@ Bestiário ampliado para sete encontros: três comuns, três elites e o chefe. P
 
 ## 0.0.18
 Dois chefes alternativos: Guardião de Ferro (88 HP base; defesa e golpes pesados) e Soberano Rubro (80 HP base; regeneração e ataques duplos). Junto ao Mago Maligno, formam três chefes finais possíveis nas expedições de sete etapas. Cada chefe possui dois ciclos de ações; a segunda fase começa no próximo turno após alcançar metade da vida. O resultado de vitória exibe um texto próprio do chefe derrotado, sem alterar as recompensas permanentes. Quatro relíquias novas: Agulha Rubra (+3 sangramento ao iniciar combate), Lanterna (+3 foco inicial), Bracelete (+3 bloqueio a cada turno) e Ervas Raras (+6 HP recuperados no descanso). Total de 9 inimigos e 10 relíquias. Chefes alternativos reutilizam provisoriamente sprites existentes. Salvamentos formato 5 e expedições antigas de quatro etapas mantidos. O balanceamento e os testes em execução do Godot continuam pendentes.
+
+## 0.0.19 — Preparação para alfa
+Configurações locais de limite de 30/60 FPS, partículas ambientais e animações da mão, com modo econômico (30 FPS e efeitos opcionais desligados). Configurações persistidas em `user://settings.cfg`, independentes da expedição. Cache de SpriteFrames por personagem, com fallback quando uma folha está ausente ou inválida. Navegação por Escape e botão Voltar do Android, emulação explícita de mouse por toque, escala de tela mantendo proporção, e ajustes de legibilidade na faixa de relíquias e energia. O identificador do projeto e o formato 5 de salvamento permanecem inalterados; referência de engine atualizada para Godot 4.3. Não altera regras de combate.
+
+### Teste automatizado
+`tests/smoke.gd` verifica inicialização, modo econômico, os três heróis, poções, cartas, turnos, inspeção, recuperação de checkpoints, fases dos três chefes e registro de XP. O workflow privado `.github/workflows/godot-smoke.yml` importa os recursos no Godot 4.3 e executa o teste em Linux com dados isolados em XDG_DATA_HOME. Nenhum asset privado é publicado como artefato. O teste recusa executar se detectar dados preexistentes. Consulte a aba Actions para o resultado; a execução do motor não foi confirmada neste ambiente. APK e testes físicos no Android ainda pendentes.
