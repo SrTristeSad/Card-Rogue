@@ -36,6 +36,7 @@ func run() -> void:
  test_actions_and_status()
  test_tactical_expansion()
  test_boss_powers()
+ test_defensive_expansion()
  test_campaign_data()
  await test_campaign_flow()
  await test_lab_ui()
@@ -379,7 +380,7 @@ func test_lab_ui() -> void:
   DirAccess.remove_absolute(path+".tmp")
 
 func test_new_cards() -> void:
- check(Catalog.DATA.size()==57 and Catalog.EXCLUSIVE.size()==25,"catalogo expandido")
+ check(Catalog.DATA.size()==72 and Catalog.EXCLUSIVE.size()==35,"catalogo expandido")
  for id in Catalog.DATA:
   check(Catalog.RARITY.has(id) and not Catalog.describe(Catalog.DATA[id]).is_empty(),"metadados e descricao "+id)
  var game = fixture()
@@ -755,3 +756,38 @@ func test_boss_powers() -> void:
  game.sides[1].statuses = {"poison":{"damage":4,"remaining":2,"source":0}}
  game.end_turn(0)
  check(game.winner==0 and not game.enemy_power_used,"poder nao ressuscita derrotado")
+
+func test_defensive_expansion() -> void:
+ var game = fixture()
+ game.sides[0].hand = ["double_cut"]
+ game.sides[0].energy = 4
+ game.sides[1].field = [{"id":"combo_breaker","remaining":2},{"id":"guard","remaining":1}]
+ check(game.play(0,0) and game.sides[1].hp==68,"reducao de 12 no combo antes de bloqueio de 8")
+ check(game.sides[1].field.is_empty(),"reacoes consumidas uma vez")
+ game = fixture()
+ game.sides[0].hand = ["warrior_breaker"]
+ game.sides[0].energy = 4
+ game.sides[1].field = [{"id":"warrior_deflect","remaining":2},{"id":"guard","remaining":1}]
+ check(game.play(0,0) and game.sides[1].hp==65,"penetracao remove escudo mas nao reducao")
+ game = fixture()
+ game.sides[0].hand = ["venom_dart"]
+ game.sides[1].field = [{"id":"soften_blow","remaining":1},{"id":"guard","remaining":1}]
+ check(game.play(0,0) and game.sides[1].hp==72 and game.sides[1].statuses.is_empty(),"ataque sem dano nao aplica veneno")
+ game = fixture()
+ game.sides[0].hand = ["hunter_discover","heavy"]
+ game.sides[1].field = [{"id":"dodge","remaining":1},{"id":"light_trap","remaining":2}]
+ check(game.play(0,0) and game.sides[0].energy==2 and game.sides[1].field.size()==1,"desarme custa energia e remove a mais antiga")
+ check(game.sides[1].discard.has("dodge") and game.sides[1].field[0].id=="light_trap","descarta sem ativar")
+ check(game.play(0,0) and game.sides[1].hp==59,"desarme nao consome ataque")
+ game = fixture()
+ game.sides[0].hand = ["mage_unbind"]
+ game.sides[1].field = [{"id":"guard","remaining":1}]
+ check(game.play(0,0) and game.sides[1].field.is_empty(),"dissolver remove ate duas reacoes")
+ game = fixture()
+ game.sides[0].hand = ["action_disarm"]
+ check(not game.play(0,0) and game.sides[0].energy==3,"desarme vazio nao consome energia")
+ check(AI.choose(game.view_for(0))==-1,"IA nao desperdiça desarme")
+ game.sides[1].field = [{"id":"guard","remaining":1}]
+ var public_view: Dictionary = game.view_for(0)
+ check(AI.choose(public_view)==0 and not public_view.opponent.has("field"),"IA desarma sem consultar identidade da armadilha")
+ check(not Catalog.allowed("mage_unbind","hunter") and Catalog.allowed("mage_unbind","mage"),"controle exclusivo")
