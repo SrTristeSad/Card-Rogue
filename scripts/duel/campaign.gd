@@ -1,7 +1,7 @@
 extends RefCounted
 # A ordem e os textos pertencem a campanha, nao ao motor de combate.
 const CHAPTERS = ["O sino da cripta","A forja do abismo","O pacto de sangue","A muralha sem rei","A coroa vazia","A cidade dos espelhos","O mosteiro das cinzas","O coracao da montanha","O limiar do vazio","A primeira coroa"]
-const ROUTES = [["goblin","skeleton","sentinel","eye","goblin","boss"],["mushroom","eye","acolyte","sentinel","demon","boss"],["hunter","demon","blood","acolyte","hunter","boss"],["hunter","sentinel","acolyte","hunter","sentinel","acolyte","demon","boss"],["eye","mushroom","demon","acolyte","demon","hunter","eye","boss"],["sentinel","goblin","eye","goblin","sentinel","mushroom","sentinel","boss"],["hunter","hunter","mushroom","demon","acolyte","sentinel","eye","boss"],["sentinel","eye","sentinel","demon","hunter","eye","demon","boss"],["hunter","acolyte","eye","blood","sentinel","demon","blood","boss"],["sentinel","demon","eye","mushroom","blood","acolyte","hunter","boss"]]
+const ROUTES = [["goblin","skeleton","sentinel","eye","goblin","boss"],["mushroom","eye","acolyte","sentinel","demon","boss"],["hunter","demon","blood","acolyte","hunter","boss"],["hunter","sentinel","acolyte","hunter","sentinel","hunter","acolyte","demon","demon","boss"],["eye","mushroom","demon","eye","acolyte","demon","hunter","eye","blood","boss"],["sentinel","goblin","eye","acolyte","goblin","sentinel","mushroom","sentinel","sentinel","boss"],["hunter","hunter","mushroom","demon","acolyte","sentinel","eye","boss"],["sentinel","eye","sentinel","demon","hunter","eye","demon","boss"],["hunter","acolyte","eye","blood","sentinel","demon","blood","boss"],["sentinel","demon","eye","mushroom","blood","acolyte","hunter","boss"]]
 const SCENES = [
  {"title":"O sino que nao tocou","intro":"O sino da cidade parou. Um goblin carrega a chave da cripta, arrancada do vigia. Recupere a chave antes que ele desapareca.","after":"Entre as moedas do goblin, a chave traz o selo de um antigo guardiao."},
  {"title":"Os mortos de guarda","intro":"A chave abre a cripta, mas os ossos dos vigias se erguem. Um esqueleto bloqueia a passagem para o sino.","after":"O esqueleto cai. Atraves da pedra, o sino pulsa como um coracao."},
@@ -26,24 +26,30 @@ const SCENES = [
  {"title":"As lanternas apagadas","intro":"Na estrada real, lanternas acendem sozinhas. Um acólito rouba a luz delas para esconder a entrada dos túneis da cidade.","after":"As lanternas revelam os túneis. Alguém está usando a própria defesa da capital contra seus moradores.","profile":"acolyte","name":"Arauto da noite","hint":"Controle de energia e magia persistente","actor":"wizard","base_tower":3,"base_floor":2},
  {"title":"O túnel dos refugiados","intro":"As lanternas revelam um túnel, mas um caçador contratado vigia a saída. Os refugiados precisam atravessar antes que a guarda feche a passagem.","after":"Os refugiados alcançam o pátio da muralha. Uma família entrega a chave do portão lateral.","profile":"hunter","name":"Vigia do túnel","hint":"Veneno e desarme","actor":"hunter","base_tower":3,"base_floor":1,"specialties":["hunter_venom","hunter_discover"],"style":"trickster"},
  {"title":"O portão lateral","intro":"A chave abre o portão lateral, onde um guarda de bronze tenta confiscar a carta do mensageiro. O campeão precisa preservar a prova do cerco.","after":"A carta permanece intacta. A guarda abre passagem até o comandante da muralha.","profile":"sentinel","name":"Guarda do portão","hint":"Combos e redução de dano","actor":"samurai","base_tower":3,"base_floor":2,"specialties":["samurai_tri_cut","samurai_flow"],"style":"defensive"},
+ {"title":"O depósito da guarnição","intro":"A passagem aberta pelo guarda conduz a um depósito de mantimentos. Um mercenário tomou as reservas destinadas aos refugiados e exige a carta como pagamento.","after":"Os mantimentos são devolvidos aos civis. O caminho para os sinos de emergência fica livre.","profile":"hunter","name":"Saqueador da guarnição","hint":"Ataques precisos e veneno","actor":"hunter","base_tower":3,"base_floor":2,"specialties":["hunter_venom_ambush","hunter_bitter_trap"],"style":"trickster"},
  {"title":"O pátio dos sinos","intro":"O caminho até o comandante atravessa um pátio onde os sinos de emergência foram silenciados. Um acólito tenta impedir que o aviso alcance a população.","after":"O sinal é restabelecido. Os civis se afastam da muralha antes da batalha.","profile":"acolyte","name":"Sabotador dos sinos","hint":"Magia e controle de energia","actor":"wizard","base_tower":3,"base_floor":1,"specialties":["mage_emberstorm","mage_unbind"],"style":"control"},
  {"title":"A bandeira falsa","intro":"Um oficial ergue a bandeira falsificada e ordena que os últimos guardas ataquem. Sua derrota pode evitar que a guarnição inteira seja arrastada para o combate.","after":"A bandeira cai. Os guardas recuam e deixam o campeão chegar ao comandante.","profile":"demon","name":"Porta-estandarte usurpador","hint":"Penetração e defesa física","actor":"warrior","base_tower":3,"base_floor":2,"specialties":["warrior_breaker","warrior_wall"],"style":"defensive"},
+ {"title":"O posto da ordem real","intro":"A bandeira falsa caiu. Um oficial ainda protege o registro de ordens que permite ao comandante mobilizar os guardas contra os habitantes.","after":"O registro é apreendido. A guarnição reconhece que nenhuma nova ordem pode ser emitida até que a fraude seja esclarecida.","profile":"demon","name":"Oficial do registro","hint":"Penetração e defesa","actor":"warrior","base_tower":3,"base_floor":2,"specialties":["warrior_iron_march","warrior_hold_line"],"style":"defensive"},
  {"title":"A muralha sem rei","intro":"O comandante da muralha recebeu uma ordem falsa para deter o campeão. Seu escudo carrega o mesmo símbolo do pacto.","after":"Ao cair, o comandante entrega a ordem original. O selo real foi falsificado por alguém dentro do conselho.","profile":"boss","name":"Comandante de bronze","hint":"Defesa pesada e penetração","actor":"warrior","base_tower":1,"base_floor":3},
  {"title":"O conselho vazio","intro":"O salão do conselho está abandonado. Um olho arcano repete as vozes dos conselheiros para manter a ilusão de que ainda governam.","after":"A ilusão se desfaz. Os conselheiros foram levados para uma câmara abaixo do palácio.","profile":"eye","name":"Vigia de cristal","hint":"Magia ofensiva e recarga","actor":"eye","base_tower":3,"base_floor":0},
  {"title":"A prisão de raízes","intro":"Os prisioneiros estão presos por raízes que drenam seu vigor. Um fungo guarda o mecanismo que mantém as celas fechadas.","after":"As celas se abrem. Uma conselheira revela que o ritual servia para fabricar uma coroa sem dono.","profile":"mushroom","name":"Carcereiro das raízes","hint":"Cura e veneno","actor":"mushroom","base_tower":3,"base_floor":1},
  {"title":"O herdeiro de cinzas","intro":"Um demônio criado pelo ritual toma a forma de um falso herdeiro. Ele tenta destruir os documentos que provam a fraude.","after":"Os documentos sobrevivem. A coroa está na câmara do trono e o verdadeiro mentor aguarda o campeão.","profile":"demon","name":"Herdeiro de cinzas","hint":"Pressão ofensiva e sangramento","actor":"demon","base_tower":3,"base_floor":2},
+ {"title":"A prensa dos decretos","intro":"Os documentos recuperados revelam uma oficina onde decretos falsos são copiados. Um olho de cristal tenta destruir a matriz do selo real.","after":"A matriz sobrevive e pode ser comparada às ordens falsificadas. Os documentos seguem para os conselheiros.","profile":"eye","name":"Vigia da prensa","hint":"Combos mágicos e remoção de reações","actor":"eye","base_tower":3,"base_floor":2,"specialties":["mage_shattered_prism","mage_restoring_seal"],"style":"control"},
  {"title":"A escadaria dos arquivos","intro":"Os documentos da fraude precisam chegar aos conselheiros. Um acólito intercepta a escadaria e tenta queimar os registros do palácio.","after":"Os documentos são preservados. A escadaria dá acesso à galeria que protege a câmara do trono.","profile":"acolyte","name":"Incendiário dos arquivos","hint":"Queimadura e purificação","actor":"wizard","base_tower":3,"base_floor":1,"specialties":["mage_emberstorm","mage_purify"],"style":"control"},
  {"title":"A galeria das insígnias","intro":"Um capitão corrompido guarda as insígnias reais. Sem elas, os conselheiros não conseguem provar que o regente usurpou o poder.","after":"As insígnias retornam aos conselheiros. O último corredor para o trono fica livre.","profile":"demon","name":"Capitão das insígnias","hint":"Penetração e defesa física","actor":"warrior","base_tower":3,"base_floor":2,"specialties":["warrior_breaker","warrior_wall"],"style":"defensive"},
  {"title":"O corredor dos escribas","intro":"Os conselheiros enviam escribas para registrar a fraude. Um caçador tenta apreender as insígnias antes que a prova seja tornada pública.","after":"As provas são copiadas e protegidas. O caminho para o trono permanece aberto.","profile":"hunter","name":"Caçador de testemunhas","hint":"Veneno e armadilhas","actor":"hunter","base_tower":3,"base_floor":1,"specialties":["hunter_venom","hunter_tripwire"],"style":"trickster"},
  {"title":"O selo da antecâmara","intro":"O usurpador encerra a antecâmara com um selo arcano. Um olho de cristal sustenta a barreira enquanto o regente prepara a coroa.","after":"O selo se rompe. A câmara do trono fica exposta.","profile":"eye","name":"Olho da antecâmara","hint":"Magia e purificação","actor":"eye","base_tower":3,"base_floor":2,"specialties":["mage_emberstorm","mage_purify"],"style":"control"},
+ {"title":"O relicário do regente","intro":"Atrás do selo rompido, um relicário acumula fragmentos de energia para a coroa inacabada. Uma criatura de sangue tenta absorver essa reserva antes da chegada ao trono.","after":"O relicário é esvaziado. O regente não poderá reforçar a coroa usando a energia armazenada.","profile":"blood","name":"Custódio do relicário","hint":"Roubo de vida e recuperação","actor":"blood","base_tower":3,"base_floor":2,"specialties":["renegade_void_reap","renegade_last_blood"],"style":"sustain"},
  {"title":"A coroa partida","intro":"O regente usurpador ergue a coroa inacabada. Seu poder depende das chamas recuperadas; ele tenta arrancá-las do campeão.","after":"A coroa se parte. A capital é libertada, mas um fragmento desaparece pelo espelho do trono.","profile":"boss","name":"Regente da coroa vazia","hint":"Combos mágicos e controle de energia","actor":"wizard","base_tower":2,"base_floor":3},
  {"title":"O outro lado do espelho","intro":"O fragmento da coroa atravessou o espelho. Do outro lado, um samurai sem reflexo guarda a única saída. Ele reconhece a coroa como a chave de sua prisão.","after":"O guardião recupera o reflexo e indica a cidade invertida, onde a coroa foi levada.","profile":"sentinel","name":"Guardião sem reflexo","hint":"Combo e concentração","actor":"samurai","base_tower":3,"base_floor":0,"specialties":["samurai_tri_cut","samurai_meditation"]},
  {"title":"A rua das máscaras","intro":"Nas ruas invertidas, um goblin negocia máscaras roubadas dos moradores. Uma delas pertence ao conselheiro que falsificou o selo.","after":"O campeão encontra o rosto do conselheiro gravado na máscara. Ele entrou no palácio dos espelhos antes do regente.","profile":"goblin","name":"Mercador de máscaras","hint":"Armadilhas e veneno","actor":"goblin","base_tower":3,"base_floor":1,"specialties":["hunter_venom","hunter_antidote"]},
  {"title":"O arquivo dos reflexos","intro":"Uma vigia arcana protege os registros de todas as coroas criadas. O fragmento desaparecido corresponde à primeira delas.","after":"Os registros revelam que o pacto, a forja e a fraude foram tentativas de libertar a mesma entidade.","profile":"eye","name":"Arquivista de cristal","hint":"Brasas e recarga","actor":"eye","base_tower":3,"base_floor":2,"specialties":["mage_emberstorm","action_mana"]},
+ {"title":"A praça dos nomes perdidos","intro":"Os registros descrevem moradores que perderam o nome ao atravessar o espelho. Um acólito guarda as inscrições que permitem identificar os reflexos.","after":"As inscrições são recuperadas. Os reflexos libertados poderão reencontrar seus donos.","profile":"acolyte","name":"Guardião dos nomes","hint":"Magia e recuperação de energia","actor":"wizard","base_tower":3,"base_floor":2,"specialties":["mage_arcane_harvest","mage_ward_cleanse"],"style":"control"},
  {"title":"O corredor dos rostos","intro":"Os registros apontam para um espelho que liga as coroas. Um goblin coleciona os reflexos das pessoas que tentam alcançar o corredor.","after":"Os reflexos são libertados. Eles indicam a chave que mantém o espelho protegido.","profile":"goblin","name":"Colecionador de reflexos","hint":"Armadilhas e desgaste","actor":"goblin","base_tower":3,"base_floor":1,"specialties":["hunter_venom","hunter_tripwire"],"style":"trickster"},
  {"title":"A chave invertida","intro":"Um sentinela sem rosto protege a chave do espelho. Ele tenta impedir que os reflexos libertados alcancem a saída.","after":"A chave abre a sala do carcereiro. Os reflexos poderão voltar quando o espelho for destruído.","profile":"sentinel","name":"Sentinela da chave","hint":"Contra-ataques e combos","actor":"samurai","base_tower":3,"base_floor":2,"specialties":["samurai_tri_cut","samurai_return"],"style":"counter"},
  {"title":"A sala dos reflexos presos","intro":"A chave abre uma sala de espelhos menores. Um fungo corrompido mantém os reflexos dos moradores presos em suas raízes.","after":"As raízes cedem, libertando os reflexos para que possam voltar quando o espelho central for destruído.","profile":"mushroom","name":"Raiz dos reflexos","hint":"Roubo de vida e recuperação","actor":"mushroom","base_tower":3,"base_floor":1,"specialties":["renegade_reap","renegade_ritual"],"style":"sustain"},
  {"title":"A última fechadura","intro":"Um guardião de lâminas protege a última fechadura do carcereiro. Ele reconhece a chave, mas ainda responde ao comando da entidade.","after":"A última fechadura se abre. Nada mais separa o campeão do espelho central.","profile":"sentinel","name":"Vigia da fechadura","hint":"Combos e contra-ataque","actor":"samurai","base_tower":3,"base_floor":1,"specialties":["samurai_tri_cut","samurai_return"],"style":"counter"},
+ {"title":"O pedestal das imagens","intro":"A última fechadura se abriu, mas um guardião de lâminas protege o pedestal que mantém o espelho central suspenso.","after":"O pedestal fica acessível. A ligação entre as coroas poderá ser rompida quando o carcereiro cair.","profile":"sentinel","name":"Guardião do pedestal","hint":"Combos e concentração","actor":"samurai","base_tower":3,"base_floor":2,"specialties":["samurai_echo_blade","samurai_steel_discipline"],"style":"counter"},
  {"title":"O espelho partido","intro":"A entidade usa um feiticeiro como carcereiro. Ao destruir o espelho, o campeão poderá impedir a passagem das demais coroas.","after":"O espelho se quebra. Um mapa gravado no verso mostra o local onde a primeira coroa foi forjada: o mosteiro das cinzas.","profile":"boss","name":"Carcereiro do espelho","hint":"Purificação e magia ofensiva","actor":"wizard","base_tower":2,"base_floor":3,"specialties":["mage_emberstorm","mage_purify"]},
  {"title":"O portão das cinzas","intro":"O mosteiro está cercado por um capitão que protege a ordem responsável pelas coroas. Ele tenta queimar o mapa antes que os portões sejam abertos.","after":"O mapa sobrevive. O capitão deixa cair uma ordem de evacuação: os monges foram abandonados.","profile":"hunter","name":"Capitão das cinzas","hint":"Penetração e antídoto","actor":"hunter","base_tower":3,"base_floor":0,"specialties":["hunter_venom","hunter_antidote"]},
  {"title":"O sino dos ausentes","intro":"A ordem de evacuação indica o campanário como ponto de reunião. Um caçador vigia o sino para impedir que os monges dispersos sejam avisados.","after":"O sinal de retirada ecoa pelo mosteiro. Os monges escondidos podem alcançar a saída.","profile":"hunter","name":"Vigia do campanário","hint":"Veneno e armadilhas","actor":"hunter","base_tower":3,"base_floor":1,"specialties":["hunter_venom","hunter_tripwire"],"style":"trickster"},
@@ -78,14 +84,15 @@ const SCENES = [
  {"title":"A sombra sem corpo","intro":"A fórmula está intacta, mas um caçador formado por uma última sombra tenta tomar a coroa. A entidade já não consegue fugir por outro corpo.","after":"A sombra desaparece. O campeão chega ao núcleo com a fórmula preservada.","profile":"hunter","name":"Sombra do pacto","hint":"Veneno e desarme","actor":"hunter","base_tower":3,"base_floor":1,"specialties":["hunter_venom","hunter_discover"],"style":"trickster"},
  {"title":"A primeira coroa","intro":"A entidade manifesta sua forma final diante do selo. Ela já não pode trocar de portador, mas tenta quebrar as marcas com a energia acumulada. O campeão deve vencer para concluir a fórmula.","after":"A primeira coroa se parte sobre o selo. A entidade retorna à prisão, as chamas recuperadas voltam aos seus pedestais e a cidade ouve novamente o sino. Desta vez, ninguém precisa carregar a coroa.","profile":"boss","name":"Entidade da primeira coroa","hint":"Sangramento, roubo de vida e resistência","actor":"demon","base_tower":3,"base_floor":3,"specialties":["renegade_reap","renegade_resolve","renegade_reflex"],"style":"sustain"}
 ]
-const TOTAL = 74
-const CHAPTER_STARTS = [0,6,12,18,26,34,42,50,58,66]
-const LEGACY_INDEX = [0,1,2,-1,-1,3,4,5,6,-1,-1,7,8,9,10,-1,-1,11,12,13,14,-1,-1,-1,-1,15,16,17,18,-1,-1,-1,-1,19,20,21,22,-1,-1,-1,-1,23,24,-1,25,26,-1,-1,-1,27,28,29,-1,30,-1,-1,-1,31,32,33,-1,34,-1,-1,-1,35,36,-1,37,-1,38,-1,-1,39]
-const LEGACY_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,26,27,28,29,34,35,36,37,42,43,45,46,50,51,52,54,58,59,60,62,66,67,69,71,74]
-const V8_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,26,27,28,29,30,31,34,35,36,37,38,39,42,43,45,46,50,51,52,54,58,59,60,62,66,67,69,71,74]
-const V9_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,26,27,28,29,30,31,34,35,36,37,38,39,42,43,45,46,47,48,50,51,52,54,55,56,58,59,60,62,63,64,66,67,69,70,71,72,74]
-const V10_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,45,46,47,48,50,51,52,54,55,56,58,59,60,62,63,64,66,67,69,70,71,72,74]
-const V11_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74]
+const TOTAL = 80
+const CHAPTER_STARTS = [0,6,12,18,28,38,48,56,64,72]
+const LEGACY_INDEX = [0,1,2,-1,-1,3,4,5,6,-1,-1,7,8,9,10,-1,-1,11,12,13,14,-1,-1,-1,-1,-1,-1,15,16,17,18,-1,-1,-1,-1,-1,-1,19,20,21,22,-1,-1,-1,-1,-1,-1,23,24,-1,25,26,-1,-1,-1,27,28,29,-1,30,-1,-1,-1,31,32,33,-1,34,-1,-1,-1,35,36,-1,37,-1,38,-1,-1,39]
+const LEGACY_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,28,29,30,31,38,39,40,41,48,49,51,52,56,57,58,60,64,65,66,68,72,73,75,77,80]
+const V8_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,28,29,30,31,33,34,38,39,40,41,43,44,48,49,51,52,56,57,58,60,64,65,66,68,72,73,75,77,80]
+const V9_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,28,29,30,31,33,34,38,39,40,41,43,44,48,49,51,52,53,54,56,57,58,60,61,62,64,65,66,68,69,70,72,73,75,76,77,78,80]
+const V10_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,25,26,28,29,30,31,33,34,35,36,38,39,40,41,43,44,45,46,48,49,51,52,53,54,56,57,58,60,61,62,64,65,66,68,69,70,72,73,75,76,77,78,80]
+const V11_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,25,26,28,29,30,31,33,34,35,36,38,39,40,41,43,44,45,46,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80]
+const V12_NEXT = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,25,26,28,29,30,31,33,34,35,36,38,39,40,41,43,44,45,46,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80]
 const PROLOGUE_TOTAL = 18
 const ORIGINAL_PROLOGUE_TOTAL = 12
 static func chapter(step: int) -> int:
@@ -141,32 +148,32 @@ const POWERS = {
  11:{"name":"Fonte abissal","effect":"energy","value":3},
  17:{"name":"Sangue ancestral","effect":"heal","value":10},
  22:{"name":"Última ordem do portão","effect":"focus","value":5},
- 24:{"name":"Último estandarte","effect":"focus","value":6},
- 25:{"name":"Ordem de avanco","effect":"focus","value":7},
- 30:{"name":"Juramento do capitão","effect":"heal","value":9},
- 32:{"name":"Reserva do selo","effect":"energy","value":3},
- 33:{"name":"Fragmento da coroa","effect":"cleanse","value":2},
- 34:{"name":"Reflexo desperto","effect":"focus","value":5},
- 36:{"name":"Memoria arcana","effect":"energy","value":2},
- 38:{"name":"Memória da lâmina","effect":"focus","value":6},
- 41:{"name":"Espelho purificado","effect":"cleanse","value":3},
- 42:{"name":"Ultima ordem","effect":"focus","value":5},
- 45:{"name":"Furia das cinzas","effect":"focus","value":7},
- 47:{"name":"Vigília das cinzas","effect":"focus","value":6},
- 49:{"name":"Chama do prior","effect":"heal","value":12},
- 50:{"name":"Vigilia mineral","effect":"focus","value":6},
- 53:{"name":"Motor reserva","effect":"energy","value":4},
- 55:{"name":"Reserva mineral","effect":"energy","value":3},
- 57:{"name":"Nucleo de bronze","effect":"heal","value":12},
- 58:{"name":"Instinto do cacador","effect":"focus","value":6},
- 61:{"name":"Memoria dos portadores","effect":"heal","value":10},
- 63:{"name":"Juramento rompido","effect":"focus","value":7},
- 65:{"name":"Selo do vazio","effect":"cleanse","value":3},
- 66:{"name":"Guarda do selo","effect":"focus","value":7},
- 68:{"name":"Promessa desfeita","effect":"energy","value":4},
- 70:{"name":"Ultima chama","effect":"heal","value":12},
- 71:{"name":"Último ritual","effect":"cleanse","value":2},
- 73:{"name":"Pacto final","effect":"heal","value":16}
+ 25:{"name":"Último estandarte","effect":"focus","value":6},
+ 27:{"name":"Ordem de avanco","effect":"focus","value":7},
+ 33:{"name":"Juramento do capitão","effect":"heal","value":9},
+ 35:{"name":"Reserva do selo","effect":"energy","value":3},
+ 37:{"name":"Fragmento da coroa","effect":"cleanse","value":2},
+ 38:{"name":"Reflexo desperto","effect":"focus","value":5},
+ 40:{"name":"Memoria arcana","effect":"energy","value":2},
+ 43:{"name":"Memória da lâmina","effect":"focus","value":6},
+ 47:{"name":"Espelho purificado","effect":"cleanse","value":3},
+ 48:{"name":"Ultima ordem","effect":"focus","value":5},
+ 51:{"name":"Furia das cinzas","effect":"focus","value":7},
+ 53:{"name":"Vigília das cinzas","effect":"focus","value":6},
+ 55:{"name":"Chama do prior","effect":"heal","value":12},
+ 56:{"name":"Vigilia mineral","effect":"focus","value":6},
+ 59:{"name":"Motor reserva","effect":"energy","value":4},
+ 61:{"name":"Reserva mineral","effect":"energy","value":3},
+ 63:{"name":"Nucleo de bronze","effect":"heal","value":12},
+ 64:{"name":"Instinto do cacador","effect":"focus","value":6},
+ 67:{"name":"Memoria dos portadores","effect":"heal","value":10},
+ 69:{"name":"Juramento rompido","effect":"focus","value":7},
+ 71:{"name":"Selo do vazio","effect":"cleanse","value":3},
+ 72:{"name":"Guarda do selo","effect":"focus","value":7},
+ 74:{"name":"Promessa desfeita","effect":"energy","value":4},
+ 76:{"name":"Ultima chama","effect":"heal","value":12},
+ 77:{"name":"Último ritual","effect":"cleanse","value":2},
+ 79:{"name":"Pacto final","effect":"heal","value":16}
 }
 static func rank(step: int) -> String:
  if is_chapter_end(step):
@@ -184,7 +191,7 @@ static func power_description(spec: Dictionary) -> String:
  var condition: String = " e com efeito negativo ativo" if effect=="cleanse" else ""
  return "%s: uma vez, no inicio do turno com HP <= 50%%%s, %s %d." % [spec.name,condition,labels[effect],spec.value]
 
-const CHAPTER_CARD_REWARDS = {41:"action_cleanse",49:"action_mana",57:"combo_breaker",65:"action_disarm",73:"last_stand"}
+const CHAPTER_CARD_REWARDS = {47:"action_cleanse",55:"action_mana",63:"combo_breaker",71:"action_disarm",79:"last_stand"}
 
 # Cada capitulo possui sua identidade, compartilhada entre historia e combate.
 const LOCATIONS = ["Cripta do sino","Forja subterranea","Santuario do sangue","Muralha de bronze","Sala do trono","Cidade invertida","Mosteiro das cinzas","Camara da montanha","Prisao do vazio","Nucleo do selo"]

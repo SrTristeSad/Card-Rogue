@@ -143,3 +143,7 @@ Oito novos duelos nos capítulos VII–X. Total: 68 confrontos, 10 chefes e 20 m
 ## 0.0.64 — Catálogo completo
 
 120 cartas (75 exclusivas e 45 universais), com 12 novas cartas táticas de classe e universais. Novos testes de combinações de efeitos; corrigidos testes de rota das torres e de recarga do chefe do segundo capítulo após a expansão do prólogo. Recursos gráficos existentes reutilizados. Os registros anteriores do Actions indicam falha sem jobs disponíveis; execução Godot e Android ainda não confirmada.
+
+## 0.0.65 — A defesa da capital e a cidade dos espelhos
+
+80 confrontos, 120 cartas, 10 chefes e 20 minichefes. Os capítulos IV–VI passam a dez duelos; os seis novos adversários têm especialidades que utilizam cartas das expansões recentes. Perfil v13 migra checkpoints v7–v12. Arte existente reutilizada. Os registros anteriores de Actions continuam sem jobs acessíveis; execução Godot e Android não confirmada.
