@@ -147,3 +147,7 @@ Oito novos duelos nos capítulos VII–X. Total: 68 confrontos, 10 chefes e 20 m
 ## 0.0.65 — A defesa da capital e a cidade dos espelhos
 
 80 confrontos, 120 cartas, 10 chefes e 20 minichefes. Os capítulos IV–VI passam a dez duelos; os seis novos adversários têm especialidades que utilizam cartas das expansões recentes. Perfil v13 migra checkpoints v7–v12. Arte existente reutilizada. Os registros anteriores de Actions continuam sem jobs acessíveis; execução Godot e Android não confirmada.
+
+## 0.0.66 — Os quatro capítulos finais
+
+88 confrontos, 120 cartas, 10 chefes e 20 minichefes. Os capítulos IV–X passam a dez duelos cada; os oito novos adversários utilizam especialidades das expansões recentes. Perfil v14 migra checkpoints v7–v13. Arte existente reutilizada. Execução Godot/Android pendente.
