@@ -5,6 +5,7 @@ const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
 const Missions = preload("res://scripts/duel/missions.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
+const TowerMap = preload("res://scripts/duel/tower_map.gd")
 var checks: int = 0
 var failures: int = 0
 
@@ -33,6 +34,8 @@ func run() -> void:
  test_tower_rewards()
  test_missions()
  test_actions_and_status()
+ test_tower_maps()
+ await test_exploration_flow()
  await test_lab_ui()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
@@ -568,3 +571,54 @@ func test_actions_and_status() -> void:
   legacy.collection.erase(id)
  var migrated: Variant = profile.migrate_v5(legacy)
  check(migrated!=null and migrated.collection.has("action_focus") and migrated.gold==legacy.gold,"migra cartas iniciais novas sem cobrar")
+
+func test_tower_maps() -> void:
+ var signatures: Dictionary = {}
+ for seed_value in range(24):
+  var generated: Dictionary = TowerMap.generate(seed_value)
+  var repeated: Dictionary = TowerMap.generate(seed_value)
+  check(generated==repeated,"mapa deterministico")
+  var path: Array = TowerMap.path_between(generated.cells,Vector2i(1,1),generated.goal)
+  check(not path.is_empty() and path.size()==generated.distance and path.back()==generated.goal,"inimigo alcancavel")
+  var current = Vector2i(1,1)
+  for step in path:
+   check(generated.cells.has(step) and Vector2(step-current).length_squared()==1.0,"caminho sem atravessar paredes")
+   current = step
+  check(TowerMap.path_between(generated.cells,Vector2i(1,1),Vector2i.ZERO).is_empty(),"parede bloqueada")
+  signatures[str(generated.cells.keys())] = true
+ check(signatures.size()>1,"variedade de mapas")
+
+func test_exploration_flow() -> void:
+ var lab = load("res://duel_lab.tscn").instantiate()
+ lab.profile.path = "user://explore-test-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
+ root.add_child(lab)
+ await process_frame
+ if not lab.profile.create_champion(0,"warrior"):
+  check(false,"cria campeao para exploracao")
+  lab.queue_free()
+  return
+ lab.start_tower(0,1)
+ await process_frame
+ check(lab.screen_mode=="explore" and is_instance_valid(lab.exploration),"torre comeca em mapa")
+ var map = lab.exploration
+ var before: Vector2i = map.position_cell
+ await map.move_by(Vector2i.LEFT)
+ check(map.position_cell==before,"parede impede movimento")
+ var path: Array = TowerMap.path_between(map.cells,map.position_cell,map.goal)
+ await map.travel(path)
+ await process_frame
+ await process_frame
+ check(lab.screen_mode=="combat" and lab.tower_floor==0 and lab.game.sides.size()==2,"encontro ao chegar no monstro")
+ lab.game.winner = 0
+ lab.save_result()
+ lab.next_tower_floor()
+ await process_frame
+ check(lab.screen_mode=="explore" and lab.tower_floor==1,"vitoria abre proximo andar")
+ lab.show_selection()
+ check(lab.tower_number==0 and lab.tower_route.is_empty(),"sair encerra tentativa")
+ var save_path: String = lab.profile.path
+ lab.queue_free()
+ await process_frame
+ DirAccess.remove_absolute(save_path)
+ if FileAccess.file_exists(save_path+".tmp"):
+  DirAccess.remove_absolute(save_path+".tmp")
