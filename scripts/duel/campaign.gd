@@ -1,6 +1,6 @@
 extends RefCounted
 # A ordem e os textos pertencem a campanha, nao ao motor de combate.
-const CHAPTERS = ["O sino da cripta","A forja do abismo","O pacto de sangue","A muralha sem rei","A coroa vazia","A cidade dos espelhos","O mosteiro das cinzas","O coracao da montanha","O limiar do vazio"]
+const CHAPTERS = ["O sino da cripta","A forja do abismo","O pacto de sangue","A muralha sem rei","A coroa vazia","A cidade dos espelhos","O mosteiro das cinzas","O coracao da montanha","O limiar do vazio","A primeira coroa"]
 const ROUTES = [
  ["goblin","skeleton","sentinel","boss"],
  ["mushroom","eye","acolyte","boss"],
@@ -10,7 +10,8 @@ const ROUTES = [
  ["sentinel","goblin","eye","boss"],
  ["hunter","mushroom","demon","boss"],
  ["sentinel","eye","demon","boss"],
- ["hunter","acolyte","blood","boss"]
+ ["hunter","acolyte","blood","boss"],
+ ["sentinel","eye","blood","boss"]
 ]
 const SCENES = [
  {"title":"O sino que nao tocou","intro":"O sino da cidade parou. Um goblin carrega a chave da cripta, arrancada do vigia. Recupere a chave antes que ele desapareca.","after":"Entre as moedas do goblin, a chave traz o selo de um antigo guardiao."},
@@ -48,9 +49,13 @@ const SCENES = [
  {"title":"O limiar do vazio","intro":"Além da passagem, um caçador guarda o caminho de volta. Ele acredita que libertar a entidade é a única maneira de restaurar sua terra perdida.","after":"O caçador perde o contrato que o prendia. Ele revela que a entidade precisa de um portador para atravessar o selo.","profile":"hunter","name":"Caçador do limiar","hint":"Veneno e desarme","actor":"hunter","base_tower":3,"base_floor":0,"specialties":["hunter_venom","hunter_discover"],"style":"trickster"},
  {"title":"A memória roubada","intro":"Um acólito repete as palavras dos antigos portadores. Ele tenta apagar da coroa a fórmula recuperada no mosteiro.","after":"A fórmula resiste. O campeão descobre que os portadores anteriores foram consumidos pelo mesmo pacto.","profile":"acolyte","name":"Arauto das memórias","hint":"Controle mágico e desarme","actor":"wizard","base_tower":3,"base_floor":1,"specialties":["mage_emberstorm","mage_unbind"],"style":"control"},
  {"title":"O último portador","intro":"Uma criatura feita dos restos de antigos portadores protege a prisão. Sua força cresce ao absorver a vida de quem a enfrenta.","after":"A criatura se dissolve e deixa o selo exposto. Resta impedir a entidade de tomar a primeira coroa.","profile":"blood","name":"Eco dos portadores","hint":"Roubo de vida e recuperação","actor":"blood","base_tower":3,"base_floor":2,"specialties":["renegade_reap","renegade_resolve"],"style":"sustain"},
- {"title":"A porta sem luz","intro":"O carcereiro do vazio tenta abrir a prisão usando a energia restante. O campeão deve manter a coroa longe dele até conseguir fechar a passagem.","after":"A porta se fecha parcialmente. A entidade recua para o núcleo da prisão, onde a fórmula deverá ser aplicada pela última vez.","profile":"boss","name":"Carcereiro do vazio","hint":"Combos mágicos e purificação","actor":"wizard","base_tower":2,"base_floor":3,"specialties":["mage_emberstorm","mage_purify"],"style":"control"}
+ {"title":"A porta sem luz","intro":"O carcereiro do vazio tenta abrir a prisão usando a energia restante. O campeão deve manter a coroa longe dele até conseguir fechar a passagem.","after":"A porta se fecha parcialmente. A entidade recua para o núcleo da prisão, onde a fórmula deverá ser aplicada pela última vez.","profile":"boss","name":"Carcereiro do vazio","hint":"Combos mágicos e purificação","actor":"wizard","base_tower":2,"base_floor":3,"specialties":["mage_emberstorm","mage_purify"],"style":"control"},
+ {"title":"As quatro marcas","intro":"A fórmula exige que as marcas da prisão sejam alinhadas. Um sentinela protege a primeira inscrição e não permite que a coroa se aproxime.","after":"A primeira marca se acende. O sentinela baixa a lâmina e indica a inscrição seguinte.","profile":"sentinel","name":"Sentinela do selo","hint":"Combos, redução de dano e contra-ataque","actor":"samurai","base_tower":3,"base_floor":0,"specialties":["samurai_tri_cut","samurai_flow","samurai_return"],"style":"counter"},
+ {"title":"O reflexo da promessa","intro":"A entidade projeta a imagem da cidade salva e oferece ao campeão uma coroa capaz de impedir novas guerras. Um olho arcano mantém a visão enquanto tenta apagar a segunda marca.","after":"A ilusão se desfaz. A segunda marca revela que a promessa teria transformado todos os habitantes em servos do pacto.","profile":"eye","name":"Oráculo da falsa promessa","hint":"Magia, purificação e controle","actor":"eye","base_tower":3,"base_floor":1,"specialties":["mage_emberstorm","mage_nullify","mage_purify"],"style":"control"},
+ {"title":"A chama que resta","intro":"O selo precisa da última chama guardada pelo portador do pacto. Ele tenta absorver a energia da coroa antes que as inscrições se unam.","after":"O portador perde a chama. As marcas se unem e a entidade fica presa a uma única forma, incapaz de fugir para outro corpo.","profile":"blood","name":"Portador da última chama","hint":"Roubo de vida, contra-ataque e cura","actor":"blood","base_tower":3,"base_floor":2,"specialties":["renegade_reap","renegade_reflex","renegade_ritual"],"style":"sustain"},
+ {"title":"A primeira coroa","intro":"A entidade manifesta sua forma final diante do selo. Ela já não pode trocar de portador, mas tenta quebrar as marcas com a energia acumulada. O campeão deve vencer para concluir a fórmula.","after":"A primeira coroa se parte sobre o selo. A entidade retorna à prisão, as chamas recuperadas voltam aos seus pedestais e a cidade ouve novamente o sino. Desta vez, ninguém precisa carregar a coroa.","profile":"boss","name":"Entidade da primeira coroa","hint":"Sangramento, roubo de vida e resistência","actor":"demon","base_tower":3,"base_floor":3,"specialties":["renegade_reap","renegade_resolve","renegade_reflex"],"style":"sustain"}
 ]
-const TOTAL = 36
+const TOTAL = 40
 const PROLOGUE_TOTAL = 12
 static func chapter(step: int) -> int:
  return floori(float(clampi(step,0,TOTAL-1))/4.0)+1
@@ -105,7 +110,11 @@ const POWERS = {
  31:{"name":"Nucleo de bronze","effect":"heal","value":12},
  32:{"name":"Instinto do cacador","effect":"focus","value":6},
  34:{"name":"Memoria dos portadores","effect":"heal","value":10},
- 35:{"name":"Selo do vazio","effect":"cleanse","value":3}
+ 35:{"name":"Selo do vazio","effect":"cleanse","value":3},
+ 36:{"name":"Guarda do selo","effect":"focus","value":7},
+ 37:{"name":"Promessa desfeita","effect":"energy","value":4},
+ 38:{"name":"Ultima chama","effect":"heal","value":12},
+ 39:{"name":"Pacto final","effect":"heal","value":16}
 }
 static func rank(step: int) -> String:
  if floor_index(step)==3:
@@ -123,11 +132,11 @@ static func power_description(spec: Dictionary) -> String:
  var condition: String = " e com efeito negativo ativo" if effect=="cleanse" else ""
  return "%s: uma vez, no inicio do turno com HP <= 50%%%s, %s %d." % [spec.name,condition,labels[effect],spec.value]
 
-const CHAPTER_CARD_REWARDS = {23:"action_cleanse",27:"action_mana",31:"combo_breaker",35:"action_disarm"}
+const CHAPTER_CARD_REWARDS = {23:"action_cleanse",27:"action_mana",31:"combo_breaker",35:"action_disarm",39:"last_stand"}
 
 # Cada capitulo possui sua identidade, compartilhada entre historia e combate.
-const LOCATIONS = ["Cripta do sino","Forja subterranea","Santuario do sangue","Muralha de bronze","Sala do trono","Cidade invertida","Mosteiro das cinzas","Camara da montanha","Prisao do vazio"]
-const ACCENTS = ["9ebcba","d9a16d","bca0df","c3aa82","d1a1ba","91c6dc","c7aa93","b7c3c7","9ca7e1"]
+const LOCATIONS = ["Cripta do sino","Forja subterranea","Santuario do sangue","Muralha de bronze","Sala do trono","Cidade invertida","Mosteiro das cinzas","Camara da montanha","Prisao do vazio","Nucleo do selo"]
+const ACCENTS = ["9ebcba","d9a16d","bca0df","c3aa82","d1a1ba","91c6dc","c7aa93","b7c3c7","9ca7e1","d7bc83"]
 
 static func location(step: int) -> String:
  return str(LOCATIONS[chapter(step)-1])
@@ -139,3 +148,9 @@ static func recap(step: int) -> String:
  if step<=0 or step>TOTAL:
   return ""
  return str(SCENES[step-1].after)
+
+const EPILOGUE = [
+ "Na cripta, o sino volta a marcar as horas. Os vigias recuperam seu posto, e os moradores retornam as ruas.",
+ "Na capital, os conselheiros libertados tornam publica a fraude do selo real. Os mineiros e os monges ajudam a restaurar os caminhos.",
+ "A primeira coroa nao existe mais. O pacto termina aqui. Os campeoes preservam suas habilidades e podem enfrentar os desafios restantes."
+]
