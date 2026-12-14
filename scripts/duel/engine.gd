@@ -49,7 +49,7 @@ func make_side(deck: Array, life: int, attrs: Dictionary = {}) -> Dictionary:
   var temp = pile[i]
   pile[i] = pile[j]
   pile[j] = temp
- return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT+int(bonuses.capacity),"bonuses":bonuses,"damage_dealt":0,"attack_history":{"total":0,"heavy":0,"magic":0,"combo":0},"attacked":false,"action_used":false,"focus":0,"statuses":{},"started":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
+ return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT+int(bonuses.capacity),"bonuses":bonuses,"damage_dealt":0,"attack_history":{"total":0,"heavy":0,"magic":0,"combo":0},"attacked":false,"action_used":false,"focus":0,"statuses":{},"regen_value":0,"regen_ticks":0,"started":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
 
 func draw(side: int) -> void:
  var s: Dictionary = sides[side]
@@ -92,6 +92,10 @@ func invalid_reason(side: int, index: int) -> String:
   return "Nenhum efeito negativo ativo"
  if card.type=="action" and card.effect=="dispel" and sides[1-side].field.is_empty():
   return "Nenhuma reacao inimiga preparada"
+ if card.type=="action" and card.effect=="sacrifice" and int(s.hp)<=int(card.hp_cost):
+  return "HP insuficiente para sacrificio"
+ if card.type=="action" and card.effect=="regen" and int(s.regen_ticks)>0:
+  return "Regeneracao ja ativa"
  if Catalog.is_offensive(card) and s.attacked:
   return "Ataque deste turno ja utilizado"
  return ""
@@ -130,6 +134,14 @@ func play(side: int,index: int) -> bool:
     for effect in removed:
      s.statuses.erase(effect)
     events.append({"type":"cleanse","side":side,"removed":removed})
+   "sacrifice":
+    s.hp -= int(card.hp_cost)
+    events.append({"type":"sacrifice","side":side,"amount":int(card.hp_cost),"hp_after":s.hp})
+    change_energy(side,int(card.value))
+   "regen":
+    s.regen_value = int(card.value)
+    s.regen_ticks = int(card.ticks)
+    events.append({"type":"regen_start","side":side,"amount":s.regen_value,"remaining":s.regen_ticks})
    "dispel":
     var opponent: Dictionary = sides[1-side]
     var count: int = mini(int(card.value),opponent.field.size())
@@ -206,6 +218,10 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
   events.append({"type":"pierce","side":attacker,"amount":ignored})
  var total_dealt: int = 0
  var hits: Array = card.hits.duplicate()
+ if int(target.hp)*3<=int(target.max_hp):
+  hits[0] += int(card.get("execute_bonus",0))
+ if not target.statuses.is_empty():
+  hits[0] += int(card.get("status_bonus",0))
  var critical: int = int(sides[attacker].bonuses.critical)
  if critical>0 and rng.randi_range(1,100)<=critical:
   hits[0] += floori(float(hits[0])*0.5)
@@ -230,6 +246,13 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
   var old: Dictionary = target.statuses.get(effect,{})
   target.statuses[effect] = {"damage":maxi(int(card.tick_damage),int(old.get("damage",0))),"remaining":maxi(int(card.ticks),int(old.get("remaining",0))),"source":attacker}
   events.append({"type":"status","side":defender,"status":effect,"remaining":target.statuses[effect].remaining})
+ if winner==-1 and total_dealt>0:
+  if int(card.get("energy_on_hit",0))>0:
+   change_energy(attacker,int(card.energy_on_hit))
+  for i in range(mini(int(card.get("rupture",0)),target.field.size())):
+   var removed: Dictionary = target.field.pop_front()
+   target.discard.append(removed.id)
+   events.append({"type":"dispel","side":defender,"id":removed.id})
  var steal: int = int(card.get("lifesteal",0))
  if steal>0 and total_dealt>0:
   var source: Dictionary = sides[attacker]
@@ -267,6 +290,11 @@ func end_turn(side: int) -> bool:
  tick_statuses(active)
  if winner!=-1:
   return true
+ if int(s.regen_ticks)>0:
+  var recovered: int = mini(int(s.regen_value),int(s.max_hp)-int(s.hp))
+  s.hp += recovered
+  s.regen_ticks -= 1
+  events.append({"type":"heal","side":active,"amount":recovered,"hp_after":s.hp})
  if s.started:
   s.energy = mini(int(s.cap),int(s.energy)+ENERGY_GAIN)
   draw(active)
@@ -281,7 +309,7 @@ func end_turn(side: int) -> bool:
 func view_for(side: int) -> Dictionary:
  var own: Dictionary = sides[side]
  var opponent: Dictionary = sides[1-side]
- return {"active":active,"winner":winner,"round":round_number,"own":{"bonuses":own.bonuses.duplicate(),"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"action_used":own.action_used,"focus":own.focus,"statuses":own.statuses.duplicate(true),"draw_count":own.draw.size()},"opponent":{"attack_history":opponent.attack_history.duplicate(),"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"statuses":opponent.statuses.duplicate(true),"field_count":opponent.field.size(),"draw_count":opponent.draw.size()}}
+ return {"active":active,"winner":winner,"round":round_number,"own":{"bonuses":own.bonuses.duplicate(),"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"action_used":own.action_used,"focus":own.focus,"statuses":own.statuses.duplicate(true),"regen_ticks":own.regen_ticks,"draw_count":own.draw.size()},"opponent":{"attack_history":opponent.attack_history.duplicate(),"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"statuses":opponent.statuses.duplicate(true),"field_count":opponent.field.size(),"draw_count":opponent.draw.size()}}
 
 # A mesma formula serve para o texto da carta e a resolucao real.
 func effective_card(side: int,id: String) -> Dictionary:

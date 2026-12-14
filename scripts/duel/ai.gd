@@ -64,6 +64,11 @@ static func search(hand: Array, energy: int, attacked: bool, field: Array, own: 
      next_own.statuses.erase(effect)
    elif card.effect=="energy":
     next_energy = mini(int(own.cap),next_energy+int(card.value))
+   elif card.effect=="sacrifice":
+    next_own.hp -= int(card.hp_cost)
+    next_energy = mini(int(own.cap),next_energy+int(card.value))
+   elif card.effect=="regen":
+    next_own.regen_ticks = int(card.ticks)
    elif card.effect=="dispel":
     next_enemy.field_count = maxi(0,int(enemy.field_count)-int(card.value))
   elif Catalog.is_offensive(card):
@@ -89,6 +94,10 @@ static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -
  if card.type=="combo":
   damage += float(bonus.get("combo",0))
  damage += float(card.hits[0])*0.5*float(bonus.get("critical",0))/100.0
+ if int(enemy.hp)*3<=int(enemy.max_hp):
+  damage += float(card.get("execute_bonus",0))
+ if not enemy.get("statuses",{}).is_empty():
+  damage += float(card.get("status_bonus",0))
  var hidden: int = int(enemy.field_count)
  # Estimativa conservadora: nenhuma identidade de armadilha e consultada.
  var risk: float = float(hidden)*(2.5+float(card.level)*0.9)
@@ -104,6 +113,9 @@ static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -
   score += float(future_damage-old_damage)*0.48/(1.0+float(hidden)*0.35)
  var heal: float = minf(float(own.max_hp)-float(own.hp),minf(expected,float(enemy.hp))*float(card.get("lifesteal",0))/100.0)
  score += heal*0.85*weight(own,"heal")
+ if expected>0.0:
+  score += float(card.get("energy_on_hit",0))*1.4
+  score += float(mini(hidden,int(card.get("rupture",0))))*2.0
  if damage>=float(enemy.hp):
   score += 22.0/(1.0+float(hidden)*1.8)
  if hidden>0 and int(own.hp)<=hidden*9:
@@ -188,6 +200,14 @@ static func action_score(card: Dictionary,own: Dictionary,enemy: Dictionary,hand
   "draw": return float(mini(int(own.draw_count),mini(int(card.value),8-hand.size())))*3.1
   "focus": return float(card.value)*0.85 if int(own.get("focus",0))<int(card.value) and not attacked else 0.0
   "energy": return 1.4*float(mini(int(card.value),int(own.cap)-int(own.energy)+int(card.cost)))
+  "sacrifice":
+   if int(own.hp)<=int(card.hp_cost)+8:
+    return 0.0
+   return maxf(0.0,float(mini(int(card.value),int(own.cap)-int(own.energy)+int(card.cost)))*3.0-float(card.hp_cost)*0.6)
+  "regen":
+   if int(own.get("regen_ticks",0))>0:
+    return 0.0
+   return minf(float(own.max_hp)-float(own.hp),float(card.value)*float(card.ticks))*0.75
   "dispel": return float(mini(int(enemy.field_count),int(card.value)))*6.0
   "cleanse":
    var saved: float = 0.0

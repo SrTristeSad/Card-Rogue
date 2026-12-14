@@ -8,7 +8,7 @@ const Tower = preload("res://scripts/duel/tower.gd")
 const Campaign = preload("res://scripts/duel/campaign.gd")
 const Actor = preload("res://scripts/actor.gd")
 const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg"),preload("res://assets/arenas/bronze_gate.svg"),preload("res://assets/arenas/empty_throne.svg"),preload("res://assets/arenas/mirror_city.svg"),preload("res://assets/arenas/ash_monastery.svg"),preload("res://assets/arenas/mountain_core.svg"),preload("res://assets/arenas/void_prison.svg"),preload("res://assets/arenas/crown_seal.svg")]
-const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify","cleanse":"portrait_heal","dispel":"portrait_quick","weaken":"portrait_guard"}
+const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify","cleanse":"portrait_heal","dispel":"portrait_quick","weaken":"portrait_guard","regen":"portrait_heal","sacrifice":"portrait_heal"}
 var anim_state: Array[String] = ["idle","idle"]
 var playback_busy: bool = false
 var animate_motion: bool = true
@@ -781,6 +781,13 @@ func playback_events() -> void:
     if action_card.effect=="focus" or action_card.effect=="draw":
      await play_vfx("focus" if action_card.effect=="focus" else "energy",side)
     await pause_visual(0.15)
+   "sacrifice":
+    update_health(side,int(event.hp_after))
+    show_impact(side,"-%d HP" % int(event.amount),Color("ffb1a0"))
+    await play_vfx("bleed",side)
+   "regen_start":
+    show_impact(side,"REGENERACAO",Color("a8e5ad"))
+    await play_vfx("heal",side)
    "boss_power":
     show_message(who+" ativou "+str(event.name)+"!")
     show_impact(side,"PODER ESPECIAL",Color("f3c382"))

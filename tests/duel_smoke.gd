@@ -402,7 +402,7 @@ func test_lab_ui() -> void:
   DirAccess.remove_absolute(path+".tmp")
 
 func test_new_cards() -> void:
- check(Catalog.DATA.size()==84 and Catalog.EXCLUSIVE.size()==45,"catalogo expandido")
+ check(Catalog.DATA.size()==96 and Catalog.EXCLUSIVE.size()==55,"catalogo expandido")
  for id in Catalog.DATA:
   check(Catalog.RARITY.has(id) and not Catalog.describe(Catalog.DATA[id]).is_empty(),"metadados e descricao "+id)
  var game = fixture()
@@ -464,6 +464,40 @@ func test_new_cards() -> void:
  for id in ["warrior_hammerfall","warrior_second_wind","mage_frost_seal","mage_astral_reading","hunter_crippling_shot","hunter_reserve","samurai_crosscut","samurai_stillness","renegade_bloodbrand","renegade_dark_bargain","quick_study","silent_guard"]:
   var card: Dictionary = Catalog.DATA[id]
   check(card.cost>=0 and card.cost<=9 and Catalog.price(id)>0,"energia e preco validos "+id)
+
+ var mechanics = fixture()
+ mechanics.sides[0].hand = ["warrior_execution"]
+ mechanics.sides[1].hp = 24
+ check(mechanics.play(0,0) and mechanics.sides[1].hp==3,"execucao no limite de um terco")
+ mechanics = fixture()
+ mechanics.sides[0].hand = ["renegade_sacrifice"]
+ mechanics.sides[0].hp = 8
+ check(not mechanics.play(0,0),"sacrificio nao pode matar")
+ mechanics.sides[0].hp = 20
+ check(mechanics.play(0,0) and mechanics.sides[0].hp==12 and mechanics.sides[0].energy==5,"sacrificio converte HP em energia")
+ mechanics = fixture()
+ mechanics.sides[0].hand = ["mage_channel"]
+ check(mechanics.play(0,0) and mechanics.sides[0].energy==2,"energia ao acertar")
+ mechanics = fixture()
+ mechanics.sides[0].hand = ["mage_channel"]
+ mechanics.sides[1].field = [{"id":"ward","remaining":3}]
+ check(mechanics.play(0,0) and mechanics.sides[0].energy==0,"bloqueio total impede recarga")
+ mechanics = fixture()
+ mechanics.sides[0].hand = ["warrior_rend_guard"]
+ mechanics.sides[0].energy = 4
+ mechanics.sides[1].field = [{"id":"ward","remaining":3}]
+ check(mechanics.play(0,0) and mechanics.sides[1].field.is_empty(),"ruptura remove reacao nao ativada")
+ mechanics = fixture()
+ mechanics.sides[0].hand = ["field_regeneration"]
+ mechanics.sides[0].hp = 50
+ check(mechanics.play(0,0) and mechanics.sides[0].hp==50,"regeneracao nao cura imediatamente")
+ mechanics.end_turn(0)
+ mechanics.end_turn(1)
+ check(mechanics.sides[0].hp==53 and mechanics.sides[0].regen_ticks==2,"regeneracao no inicio do turno")
+ mechanics = fixture()
+ mechanics.sides[0].hand = ["hunter_opportunist"]
+ mechanics.sides[1].statuses = {"burn":{"damage":1,"remaining":2,"source":0}}
+ check(mechanics.play(0,0) and mechanics.sides[1].hp==52,"dano oportunista")
 
 func test_enemy_profiles() -> void:
  check(Tower.PROFILES.size()==12,"doze perfis de adversarios")

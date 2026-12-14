@@ -119,3 +119,7 @@ Oito confrontos novos, quatro minichefes e 54 duelos na campanha. Os capítulos 
 ## 0.0.58 — Adversários táticos
 
 Os capítulos IV–VI recebem uma carta tática por adversário; VII–VIII recebem duas e IX–X recebem três. O prólogo e os baralhos iniciais permanecem intactos. Efeitos de impacto e mensagens de reação foram diferenciados usando os recursos existentes. Validação estrutural de 126 variantes de baralhos; testes Godot e Android pendentes.
+
+## 0.0.59 — Mecânicas avançadas
+
+96 cartas. Execução, sacrifício não letal, recuperação de energia ao causar dano, ruptura de reações remanescentes, regeneração não acumulável e dano oportunista. A regeneração ocorre após efeitos negativos, no início do turno. Novos efeitos integram IA, descrição e feedback visual. Balanceamento e execução Godot/Android pendentes.
