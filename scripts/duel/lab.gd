@@ -62,6 +62,8 @@ var preview_index: int = -1
 var preview_id: String = ""
 var hand_position: int = 0
 var preview_buttons: Array[Button] = []
+var abandon_dialog: ConfirmationDialog
+var vfx_cache: Dictionary = {}
 var champion: String = "warrior"
 var rival: String = "mage"
 var status: String = ""
@@ -103,9 +105,10 @@ func clear(combat: bool = false) -> void:
  hand_scroll = null
  screen_mode = "combat" if combat else "menu"
  close_preview()
- screen_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if combat else ScrollContainer.SCROLL_MODE_AUTO
+ screen_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+ # Permite recuperar os controles em telas pequenas ou fontes maiores.
  screen_scroll.scroll_vertical = 0
- root.add_theme_constant_override("separation",6 if combat else 9)
+ root.add_theme_constant_override("separation",4 if combat else 9)
  for child in root.get_children():
   root.remove_child(child)
   child.queue_free()
@@ -404,7 +407,7 @@ func render() -> void:
  title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  if challenge_active:
   title_label.tooltip_text = str(Champions.CHALLENGE_RULES[tower_number])
-  title_label.text += " | "+challenge_progress()
+  title_label.text += " | "+("Meta ativa" if challenge_valid else "Meta falhou")
  line(header,"Mao %d/7  |  Monte %d" % [own.hand.size(),own.draw_count],19)
  var stats = HBoxContainer.new()
  root.add_child(stats)
@@ -426,7 +429,7 @@ func render() -> void:
  add_reaction_fields(own,enemy)
  var hand_header = HBoxContainer.new()
  root.add_child(hand_header)
- var hand_label: Label = line(hand_header,"CARTAS | PC: 1-7",18)
+ var hand_label: Label = line(hand_header,"CARTAS %d/7" % own.hand.size(),18)
  hand_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  var attack_label: Label = line(hand_header,"ATAQUE %d/1 | ACAO %d/1" % [int(own.attacked),int(own.action_used)],18)
  attack_label.modulate = Color("a0a8b8") if own.attacked else Color("f0d39b")
@@ -439,7 +442,7 @@ func render() -> void:
  hand_scroll = ScrollContainer.new()
  hand_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
  hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
- hand_scroll.custom_minimum_size.y = 194
+ hand_scroll.custom_minimum_size.y = 198
  hand_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
  root.add_child(hand_scroll)
  var hand = HBoxContainer.new()
@@ -450,7 +453,7 @@ func render() -> void:
    add_hand_card(hand,i,str(own.hand[i]))
   else:
    var empty = PanelContainer.new()
-   empty.custom_minimum_size = Vector2(210,176)
+   empty.custom_minimum_size = Vector2(210,182)
    empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
    empty.add_theme_stylebox_override("panel",card_style(Color("19202a"),Color("34404f")))
    hand.add_child(empty)
@@ -559,30 +562,53 @@ func compact_effect(id: String) -> String:
  return value
 
 func add_hand_card(parent: Node,index: int,id: String) -> void:
- var c: Dictionary = Catalog.DATA[id]
+ var c: Dictionary = game.effective_card(0,id)
  var why: String = game.invalid_reason(0,index)
- var panel = PanelContainer.new()
- panel.custom_minimum_size = Vector2(210,176)
- panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- panel.add_theme_stylebox_override("panel",card_style(Color("252e3d") if why.is_empty() else Color("1c222d"),card_type_color(c)))
- parent.add_child(panel)
+ var tile = Button.new()
+ tile.custom_minimum_size = Vector2(210,182)
+ tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+ tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ tile.disabled = playback_busy
+ tile.tooltip_text = Catalog.describe(c) if why.is_empty() else why
+ var edge: Color = card_type_color(c)
+ tile.add_theme_stylebox_override("normal",card_style(Color("252e3d") if why.is_empty() else Color("1c222d"),edge))
+ tile.add_theme_stylebox_override("hover",card_style(Color("344456"),edge.lightened(0.25)))
+ tile.add_theme_stylebox_override("pressed",card_style(Color("18212c"),edge))
+ tile.add_theme_stylebox_override("disabled",card_style(Color("1c222d"),Color("596473")))
+ tile.pressed.connect(show_card_preview.bind(index,id))
+ parent.add_child(tile)
+ var inset = MarginContainer.new()
+ inset.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ for side in ["left","right","top","bottom"]:
+  inset.add_theme_constant_override("margin_"+side,5)
+ tile.add_child(inset)
  var content = VBoxContainer.new()
- content.add_theme_constant_override("separation",3)
- panel.add_child(content)
- var meta: Label = line(content,"%d. %s | %d EN" % [index+1,type_name(c),c.cost],18)
- meta.modulate = card_type_color(c)
- var name_label: Label = line(content,str(c.name),20)
- name_label.custom_minimum_size.y = 40
+ content.add_theme_constant_override("separation",2)
+ inset.add_child(content)
+ var meta: Label = line(content,"%d. %s | %d EN" % [index+1,type_name(c),c.cost],17)
+ meta.modulate = edge
+ var name_label: Label = line(content,str(c.name),18)
+ name_label.custom_minimum_size.y = 38
  name_label.max_lines_visible = 2
+ name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
  name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- add_card_art(content,id,32)
- var effect: Label = line(content,compact_effect(id),16)
+ name_label.modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
+ add_card_art(content,id,30)
+ var effect: Label = line(content,compact_effect(id),15)
  effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ effect.max_lines_visible = 3
+ effect.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
  effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
- var button_text: String = "Inspecionar" if why.is_empty() else "Ver | Bloqueada"
- var inspect: Button = action(content,button_text,show_card_preview.bind(index,id),playback_busy)
- inspect.add_theme_font_size_override("font_size",15)
- inspect.custom_minimum_size.y = 54
+ var footer: Label = line(content,"TOQUE PARA USAR" if why.is_empty() else "BLOQUEADA | VER",14)
+ footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ footer.modulate = Color("8fd7b3") if why.is_empty() else Color("aab1bf")
+ ignore_card_children(inset)
+
+func ignore_card_children(node: Node) -> void:
+ if node is Control:
+  node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ for child in node.get_children():
+  ignore_card_children(child)
 
 func close_preview() -> void:
  for button in preview_buttons:
@@ -604,7 +630,7 @@ func lock_preview_buttons(node: Node) -> void:
   lock_preview_buttons(child)
 
 func show_card_preview(index: int,id: String) -> void:
- if playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id:
+ if screen_mode!="combat" or playback_busy or game.sides.size()!=2 or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id:
   return
  close_preview()
  preview_index = index
@@ -619,18 +645,29 @@ func show_card_preview(index: int,id: String) -> void:
  add_child(overlay)
  var panel = PanelContainer.new()
  panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
- panel.offset_left = -350
- panel.offset_right = 350
- panel.offset_top = -240
- panel.offset_bottom = 240
+ var half_width: float = minf(430.0,maxf(120.0,size.x*0.5-20.0))
+ var half_height: float = minf(300.0,maxf(100.0,size.y*0.5-16.0))
+ panel.offset_left = -half_width
+ panel.offset_right = half_width
+ panel.offset_top = -half_height
+ panel.offset_bottom = half_height
  panel.add_theme_stylebox_override("panel",card_style(Color("252e3d"),card_type_color(c)))
  overlay.add_child(panel)
+ var shell = VBoxContainer.new()
+ shell.add_theme_constant_override("separation",8)
+ panel.add_child(shell)
+ var details = ScrollContainer.new()
+ details.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+ details.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+ details.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ shell.add_child(details)
  var content = VBoxContainer.new()
- content.add_theme_constant_override("separation",10)
- panel.add_child(content)
- line(content,str(c.name),30)
+ content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ content.add_theme_constant_override("separation",7)
+ details.add_child(content)
+ line(content,str(c.name),30).modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
  line(content,"%s | Nivel %d | Custo %d energia" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost],22)
- add_card_art(content,id,110)
+ add_card_art(content,id,92)
  line(content,description(id),22)
  if c.type=="reaction":
   line(content,"Reacao preparada: ocupa 1 dos 3 espacos e paga energia agora.",18)
@@ -641,13 +678,14 @@ func show_card_preview(index: int,id: String) -> void:
  var why: String = game.invalid_reason(0,index)
  line(content,"Energia atual: %d | Apos jogar: %d" % [game.sides[0].energy,maxi(0,int(game.sides[0].energy)-int(c.cost))] if why.is_empty() else why,20)
  var buttons = HBoxContainer.new()
- content.add_child(buttons)
- action(buttons,"Preparar reacao" if c.type=="reaction" else ("Usar acao" if c.type=="action" else "Confirmar ataque"),confirm_preview.bind(index,id),not why.is_empty())
+ shell.add_child(buttons)
+ action(buttons,"Preparar reacao" if c.type=="reaction" else ("Usar acao" if c.type=="action" else "Confirmar ataque"),confirm_preview.bind(index,id),not why.is_empty()).custom_minimum_size.y = 60
  var cancel_button: Button = action(buttons,"Cancelar",close_preview)
+ cancel_button.custom_minimum_size.y = 60
  cancel_button.grab_focus()
 
 func confirm_preview(index: int,id: String) -> void:
- if playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id or not game.invalid_reason(0,index).is_empty():
+ if screen_mode!="combat" or not is_instance_valid(card_preview) or preview_index!=index or preview_id!=id or playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id or not game.invalid_reason(0,index).is_empty():
   return
  close_preview()
  play_card(index)
@@ -861,7 +899,7 @@ func finish_playback() -> void:
  render()
 
 func play_card(index: int) -> void:
- if playback_busy or is_instance_valid(card_preview) or not game.play(0,index):
+ if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or is_instance_valid(card_preview) or not game.play(0,index):
   return
  playback_busy = true
  lock_buttons(root)
@@ -871,7 +909,7 @@ func play_card(index: int) -> void:
  finish_playback()
 
 func enemy_turn() -> void:
- if playback_busy or is_instance_valid(card_preview) or not game.end_turn(0):
+ if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or is_instance_valid(card_preview) or not game.end_turn(0):
   return
  playback_busy = true
  lock_buttons(root)
@@ -912,6 +950,8 @@ func leave() -> void:
 
 func _input(event: InputEvent) -> void:
  if not event is InputEventKey or not event.pressed or event.is_echo() or event.ctrl_pressed or event.alt_pressed:
+  return
+ if is_instance_valid(abandon_dialog):
   return
  if event.is_action_pressed("ui_cancel"):
   get_viewport().set_input_as_handled()
@@ -1564,15 +1604,16 @@ func show_challenge_end() -> void:
  action(root,"Voltar aos campeoes",show_selection)
 
 func confirm_abandon() -> void:
- if playback_busy:
+ if playback_busy or is_instance_valid(abandon_dialog):
   return
  var dialog = ConfirmationDialog.new()
+ abandon_dialog = dialog
  dialog.title = "Sair do duelo?"
  dialog.dialog_text = "O duelo atual sera encerrado. Vitorias da campanha ja salvas permanecem. Desafios extras reiniciam."
  add_child(dialog)
  dialog.confirmed.connect(show_selection)
- dialog.confirmed.connect(dialog.queue_free)
- dialog.canceled.connect(dialog.queue_free)
+ dialog.confirmed.connect(close_abandon)
+ dialog.canceled.connect(close_abandon)
  dialog.popup_centered(Vector2i(520,180))
 
 func show_new_guide() -> void:
@@ -1631,3 +1672,15 @@ func update_health(side: int,hp: int) -> void:
   hp_labels[side].text += " | Mao %d" % state.hand.size()
   if not game.enemy_power.is_empty():
    hp_labels[side].text += " | Poder "+("usado" if game.enemy_power_used else "pronto")
+
+func close_abandon() -> void:
+ if is_instance_valid(abandon_dialog):
+  abandon_dialog.queue_free()
+ abandon_dialog = null
+
+func _notification(what: int) -> void:
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+  if is_instance_valid(abandon_dialog):
+   close_abandon()
+  else:
+   leave()
