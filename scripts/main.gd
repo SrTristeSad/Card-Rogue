@@ -311,7 +311,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.30  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.31  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var emblem = TextureRect.new()
  emblem.texture = MENU_EMBLEM
@@ -335,6 +335,7 @@ func show_menu() -> void:
  button(modal,"Perfil | Nivel %d" % progress.level(),Vector2(260,545),Vector2(360,52),open_progress.bind("menu"))
  button(modal,"Configuracoes",Vector2(660,545),Vector2(360,52),open_settings.bind("menu"))
  button(modal,"Como jogar",Vector2(460,610),Vector2(360,55),open_guide)
+ button(modal,"Novo duelo (teste)",Vector2(850,610),Vector2(330,55),open_duel_lab)
  queue_redraw()
 
 func confirm_new_run() -> void:
@@ -2589,3 +2590,7 @@ func add_potion_bottle(parent: Node,id: String,at: Vector2,tint: Color) -> void:
  root.add_child(shine)
  var symbols: Dictionary = {"heal":"+","energy":"E","guard":"D","power":"P"}
  centered(root,str(symbols.get(id,"?")),Vector2(20,64),Vector2(40,32),24,Color("202632"))
+
+func open_duel_lab() -> void:
+ if phase=="menu" and inspector.get_child_count()==0:
+  get_tree().change_scene_to_file("res://duel_lab.tscn")
