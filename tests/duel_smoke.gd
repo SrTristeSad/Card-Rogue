@@ -22,6 +22,7 @@ func fixture() -> RefCounted:
 
 func run() -> void:
  test_champions()
+ test_collection()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
  var second = fixture()
@@ -121,6 +122,59 @@ func test_champions() -> void:
  check(game.effective_card(0,"double_cut").hits[0]==19 and game.sides[0].bonuses.critical==12,"tecnica e precisao")
  check(loaded.delete_champion(0,identity) and loaded.data.slots[0].is_empty() and loaded.data.slots[1].id==other,"apagar somente um campeao")
  check(loaded.create_champion(0,"samurai") and loaded.data.slots[0].xp==0 and loaded.data.slots[0].id!=identity,"recriar do zero")
+ DirAccess.remove_absolute(profile.path)
+ if FileAccess.file_exists(profile.path+".tmp"):
+  DirAccess.remove_absolute(profile.path+".tmp")
+
+func test_collection() -> void:
+ check(Champions.MAX_LEVEL==25 and Champions.level_for(999999)==25,"limite de nivel 25")
+ check(Champions.threshold(25)==32400,"XP maximo")
+ var profile = Champions.new()
+ profile.path = "user://collection-test-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
+ for hero in Catalog.DECKS:
+  check(Catalog.valid_deck(Catalog.DECKS[hero],hero,profile.data.collection),"baralho inicial "+hero)
+ if not profile.create_champion(0,"warrior") or not profile.create_champion(1,"mage"):
+  check(false,"criar campeoes para loja")
+  return
+ var identity: String = profile.data.slots[0].id
+ var other_deck: Array = profile.data.slots[1].deck.duplicate()
+ check(profile.data.gold==250 and not profile.buy_card("arcane_barrage"),"saldo insuficiente")
+ check(profile.buy_card("precision_cut") and profile.data.gold==0 and profile.data.collection.precision_cut==1,"compra debita e concede copia")
+ check(not profile.buy_card("precision_cut"),"sem saldo nao compra")
+ var draft: Array = profile.data.slots[0].deck.duplicate()
+ draft[0] = "precision_cut"
+ check(profile.save_deck(0,identity,draft),"salva baralho customizado")
+ check(profile.data.slots[1].deck==other_deck,"baralhos independentes")
+ var invalid: Array = draft.duplicate()
+ invalid[1] = "precision_cut"
+ check(not profile.save_deck(0,identity,invalid),"nao usa copia que nao possui")
+ invalid = draft.duplicate()
+ invalid.pop_back()
+ check(not profile.save_deck(0,identity,invalid),"exige vinte cartas")
+ var collection: Dictionary = profile.data.collection.duplicate()
+ collection.arcane_barrage = 1
+ invalid = draft.duplicate()
+ invalid[0] = "arcane_barrage"
+ check(not Catalog.valid_deck(invalid,"warrior",collection),"exclusividade de classe")
+ check(profile.record_duel(0,identity,"shop-test",true,false)==40 and profile.data.gold==80,"premio de ouro")
+ check(profile.record_duel(0,identity,"shop-test",true,false)==0 and profile.data.gold==80,"nao duplica ouro")
+ var loaded = Champions.new()
+ loaded.path = profile.path
+ check(loaded.load_profile() and loaded.data.collection.precision_cut==1 and loaded.data.slots[0].deck==draft,"colecao e baralho persistidos")
+ check(loaded.delete_champion(0,identity) and loaded.data.collection.precision_cut==1 and loaded.data.gold==80,"apagar campeao preserva colecao")
+ var legacy: Dictionary = profile.data.duplicate(true)
+ legacy.version = 1
+ legacy.erase("gold")
+ legacy.erase("collection")
+ for entry in legacy.slots:
+  entry.erase("deck")
+ legacy.slots[0].xp = 40000
+ var migrated: Variant = profile.migrate_v1(legacy)
+ check(migrated!=null and migrated.slots[0].xp==32400 and migrated.slots[0].id==identity,"migra XP e identidade")
+ if migrated!=null:
+  legacy.slots[0].attributes.strength = 15
+  legacy.slots[0].attributes.intelligence = 10
+  check(profile.migrate_v1(legacy)==null,"nao apaga pontos antigos acima do teto")
  DirAccess.remove_absolute(profile.path)
  if FileAccess.file_exists(profile.path+".tmp"):
   DirAccess.remove_absolute(profile.path+".tmp")
