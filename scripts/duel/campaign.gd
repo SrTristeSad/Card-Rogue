@@ -68,7 +68,7 @@ static func reward_floor(step: int) -> int:
  return floor_index(step) if step<PROLOGUE_TOTAL else -1
 
 static func arena(step: int) -> int:
- return [0,1,2,0,2,0,1][chapter(step)-1]
+ return chapter(step)-1
 
 static func experience(step: int) -> int:
  return 65+step*9+(60 if floor_index(step)==3 else 0)
@@ -108,3 +108,18 @@ static func power_description(spec: Dictionary) -> String:
  return "%s: uma vez, no inicio do turno com HP <= 50%%%s, %s %d." % [spec.name,condition,labels[effect],spec.value]
 
 const CHAPTER_CARD_REWARDS = {23:"action_cleanse",27:"action_mana"}
+
+# Cada capitulo possui sua identidade, compartilhada entre historia e combate.
+const LOCATIONS = ["Cripta do sino","Forja subterranea","Santuario do sangue","Muralha de bronze","Sala do trono","Cidade invertida","Mosteiro das cinzas"]
+const ACCENTS = ["9ebcba","d9a16d","bca0df","c3aa82","d1a1ba","91c6dc","c7aa93"]
+
+static func location(step: int) -> String:
+ return str(LOCATIONS[chapter(step)-1])
+
+static func accent(step: int) -> Color:
+ return Color(ACCENTS[chapter(step)-1])
+
+static func recap(step: int) -> String:
+ if step<=0 or step>TOTAL:
+  return ""
+ return str(SCENES[step-1].after)
