@@ -43,6 +43,13 @@ var gold = 0
 var relics: Array[String] = []
 var first_damage_used: bool = false
 var active_event: String = ""
+var event_outcome: String = ""
+var reward_options: Array = []
+var reward_relic: String = ""
+const SAVE_PATH = "user://expedition.save"
+const SAVE_TEMP = "user://expedition.tmp"
+const SAVE_VERSION = 1
+var save_error: String = ""
 const EVENTS = {
  "chest": {"name":"Bau aprisionado", "story":"Um bau antigo repousa sobre uma placa de espinhos.", "choice":"Abrir o bau: perca 8 HP e receba 30 ouro"},
  "fountain": {"name":"Fonte esquecida", "story":"Uma fonte de agua luminosa exige uma oferenda.", "choice":"Oferecer 15 ouro: recupere ate 18 HP"},
@@ -172,11 +179,25 @@ func show_menu() -> void:
  phase = "menu"
  clear_ui(hud)
  clear_ui(hand_ui)
- panel("CARD ROGUE", "Prototipo 0.0.7  |  Roguelike de cartas")
+ remove_actors()
+ panel("CARD ROGUE", "Prototipo 0.0.8  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
- button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),show_hero_selection)
+ var saved: Dictionary = read_checkpoint()
+ if not saved.is_empty():
+  button(modal,"Continuar expedicao",Vector2(460,330),Vector2(360,65),resume_run)
+  button(modal,"Nova expedicao",Vector2(460,410),Vector2(360,65),confirm_new_run)
+ else:
+  button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),show_hero_selection)
+ if not save_error.is_empty():
+  centered(modal,save_error,Vector2(100,500),Vector2(1080,40),18,Color("f2a58c"))
  centered(modal,"PC / Android  -  toque ou clique nas cartas",Vector2(100,590),Vector2(1080,40),18)
  queue_redraw()
+
+func confirm_new_run() -> void:
+ phase = "confirm_new"
+ panel("Nova expedicao", "O progresso salvo sera substituido ao escolher outro heroi.")
+ button(modal,"Escolher novo heroi",Vector2(420,330),Vector2(440,65),show_hero_selection)
+ button(modal,"Cancelar",Vector2(420,415),Vector2(440,65),show_menu)
 
 func show_hero_selection() -> void:
  phase = "hero_selection"
@@ -223,6 +244,9 @@ func new_run() -> void:
  gold = 0
  relics.clear()
  active_event = ""
+ event_outcome = ""
+ reward_options.clear()
+ reward_relic = ""
  first_damage_used = false
  stage = 0
  shop_stage = -1
@@ -281,6 +305,8 @@ func select_room(index: int) -> void:
 
 func show_route() -> void:
  phase = "route"
+ busy = false
+ save_checkpoint()
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
@@ -314,6 +340,7 @@ func show_route() -> void:
    b.add_theme_color_override("font_disabled_color", GOLD if visited else Color("87909e"))
  centered(modal,"Siga as conexoes douradas. Elites concedem reliquias.",Vector2(100,534),Vector2(1080,32),18)
  relic_strip(modal, Vector2(100, 570))
+ button(modal,"Salvar e menu",Vector2(100,615),Vector2(255,58),save_and_menu)
  if stage > 0 and stage < 4:
   button(modal,"Mercador  |  %d ouro" % gold,Vector2(450,615),Vector2(380,58),open_shop)
  queue_redraw()
@@ -351,7 +378,7 @@ func open_shop() -> void:
  if shop_stage != stage:
   shop_stage = stage
   var choices: Array = Cards.REWARDS.duplicate()
-  choices.shuffle()
+  shuffle_run(choices)
   shop_stock = choices.slice(0,3)
   shop_removed = false
   shop_upgraded = false
@@ -360,6 +387,7 @@ func open_shop() -> void:
 
 func show_shop() -> void:
  phase = "shop"
+ save_checkpoint()
  panel("Mercador", "Ouro: %d   |   Baralho: %d cartas" % [gold,deck.size()])
  centered(modal, "Cartas a venda", Vector2(80,225),Vector2(660,36),23,GOLD)
  for i in range(shop_stock.size()):
@@ -453,6 +481,11 @@ func open_event() -> void:
  phase = "event"
  var pool: Array = EVENTS.keys()
  active_event = pool[rng.randi_range(0,pool.size()-1)]
+ show_event()
+
+func show_event() -> void:
+ phase = "event"
+ save_checkpoint()
  var data: Dictionary = EVENTS[active_event]
  panel(data["name"], "Vida %d/%d   |   Ouro %d" % [hp,max_hp,gold])
  var story: Label = centered(modal,data["story"],Vector2(160,245),Vector2(960,65),23)
@@ -505,8 +538,14 @@ func resolve_event(accept: bool) -> void:
   finish_run(false)
   return
  stage += 1
+ event_outcome = result
+ show_event_result()
+
+func show_event_result() -> void:
+ phase = "event_result"
+ save_checkpoint()
  panel("Resultado do evento","Vida %d/%d   |   Ouro %d   |   Baralho: %d cartas" % [hp,max_hp,gold,deck.size()])
- var outcome: Label = centered(modal,result,Vector2(160,265),Vector2(960,115),25,GOLD)
+ var outcome: Label = centered(modal,event_outcome,Vector2(160,265),Vector2(960,115),25,GOLD)
  outcome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  outcome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  button(modal,"Continuar expedicao",Vector2(380,465),Vector2(520,65),finish_event)
@@ -603,7 +642,16 @@ func start_battle(id: String) -> void:
  hand.clear()
  discard.clear()
  draw_pile = deck.duplicate()
- draw_pile.shuffle()
+ shuffle_run(draw_pile)
+ spawn_combat_actors()
+ combat_log = "Escolha uma carta."
+ intent = next_intent()
+ draw_cards(6 if relics.has("tome") else 5)
+ save_checkpoint()
+ refresh()
+ queue_redraw()
+
+func spawn_combat_actors() -> void:
  player_actor = Actor.new()
  add_child(player_actor)
  move_child(player_actor,0)
@@ -615,12 +663,7 @@ func start_battle(id: String) -> void:
  add_child(enemy_actor)
  move_child(enemy_actor,0)
  enemy_actor.position = Vector2(970,350)
- enemy_actor.configure(id,true)
- combat_log = "Escolha uma carta."
- intent = next_intent()
- draw_cards(6 if relics.has("tome") else 5)
- refresh()
- queue_redraw()
+ enemy_actor.configure(enemy_id,true)
 
 func next_intent() -> int:
  var base = {"blood":7,"demon":10,"wizard":13}[enemy_id]
@@ -635,7 +678,7 @@ func draw_cards(count: int) -> void:
     break
    draw_pile = discard.duplicate()
    discard.clear()
-   draw_pile.shuffle()
+   shuffle_run(draw_pile)
   hand.append(draw_pile.pop_back())
 
 func bar(parent: Node, pos: Vector2, value: int, maximum: int, color: Color) -> void:
@@ -672,6 +715,8 @@ func refresh() -> void:
  label(hud,"Compra: %d\nDescarte: %d" % [draw_pile.size(),discard.size()],Vector2(25,600),Vector2(145,60),18)
  end_button = button(hud,"Encerrar\nturno",Vector2(1120,530),Vector2(140,82),end_turn)
  end_button.disabled = busy
+ var menu_button: Button = button(hud,"Salvar e menu",Vector2(1100,135),Vector2(155,44),save_and_menu)
+ menu_button.disabled = busy
  var spacing = minf(145.0, 935.0/maxi(1,hand.size()))
  var start_x = (1280.0 - spacing * hand.size())/2.0
  for i in range(hand.size()):
@@ -826,6 +871,7 @@ func play_card(index: int) -> void:
   await win_battle()
   return
  busy = false
+ save_checkpoint()
  refresh()
 
 func end_turn() -> void:
@@ -871,6 +917,7 @@ func end_turn() -> void:
  refresh()
  await tween.finished
  if hp <= 0:
+  clear_checkpoint()
   player_actor.act("death")
   await get_tree().create_timer(0.7).timeout
   finish_run(false)
@@ -880,6 +927,7 @@ func end_turn() -> void:
  intent = next_intent()
  draw_cards(5)
  busy = false
+ save_checkpoint()
  refresh()
 
 func win_battle() -> void:
@@ -891,31 +939,46 @@ func win_battle() -> void:
  if relics.has("heart"):
   hp = mini(max_hp,hp+5)
  # A nova reliquia passa a valer nos proximos combates, nao retroativamente.
- var acquired: String = grant_elite_relic() if enemy_id == "demon" else ""
+ reward_relic = grant_elite_relic() if enemy_id == "demon" else ""
  stage += 1
  if stage >= 4:
   finish_run(true)
   return
+ var options: Array = Cards.REWARDS.duplicate()
+ shuffle_run(options)
+ reward_options = options.slice(0,3)
+ show_reward()
+
+func show_reward() -> void:
  phase = "reward"
+ busy = false
+ save_checkpoint()
  clear_ui(hand_ui)
  clear_ui(hud)
+ remove_actors()
  panel("Vitoria!", "Escolha uma carta para adicionar ao baralho.")
- if not acquired.is_empty():
-  centered(modal,"Reliquia obtida: " + str(RELICS[acquired]["name"]),Vector2(100,215),Vector2(1080,25),20,GOLD)
-  centered(modal,RELICS[acquired]["desc"],Vector2(100,242),Vector2(1080,25),16)
- var options = Cards.REWARDS.duplicate()
- options.shuffle()
- for i in range(3):
-  make_card(modal,options[i],Vector2(420+i*154,270),take_reward.bind(options[i]))
- button(modal,"Pular recompensa",Vector2(490,555),Vector2(300,60),show_route)
+ if not reward_relic.is_empty():
+  centered(modal,"Reliquia obtida: " + str(RELICS[reward_relic]["name"]),Vector2(100,215),Vector2(1080,25),20,GOLD)
+  centered(modal,RELICS[reward_relic]["desc"],Vector2(100,242),Vector2(1080,25),16)
+ for i in range(reward_options.size()):
+  make_card(modal,reward_options[i],Vector2(420+i*154,270),take_reward.bind(reward_options[i]))
+ button(modal,"Pular recompensa",Vector2(490,555),Vector2(300,60),skip_reward)
+ button(modal,"Salvar e menu",Vector2(490,630),Vector2(300,55),save_and_menu)
+
+func skip_reward() -> void:
+ if phase == "reward":
+  reward_options.clear()
+  reward_relic = ""
+  show_route()
 
 func take_reward(id: String) -> void:
- if phase != "reward":
+ if phase != "reward" or not reward_options.has(id):
   return
  deck.append(id)
- show_route()
+ skip_reward()
 
 func finish_run(won: bool) -> void:
+ clear_checkpoint()
  phase = "finished"
  clear_ui(hud)
  clear_ui(hand_ui)
@@ -925,3 +988,242 @@ func finish_run(won: bool) -> void:
  button(modal,"Nova expedicao",Vector2(460,330),Vector2(360,65),show_hero_selection)
  button(modal,"Menu",Vector2(460,415),Vector2(360,65),show_menu)
  queue_redraw()
+
+
+# Salvamento binario de variantes, sem instanciacao de objetos.
+# Somente estados estaveis sao escritos; animacoes interrompidas voltam
+# ao ultimo comando completo. O RNG acompanha o estado da expedicao.
+func shuffle_run(items: Array) -> void:
+ for i in range(items.size()-1,0,-1):
+  var j: int = rng.randi_range(0,i)
+  var temporary: Variant = items[i]
+  items[i] = items[j]
+  items[j] = temporary
+
+func save_checkpoint() -> bool:
+ if phase not in ["route","shop","event","event_result","reward","combat"]:
+  return false
+ if phase == "combat" and busy:
+  return false
+ var snapshot: Dictionary = {
+  "version":SAVE_VERSION, "phase":phase, "hero":hero_id,
+  "hp":hp, "max_hp":max_hp, "gold":gold, "stage":stage,
+  "deck":deck, "relics":relics, "route_rows":route_rows,
+  "route_history":route_history, "shop_stage":shop_stage,
+  "shop_stock":shop_stock, "shop_removed":shop_removed,
+  "shop_upgraded":shop_upgraded, "shop_message":shop_message,
+  "active_event":active_event, "event_outcome":event_outcome,
+  "reward_options":reward_options, "reward_relic":reward_relic,
+  "rng_state":rng.state, "enemy_id":enemy_id, "enemy_hp":enemy_hp,
+  "enemy_max":enemy_max, "turn":turn, "energy":energy, "block":block,
+  "bleed":bleed, "first_damage_used":first_damage_used, "intent":intent,
+  "hand":hand, "draw_pile":draw_pile, "discard":discard, "combat_log":combat_log
+ }
+ var file: FileAccess = FileAccess.open(SAVE_TEMP, FileAccess.WRITE)
+ if file == null:
+  save_error = "Nao foi possivel salvar a expedicao."
+  push_warning(save_error)
+  return false
+ file.store_var(snapshot, false)
+ file.flush()
+ var status_code: Error = file.get_error()
+ file.close()
+ if status_code != OK or DirAccess.rename_absolute(SAVE_TEMP, SAVE_PATH) != OK:
+  save_error = "Falha ao gravar o salvamento. O anterior foi preservado."
+  push_warning(save_error)
+  return false
+ save_error = ""
+ return true
+
+func clear_checkpoint() -> void:
+ for path in [SAVE_PATH,SAVE_TEMP]:
+  if FileAccess.file_exists(path):
+   if DirAccess.remove_absolute(path) != OK:
+    push_warning("Falha ao remover salvamento: " + path)
+
+func valid_card_list(items: Variant) -> bool:
+ if not items is Array:
+  return false
+ for id in items:
+  if not id is String:
+   return false
+  if id != "curse" and not Cards.DATA.has(base_card_id(id)):
+   return false
+ return true
+
+func valid_checkpoint(d: Dictionary) -> bool:
+ if d.get("version",-1) != SAVE_VERSION:
+  return false
+ var keys: Array = ["phase","hero","hp","max_hp","gold","stage","deck","relics","route_rows","route_history","shop_stage","shop_stock","shop_removed","shop_upgraded","shop_message","active_event","event_outcome","reward_options","reward_relic","rng_state","enemy_id","enemy_hp","enemy_max","turn","energy","block","bleed","first_damage_used","intent","hand","draw_pile","discard","combat_log"]
+ for key in keys:
+  if not d.has(key):
+   return false
+ for key in ["phase","hero","shop_message","active_event","event_outcome","reward_relic","enemy_id","combat_log"]:
+  if not d[key] is String:
+   return false
+ for key in ["hp","max_hp","gold","stage","shop_stage","rng_state","enemy_hp","enemy_max","turn","energy","block","bleed","intent"]:
+  if not d[key] is int:
+   return false
+ for key in ["shop_removed","shop_upgraded","first_damage_used"]:
+  if not d[key] is bool:
+   return false
+ if not HEROES.has(d.hero) or d.phase not in ["route","shop","event","event_result","reward","combat"]:
+  return false
+ if d.stage < 0 or d.stage > 3 or d.max_hp != HEROES[d.hero]["hp"] or d.hp <= 0 or d.hp > d.max_hp or d.gold < 0:
+  return false
+ if not valid_card_list(d.deck) or d.deck.size() < MIN_DECK_SIZE:
+  return false
+ if not d.relics is Array or not d.route_rows is Array or not d.route_history is Array or not d.shop_stock is Array or not d.reward_options is Array:
+  return false
+ var seen: Array = []
+ for id in d.relics:
+  if not id is String or not RELICS.has(id) or seen.has(id):
+   return false
+  seen.append(id)
+ if d.route_rows.size() != 4:
+  return false
+ var event_count: int = 0
+ for col in range(4):
+  var row: Variant = d.route_rows[col]
+  if not row is Array or row.size() != (1 if col == 3 else 3):
+   return false
+  if col == 3:
+   if row[0] != "wizard":
+    return false
+  else:
+   if row.count("blood") != 1 or row.count("demon") != 1 or row.count("rest") + row.count("event") != 1:
+    return false
+   event_count += row.count("event")
+ if event_count != 1 or d.route_rows[0].has("event"):
+  return false
+ var pending: bool = d.phase == "combat" or d.phase == "event"
+ if d.route_history.size() != d.stage + (1 if pending else 0):
+  return false
+ for i in range(d.route_history.size()):
+  var lane: Variant = d.route_history[i]
+  if not lane is int or lane < 0 or lane >= d.route_rows[i].size():
+   return false
+  if i > 0 and not route_connected(i-1,d.route_history[i-1],lane):
+   return false
+ if d.shop_stage < -1 or d.shop_stage > d.stage:
+  return false
+ if d.shop_stock.size() != (0 if d.shop_stage == -1 else 3):
+  return false
+ for id in d.shop_stock:
+  if not id is String or (id != "" and not Cards.REWARDS.has(id)):
+   return false
+ if d.phase == "shop" and (d.stage < 1 or d.shop_stage != d.stage):
+  return false
+ if d.phase == "event":
+  if not EVENTS.has(d.active_event) or d.route_rows[d.stage][d.route_history[d.stage]] != "event":
+   return false
+ if d.phase == "reward":
+  if d.stage < 1 or d.reward_options.size() != 3:
+   return false
+  for id in d.reward_options:
+   if not Cards.REWARDS.has(id):
+    return false
+  if d.reward_relic != "" and not d.relics.has(d.reward_relic):
+   return false
+ if d.phase == "combat":
+  if d.enemy_id not in ["blood","demon","wizard"] or d.route_rows[d.stage][d.route_history[d.stage]] != d.enemy_id:
+   return false
+  if d.enemy_hp <= 0 or d.enemy_hp > d.enemy_max or d.turn < 1 or d.energy < 0 or d.energy > 4 or d.block < 0 or d.bleed < 0 or d.intent < 0:
+   return false
+  if not valid_card_list(d.hand) or not valid_card_list(d.draw_pile) or not valid_card_list(d.discard) or d.hand.size() > 7:
+   return false
+  var combined: Array = d.hand + d.draw_pile + d.discard
+  var expected: Array = d.deck.duplicate()
+  combined.sort()
+  expected.sort()
+  if combined != expected:
+   return false
+ return true
+
+func read_checkpoint() -> Dictionary:
+ if not FileAccess.file_exists(SAVE_PATH):
+  return {}
+ var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+ if file == null:
+  save_error = "Nao foi possivel abrir o salvamento."
+  return {}
+ if file.get_length() > 1048576:
+  save_error = "Salvamento invalido."
+  return {}
+ var raw: Variant = file.get_var(false)
+ file.close()
+ if not raw is Dictionary or not valid_checkpoint(raw):
+  save_error = "Salvamento invalido ou incompativel."
+  return {}
+ save_error = ""
+ return raw
+
+func save_and_menu() -> void:
+ if busy and phase == "combat":
+  return
+ if save_checkpoint():
+  show_menu()
+ else:
+  float_feedback("Falha ao salvar",Vector2(640,85),Color("f2a58c"))
+
+func resume_run() -> void:
+ if phase != "menu":
+  return
+ var d: Dictionary = read_checkpoint()
+ if d.is_empty():
+  show_menu()
+  return
+ hero_id = d.hero
+ hp = d.hp
+ max_hp = d.max_hp
+ gold = d.gold
+ stage = d.stage
+ deck = d.deck.duplicate()
+ relics.assign(d.relics)
+ route_rows = d.route_rows.duplicate(true)
+ route_history.assign(d.route_history)
+ shop_stage = d.shop_stage
+ shop_stock = d.shop_stock.duplicate()
+ shop_removed = d.shop_removed
+ shop_upgraded = d.shop_upgraded
+ shop_message = d.shop_message
+ active_event = d.active_event
+ event_outcome = d.event_outcome
+ reward_options = d.reward_options.duplicate()
+ reward_relic = d.reward_relic
+ rng.state = d.rng_state
+ busy = false
+ match d.phase:
+  "route":
+   show_route()
+  "shop":
+   show_shop()
+  "event":
+   show_event()
+  "event_result":
+   show_event_result()
+  "reward":
+   show_reward()
+  "combat":
+   phase = "combat"
+   clear_ui(modal)
+   clear_ui(hud)
+   clear_ui(hand_ui)
+   remove_actors()
+   enemy_id = d.enemy_id
+   enemy_name = {"blood":"Monstro de sangue","demon":"Demonio","wizard":"Mago maligno"}[enemy_id]
+   enemy_hp = d.enemy_hp
+   enemy_max = d.enemy_max
+   turn = d.turn
+   energy = d.energy
+   block = d.block
+   bleed = d.bleed
+   first_damage_used = d.first_damage_used
+   intent = d.intent
+   hand = d.hand.duplicate()
+   draw_pile = d.draw_pile.duplicate()
+   discard = d.discard.duplicate()
+   combat_log = d.combat_log
+   spawn_combat_actors()
+   refresh()
+   queue_redraw()
