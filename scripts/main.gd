@@ -48,7 +48,7 @@ var reward_options: Array = []
 var reward_relic: String = ""
 const SAVE_PATH = "user://expedition.save"
 const SAVE_TEMP = "user://expedition.tmp"
-const SAVE_VERSION = 2
+const SAVE_VERSION = 3
 var save_error: String = ""
 const EVENTS = {
  "chest": {"name":"Bau aprisionado", "story":"Um bau antigo repousa sobre uma placa de espinhos.", "choice":"Abrir o bau: perca 8 HP e receba 30 ouro"},
@@ -71,6 +71,8 @@ var intent = 0
 var intent_kind: String = "attack"
 var enemy_block: int = 0
 var boss_phase: int = 1
+var focus_bonus: int = 0
+var enemy_weak: int = 0
 var player_actor
 var enemy_actor
 var hud: Control
@@ -183,7 +185,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Prototipo 0.0.9  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.10  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -360,7 +362,7 @@ func card_data(id: String) -> Dictionary:
   return d
  d["name"] = str(d["name"]) + "+"
  var kind: String = d["kind"]
- var bonus: int = 1 if kind == "draw" else (3 if kind == "attack" or kind == "block" else 2)
+ var bonus: int = 1 if kind == "draw" else (3 if kind in ["attack","block","pierce"] else 2)
  var value: int = int(d["value"]) + bonus
  d["value"] = value
  match kind:
@@ -370,6 +372,11 @@ func card_data(id: String) -> Dictionary:
   "draw": d["desc"] = "Compre %d cartas." % value
   "poison": d["desc"] = "Aplique %d de sangramento." % value
   "combo": d["desc"] = "%d de dano e %d de bloqueio." % [value,value]
+  "focus": d["desc"] = "+%d de dano na proxima carta de dano direto." % value
+  "weak": d["desc"] = "Reduz em %d cada golpe da proxima acao ofensiva." % value
+  "pierce": d["desc"] = "%d de dano ignorando escudo." % value
+  "block_draw": d["desc"] = "%d de bloqueio e compre 1 carta." % value
+  "attack_draw": d["desc"] = "%d de dano e compre 1 carta." % value
  return d
 
 func can_upgrade_card(id: String) -> bool:
@@ -380,7 +387,7 @@ func open_shop() -> void:
   return
  if shop_stage != stage:
   shop_stage = stage
-  var choices: Array = Cards.REWARDS.duplicate()
+  var choices: Array = Cards.rewards_for(hero_id)
   shuffle_run(choices)
   shop_stock = choices.slice(0,3)
   shop_removed = false
@@ -639,6 +646,8 @@ func start_battle(id: String) -> void:
  enemy_hp = enemy_max
  enemy_block = 0
  boss_phase = 1
+ focus_bonus = 0
+ enemy_weak = 0
  block = 8 if relics.has("aegis") else 0
  bleed = 0
  first_damage_used = false
@@ -694,12 +703,13 @@ func next_intent() -> int:
  return int(entry[1])
 
 func intent_text() -> String:
+ var damage: int = maxi(0,intent-enemy_weak)
  match intent_kind:
   "guard": return "PROXIMO: ESCUDO +%d" % intent
   "heal": return "PROXIMO: CURA +%d" % intent
-  "heavy": return "GOLPE PESADO: %d" % intent
-  "double": return "ATAQUE DUPLO: 2 x %d" % intent
- return "PROXIMO ATAQUE: %d" % intent
+  "heavy": return "GOLPE PESADO: %d" % damage
+  "double": return "ATAQUE DUPLO: 2 x %d" % damage
+ return "PROXIMO ATAQUE: %d" % damage
 
 func enemy_direct_damage(raw: int) -> int:
  var absorbed: int = mini(enemy_block, raw)
@@ -759,6 +769,10 @@ func refresh() -> void:
  if enemy_id == "wizard":
   centered(hud,"FASE %d / 2" % boss_phase,Vector2(855,119),Vector2(230,30),18,GOLD)
  centered(hud,combat_log,Vector2(360,110),Vector2(560,50),20)
+ if focus_bonus > 0:
+  centered(hud,"Foco: +%d dano" % focus_bonus,Vector2(185,152),Vector2(230,30),17,GOLD)
+ if enemy_weak > 0:
+  centered(hud,"Fraqueza: -%d por golpe" % enemy_weak,Vector2(805,152),Vector2(330,30),17,Color("e396ac"))
  label(hud,"ENERGIA",Vector2(25,487),Vector2(140,30),20,GOLD)
  label(hud,"%d / %d" % [energy,turn_energy()],Vector2(25,518),Vector2(140,55),36)
  label(hud,"Compra: %d\nDescarte: %d" % [draw_pile.size(),discard.size()],Vector2(25,600),Vector2(145,60),18)
@@ -795,7 +809,7 @@ func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disab
  bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
  b.add_child(bg)
  var art = TextureRect.new()
- var portrait_id: String = "poison" if data.kind == "curse" else base_card_id(id)
+ var portrait_id: String = "poison" if data.kind == "curse" else str(data.get("portrait",base_card_id(id)))
  art.texture = load("res://assets/cards/portrait_" + portrait_id + ".png")
  if data.kind == "curse":
   art.modulate = Color("aa8cb8")
@@ -875,7 +889,7 @@ func play_card(index: int) -> void:
  combat_log = d.name
  refresh()
  match d.kind:
-  "attack", "combo", "poison":
+  "attack", "combo", "poison", "pierce", "attack_draw":
    player_actor.act("special" if base_card_id(id) == "heavy" or base_card_id(id) == "combo" else "attack")
    var tween = create_tween()
    tween.tween_property(player_actor,"position:x",350.0 if hero_id == "mage" else 815.0,0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -886,25 +900,41 @@ func play_card(index: int) -> void:
     float_feedback("+%d sangramento" % d.value, Vector2(970, 185), Color("e396ac"))
     impact(Vector2(970, 265), Color("e396ac"), 1.0)
    else:
-    var raw_damage: int = int(d.value)
+    var raw_damage: int = int(d.value) + focus_bonus
+    focus_bonus = 0
     if relics.has("fang") and not first_damage_used:
      raw_damage += 4
      first_damage_used = true
-    var dealt: int = enemy_direct_damage(raw_damage)
+    var dealt: int
+    if d.kind == "pierce":
+     dealt = mini(enemy_hp,raw_damage)
+     enemy_hp -= dealt
+    else:
+     dealt = enemy_direct_damage(raw_damage)
     float_feedback("-%d" % dealt, Vector2(970, 185), Color("ffbd9c"))
     impact(Vector2(970, 265), Color("f6d298"), 1.0)
     if d.kind == "combo":
      block += d.value
      status_ring(Vector2(300, 350), Color("91c7ef"))
      float_feedback("+%d bloqueio" % d.value, Vector2(300, 185), Color("91c7ef"))
+    if d.kind == "attack_draw" and enemy_hp > 0:
+     draw_cards(1)
    if enemy_hp > 0 and d.kind != "poison":
     enemy_actor.act("hurt")
    refresh()
    await tween.finished
-  "block":
+  "block", "block_draw":
    block += d.value
+   if d.kind == "block_draw":
+    draw_cards(1)
    status_ring(Vector2(300, 350), Color("91c7ef"))
    float_feedback("+%d bloqueio" % d.value, Vector2(300, 185), Color("91c7ef"))
+  "focus":
+   focus_bonus += int(d.value)
+   float_feedback("+%d foco" % d.value,Vector2(300,185),GOLD)
+  "weak":
+   enemy_weak += int(d.value)
+   float_feedback("+%d fraqueza" % d.value,Vector2(970,185),Color("e396ac"))
   "heal":
    var previous_hp: int = hp
    hp = mini(max_hp,hp+d.value)
@@ -968,15 +998,17 @@ func end_turn() -> void:
   tween.tween_property(enemy_actor,"position:x",970.0,0.27).set_delay(0.17)
   await get_tree().create_timer(0.24).timeout
   var hits: int = 2 if intent_kind == "double" else 1
+  var effective_hit: int = maxi(0,intent-enemy_weak)
+  enemy_weak = 0
   var absorbed: int = 0
   var damage: int = 0
   for hit in range(hits):
    if hp <= 0:
     break
-   var blocked: int = mini(block,intent)
+   var blocked: int = mini(block,effective_hit)
    block -= blocked
    absorbed += blocked
-   var dealt: int = mini(hp,maxi(0,intent-blocked))
+   var dealt: int = mini(hp,maxi(0,effective_hit-blocked))
    hp -= dealt
    damage += dealt
   if hp == 0:
@@ -1027,7 +1059,7 @@ func win_battle() -> void:
  if stage >= 4:
   finish_run(true)
   return
- var options: Array = Cards.REWARDS.duplicate()
+ var options: Array = Cards.rewards_for(hero_id)
  shuffle_run(options)
  reward_options = options.slice(0,3)
  show_reward()
@@ -1101,6 +1133,7 @@ func save_checkpoint() -> bool:
   "enemy_max":enemy_max, "turn":turn, "energy":energy, "block":block,
   "bleed":bleed, "first_damage_used":first_damage_used, "intent":intent,
   "intent_kind":intent_kind, "enemy_block":enemy_block, "boss_phase":boss_phase,
+  "focus_bonus":focus_bonus, "enemy_weak":enemy_weak,
   "hand":hand, "draw_pile":draw_pile, "discard":discard, "combat_log":combat_log
  }
  var file: FileAccess = FileAccess.open(SAVE_TEMP, FileAccess.WRITE)
@@ -1138,14 +1171,14 @@ func valid_card_list(items: Variant) -> bool:
 func valid_checkpoint(d: Dictionary) -> bool:
  if d.get("version",-1) != SAVE_VERSION:
   return false
- var keys: Array = ["phase","hero","hp","max_hp","gold","stage","deck","relics","route_rows","route_history","shop_stage","shop_stock","shop_removed","shop_upgraded","shop_message","active_event","event_outcome","reward_options","reward_relic","rng_seed","rng_state","enemy_id","enemy_hp","enemy_max","turn","energy","block","bleed","first_damage_used","intent","intent_kind","enemy_block","boss_phase","hand","draw_pile","discard","combat_log"]
+ var keys: Array = ["phase","hero","hp","max_hp","gold","stage","deck","relics","route_rows","route_history","shop_stage","shop_stock","shop_removed","shop_upgraded","shop_message","active_event","event_outcome","reward_options","reward_relic","rng_seed","rng_state","enemy_id","enemy_hp","enemy_max","turn","energy","block","bleed","first_damage_used","intent","intent_kind","enemy_block","boss_phase","focus_bonus","enemy_weak","hand","draw_pile","discard","combat_log"]
  for key in keys:
   if not d.has(key):
    return false
  for key in ["phase","hero","shop_message","active_event","event_outcome","reward_relic","enemy_id","combat_log","intent_kind"]:
   if not d[key] is String:
    return false
- for key in ["hp","max_hp","gold","stage","shop_stage","rng_seed","rng_state","enemy_hp","enemy_max","turn","energy","block","bleed","intent","enemy_block","boss_phase"]:
+ for key in ["hp","max_hp","gold","stage","shop_stage","rng_seed","rng_state","enemy_hp","enemy_max","turn","energy","block","bleed","intent","enemy_block","boss_phase","focus_bonus","enemy_weak"]:
   if not d[key] is int:
    return false
  for key in ["shop_removed","shop_upgraded","first_damage_used"]:
@@ -1194,7 +1227,7 @@ func valid_checkpoint(d: Dictionary) -> bool:
  if d.shop_stock.size() != (0 if d.shop_stage == -1 else 3):
   return false
  for id in d.shop_stock:
-  if not id is String or (id != "" and not Cards.REWARDS.has(id)):
+  if not id is String or (id != "" and not Cards.rewards_for(d.hero).has(id)):
    return false
  if d.phase == "shop" and (d.stage < 1 or d.shop_stage != d.stage):
   return false
@@ -1205,10 +1238,12 @@ func valid_checkpoint(d: Dictionary) -> bool:
   if d.stage < 1 or d.reward_options.size() != 3:
    return false
   for id in d.reward_options:
-   if not Cards.REWARDS.has(id):
+   if not Cards.rewards_for(d.hero).has(id):
     return false
   if d.reward_relic != "" and not d.relics.has(d.reward_relic):
    return false
+ if d.focus_bonus < 0 or d.enemy_weak < 0:
+  return false
  if d.phase == "combat":
   if d.intent_kind not in ["attack","heavy","double","guard","heal"] or d.enemy_block < 0 or d.boss_phase not in [1,2]:
    return false
@@ -1242,10 +1277,14 @@ func read_checkpoint() -> Dictionary:
  file.close()
  if raw is Dictionary and raw.get("version",-1) == 1:
   # Mantem o ataque previamente anunciado no checkpoint antigo.
-  raw["version"] = SAVE_VERSION
+  raw["version"] = 2
   raw["intent_kind"] = "attack"
   raw["enemy_block"] = 0
   raw["boss_phase"] = 1
+ if raw is Dictionary and raw.get("version",-1) == 2:
+  raw["version"] = SAVE_VERSION
+  raw["focus_bonus"] = 0
+  raw["enemy_weak"] = 0
  if not raw is Dictionary or not valid_checkpoint(raw):
   save_error = "Salvamento invalido ou incompativel."
   return {}
@@ -1318,6 +1357,8 @@ func resume_run() -> void:
    intent_kind = d.intent_kind
    enemy_block = d.enemy_block
    boss_phase = d.boss_phase
+   focus_bonus = d.focus_bonus
+   enemy_weak = d.enemy_weak
    hand = d.hand.duplicate()
    draw_pile = d.draw_pile.duplicate()
    discard = d.discard.duplicate()
