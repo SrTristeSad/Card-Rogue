@@ -602,10 +602,12 @@ func test_actions_and_status() -> void:
 
 
 func test_campaign_data() -> void:
- check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==40 and Campaign.CHAPTERS.size()==10,"quarenta cenas da campanha")
+ check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==46 and Campaign.CHAPTERS.size()==10,"quarenta e seis cenas da campanha")
  check(Campaign.LOCATIONS.size()==10 and Campaign.ACCENTS.size()==10,"identidade dos dez capitulos")
  for chapter_index in range(Campaign.CHAPTERS.size()):
-  check(Campaign.arena(chapter_index*4)==chapter_index,"cenario unico do capitulo "+str(chapter_index+1))
+  check(Campaign.arena(Campaign.chapter_start(chapter_index+1))==chapter_index,"cenario unico do capitulo "+str(chapter_index+1))
+ check(Campaign.chapter_size(4)==6 and Campaign.chapter_size(5)==6 and Campaign.chapter_size(6)==6,"capitulos ampliados")
+ check(Campaign.migrate_checkpoint(15)==15 and Campaign.legacy_index(15)==-1 and Campaign.migrate_checkpoint(16)==18 and Campaign.migrate_checkpoint(40)==46,"migracao dos checkpoints antigos")
  check(Campaign.recap(0).is_empty() and Campaign.recap(20)==str(Campaign.scene(19).after),"resumo ao retomar sem revelar cenas futuras")
 
  var seen: Array = []
@@ -621,7 +623,7 @@ func test_campaign_data() -> void:
   for level_value in [1,5,25]:
    var encounter: Dictionary = Tower.story_encounter(i,level_value)
    check(not encounter.is_empty() and Catalog.valid_deck(encounter.deck,encounter["class"],collection),"baralho valido da historia "+str(i))
-   if i>=28:
+   if Campaign.legacy_index(i)<0 or Campaign.legacy_index(i)>=28:
     for id_new in story.specialties:
      check(encounter.deck.has(id_new),"especialidade presente "+str(i)+" "+str(id_new))
   if i<Campaign.PROLOGUE_TOTAL and id!="boss":
@@ -683,6 +685,14 @@ func test_campaign_flow() -> void:
  legacy.erase("campaign_step")
  var migrated: Variant = lab.profile.migrate_v6(legacy)
  check(migrated!=null and migrated.campaign_step==0 and migrated.gold==legacy.gold and migrated.tower_cleared==3,"historia nova preserva progresso anterior")
+ var old_v7: Dictionary = lab.profile.data.duplicate(true)
+ old_v7.version = 7
+ for old_step in range(41):
+  old_v7.campaign_step = old_step
+  var upgraded: Variant = lab.profile.migrate_v7(old_v7)
+  check(upgraded!=null and upgraded.campaign_step==Campaign.migrate_checkpoint(old_step) and upgraded.gold==old_v7.gold and upgraded.slots==old_v7.slots and upgraded.collection==old_v7.collection,"preserva progresso v7 "+str(old_step))
+ old_v7.campaign_step = 41
+ check(lab.profile.migrate_v7(old_v7)==null,"rejeita checkpoint antigo invalido")
  lab.show_selection()
  lab.start_campaign(0)
  check(lab.campaign_replay and lab.campaign_index==0,"replay inicia do primeiro duelo")
@@ -749,7 +759,7 @@ func test_boss_powers() -> void:
   var spec: Dictionary = Campaign.power(step)
   if not spec.is_empty():
    check(not Campaign.power_description(spec).is_empty(),"poder anunciado")
- check(bosses==10 and minis==11,"dez chefes e onze minichefes")
+ check(bosses==10 and minis==14,"dez chefes e quatorze minichefes")
  var game = fixture()
  game.enemy_power = Campaign.power(3)
  game.sides[1].hp = 37
@@ -776,7 +786,7 @@ func test_boss_powers() -> void:
  game.end_turn(0)
  check(game.enemy_power_used and game.sides[1].hp==46,"cura do chefe")
  game = fixture()
- game.enemy_power = Campaign.power(19)
+ game.enemy_power = Campaign.power(Campaign.LEGACY_INDEX.find(19))
  game.sides[1].hp = 36
  game.end_turn(0)
  check(not game.enemy_power_used,"purificacao espera efeito")
