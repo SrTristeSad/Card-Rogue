@@ -45,6 +45,8 @@ static func encounter(tower: int,id: String,floor_index: int,level_value: int) -
  return {"name":template.name,"hp":int(template.hp)+4*(tower-1)+floor_index,"deck":deck,"attributes":attrs,"style":profile.style,"hint":profile.hint,"class":profile.hero}
 
 # Novos capitulos reaproveitam a arte, mas possuem nomes e baralhos de combate proprios.
+const TACTICAL_CARDS = {"warrior":["warrior_hammerfall","warrior_second_wind"],"mage":["mage_frost_seal","mage_astral_reading"],"hunter":["hunter_crippling_shot","hunter_reserve"],"samurai":["samurai_crosscut","samurai_stillness"],"renegade":["renegade_bloodbrand","renegade_dark_bargain"]}
+
 static func story_encounter(step: int,level_value: int) -> Dictionary:
  var scene: Dictionary = Campaign.scene(step)
  if scene.is_empty():
@@ -90,7 +92,39 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
  if legacy>=20 and legacy<28:
   var defensive: Array = ["samurai_flow","hunter_tripwire","mage_nullify","mage_unbind","hunter_discover","renegade_reflex","warrior_deflect","renegade_resolve"]
   replace_defensive(result,str(defensive[legacy-20]),specials)
+ add_tactical_cards(result,step,specials)
  return result
+
+# Expansao progressiva; preserva as especialidades e o tamanho do baralho.
+static func add_tactical_cards(result: Dictionary,step: int,specials: Array) -> void:
+ var chapter: int = Campaign.chapter(step)
+ var pool: Array = TACTICAL_CARDS[result["class"]]
+ var chosen: Array = pool.duplicate() if chapter>=7 else [pool[step%2]]
+ if chapter>=9:
+  chosen.append("quick_study" if step%2==0 else "silent_guard")
+ var protected_ids: Array = specials.duplicate()
+ protected_ids.append_array(["hunter_venom","hunter_antidote","samurai_tri_cut","samurai_meditation","mage_emberstorm","mage_purify","warrior_breaker","warrior_rally","action_mana","renegade_reap","renegade_ritual","ember_cut","samurai_flow","hunter_tripwire","mage_nullify","mage_unbind","hunter_discover","renegade_reflex","warrior_deflect","renegade_resolve"])
+ for id in chosen:
+  if not Catalog.allowed(id,result["class"]) or result.deck.count(id)>=Catalog.copy_limit(id):
+   continue
+  var card: Dictionary = Catalog.DATA[id]
+  var replaced: bool = false
+  for i in range(result.deck.size()-1,-1,-1):
+   var old_id: String = str(result.deck[i])
+   var old_card: Dictionary = Catalog.DATA[old_id]
+   if old_id==id or old_id in protected_ids:
+    continue
+   if old_card.type!=card.type and not (Catalog.is_offensive(old_card) and Catalog.is_offensive(card)):
+    continue
+   result.deck[i] = id
+   replaced = true
+   break
+  if not replaced and card.type=="action":
+   for i in range(result.deck.size()-1,-1,-1):
+    if result.deck[i] not in protected_ids and Catalog.DATA[result.deck[i]].type=="reaction":
+     result.deck[i] = id
+     break
+  protected_ids.append(id)
 
 static func replace_specialty(result: Dictionary,new_id: String) -> void:
  if not Catalog.allowed(new_id,result["class"]) or result.deck.count(new_id)>=Catalog.copy_limit(new_id):

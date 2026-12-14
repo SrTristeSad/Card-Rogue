@@ -649,6 +649,13 @@ func test_campaign_data() -> void:
   for level_value in [1,5,25]:
    var encounter: Dictionary = Tower.story_encounter(i,level_value)
    check(not encounter.is_empty() and Catalog.valid_deck(encounter.deck,encounter["class"],collection),"baralho valido da historia "+str(i))
+   if i>=Campaign.PROLOGUE_TOTAL:
+    var pool: Array = Tower.TACTICAL_CARDS[encounter["class"]]
+    var chosen: Array = pool.duplicate() if number>=7 else [pool[i%2]]
+    if number>=9:
+     chosen.append("quick_study" if i%2==0 else "silent_guard")
+    for tactical_id in chosen:
+     check(encounter.deck.has(tactical_id),"carta tatica presente "+str(i)+" "+str(tactical_id))
    if Campaign.legacy_index(i)<0 or Campaign.legacy_index(i)>=28:
     for id_new in story.specialties:
      check(encounter.deck.has(id_new),"especialidade presente "+str(i)+" "+str(id_new))

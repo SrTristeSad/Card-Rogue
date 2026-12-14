@@ -790,6 +790,7 @@ func playback_events() -> void:
     await pause_visual(0.45)
    "action_draw":
     show_message(who+" comprou %d carta(s)." % int(event.amount))
+    show_impact(side,"+%d CARTA(S)" % int(event.amount),Color("94c9f4"))
     await pause_visual(0.15)
    "attack":
     var card: Dictionary = Catalog.DATA[event.id]
@@ -802,7 +803,8 @@ func playback_events() -> void:
     show_message(who+" revelou "+str(Catalog.DATA[event.id].name))
     await reveal_public_card(str(event.id),side)
     actor_act(side,"special")
-    show_impact(side,"REACAO",Color("d8bcff"))
+    var reaction_label: String = str({"shield":"BLOQUEIO","counter":"CONTRA-ATAQUE","heal":"RECUPERACAO","cancel":"ATAQUE CANCELADO","energy":"RECARGA","drain_energy":"DRENO","weaken":"DANO REDUZIDO"}.get(event.effect,"REACAO"))
+    show_impact(side,reaction_label,Color("d8bcff"))
     play_sfx("reaction")
     var reaction_fx: String = str({"shield":"shield","counter":"counter","heal":"heal","cancel":"counter","energy":"energy","drain_energy":"energy"}.get(event.effect,"shield"))
     if event.effect!="heal":
@@ -1450,7 +1452,7 @@ func status_vfx(id: String) -> String:
 
 func hit_vfx(event: Dictionary) -> String:
  var id: String = str(event.get("id",""))
- var mapping: Dictionary = {"fire":"fire","burning_bolt":"fire","venom_dart":"poison","bleeding_cut":"bleed","hunter_arrow":"arrow","renegade_fangs":"bleed","renegade_hunger":"bleed","siphon":"bleed","warrior_crush":"heavy","heavy":"heavy","shield_break":"heavy","arcane_barrage":"lightning","arcane_combo":"arcane","arcane":"arcane","ember_cut":"fire","toxic_combo":"poison","mage_emberstorm":"fire","renegade_reap":"bleed","hunter_venom":"poison","warrior_breaker":"heavy","samurai_tri_cut":"slash"}
+ var mapping: Dictionary = {"fire":"fire","burning_bolt":"fire","venom_dart":"poison","bleeding_cut":"bleed","hunter_arrow":"arrow","renegade_fangs":"bleed","renegade_hunger":"bleed","siphon":"bleed","warrior_crush":"heavy","heavy":"heavy","shield_break":"heavy","arcane_barrage":"lightning","arcane_combo":"arcane","arcane":"arcane","ember_cut":"fire","toxic_combo":"poison","mage_emberstorm":"fire","renegade_reap":"bleed","hunter_venom":"poison","warrior_breaker":"heavy","samurai_tri_cut":"slash","warrior_hammerfall":"heavy","hunter_crippling_shot":"arrow","samurai_crosscut":"slash","renegade_bloodbrand":"bleed"}
  return str(mapping.get(id,"counter" if event.get("school")=="counter" else ("arcane" if event.get("school")=="magic" else "slash")))
 
 func play_vfx(id: String,side: int,flipped: bool = false) -> void:
