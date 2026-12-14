@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.8
+# Card Rogue — 0.0.9
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -29,3 +29,6 @@ Uma sala de evento substitui um descanso na segunda ou terceira etapa, preservan
 
 ## 0.0.8
 Salvamento local em `user://expedition.save`, com versão de formato, gravação em arquivo temporário antes da substituição e validação dos dados. O menu permite continuar ou confirmar nova expedição. São preservados herói, vida, ouro, baralho, melhorias, maldições, relíquias, mapa, escolhas, mercador, eventos revelados, recompensas pendentes, estado do gerador aleatório e combate entre comandos completos (turno, inimigo, energia, bloqueio, sangramento, mão e pilhas). Fechar durante uma animação pode retornar ao último comando completo. Vitória final ou morte remove o salvamento; não há ressurgimento intencional. Conferência estática das integrações realizada, mas testes de leitura/gravação e execução no Godot ainda pendentes.
+
+## 0.0.9
+Inimigos com ciclos determinísticos de três ações anunciadas: Monstro de Sangue (ataques de 7 e 9, cura de até 6); Demônio (ataque de 10, escudo de 12, golpe de 18); Mago maligno fase 1 (ataque de 13, escudo de 10, golpe de 16), fase 2 (ataque de 15, dois golpes de 8, golpe de 21). A fase 2 começa no próximo turno após atingir metade da vida, preservando a ação já anunciada. Escudos absorvem dano direto e expiram antes da próxima ação inimiga; sangramento ignora escudos. Ataques duplos consomem bloqueio a cada golpe. O salvamento formato 2 guarda fase, escudo e ação; formato 1 é migrado mantendo o ataque anteriormente anunciado até o próximo turno. Valores provisórios. Revisão estática e simulação isolada das fórmulas de dano realizadas; execução, animação e migração no Godot ainda não testadas.
