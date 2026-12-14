@@ -13,6 +13,12 @@ const ARENA_FORGE = preload("res://assets/arenas/forge.svg")
 const ARENA_SANCTUM = preload("res://assets/arenas/sanctum.svg")
 var atmosphere_time: float = 0.0
 var atmosphere_refresh: float = 0.0
+const SETTINGS_PATH = "user://settings.cfg"
+var fps_limit: int = 60
+var ambient_particles: bool = true
+var card_motion: bool = true
+var settings_return: String = "menu"
+var settings_notice: String = ""
 const GOLD = Color("dfbb77")
 const INK = Color("eae3d5")
 # Reliquias unicas, validas somente durante a expedicao.
@@ -141,6 +147,7 @@ var rng = RandomNumberGenerator.new()
 func _ready() -> void:
  rng.randomize()
  progress.load_profile()
+ load_settings()
  texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
  mouse_filter = Control.MOUSE_FILTER_IGNORE
  hud = Control.new()
@@ -167,7 +174,7 @@ func _process(delta: float) -> void:
   return
  atmosphere_time = fposmod(atmosphere_time + delta, 60.0)
  atmosphere_refresh += delta
- if atmosphere_refresh >= 0.08:
+ if atmosphere_refresh >= (0.08 if ambient_particles else 0.16):
   atmosphere_refresh = 0.0
   queue_redraw()
 
@@ -199,7 +206,7 @@ func _draw() -> void:
   if enemy_room(enemy_id) == "wizard" and boss_phase == 2:
    draw_rect(Rect2(0,0,1280,456),Color(0.55,0.10,0.19,0.12))
   # Particulas pequenas e discretas atras dos combatentes.
-  for i in range(28):
+  for i in range(28 if ambient_particles else 0):
    var speed: float = 8.0 + float(i%5)*2.0
    var x: float = fposmod(float(i*173)+sin(atmosphere_time*0.7+float(i))*20.0,1280.0)
    var y: float = 55.0+fposmod(float(i*59)-atmosphere_time*speed,260.0)
@@ -276,7 +283,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Prototipo 0.0.18  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.19  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -286,7 +293,8 @@ func show_menu() -> void:
   button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),show_hero_selection)
  if not save_error.is_empty():
   centered(modal,save_error,Vector2(100,500),Vector2(1080,40),18,Color("f2a58c"))
- button(modal,"Perfil | Nivel %d" % progress.level(),Vector2(460,545),Vector2(360,52),open_progress.bind("menu"))
+ button(modal,"Perfil | Nivel %d" % progress.level(),Vector2(260,545),Vector2(360,52),open_progress.bind("menu"))
+ button(modal,"Configuracoes",Vector2(660,545),Vector2(360,52),open_settings.bind("menu"))
  centered(modal,"PC / Android  -  toque ou clique nas cartas",Vector2(100,635),Vector2(1080,40),18)
  queue_redraw()
 
@@ -436,6 +444,7 @@ func show_route() -> void:
  clear_ui(hand_ui)
  remove_actors()
  panel("Mapa da expedicao", "Vida %d/%d   |   Ouro %d   |   Baralho: %d cartas" % [hp,max_hp,gold,deck.size()])
+ button(modal,"Configuracoes",Vector2(65,30),Vector2(270,50),open_settings.bind("route"))
  button(modal,"Pocoes %d/%d" % [potions.size(),POTION_CAPACITY],Vector2(945,30),Vector2(270,50),open_potion_inventory)
  var node_width: float = minf(210.0,route_column_width()-14.0)
  for column in range(route_rows.size()):
@@ -744,9 +753,9 @@ func relic_strip(parent: Node, at: Vector2) -> void:
   var id: String = relics[i]
   var data: Dictionary = RELICS[id]
   var item = Button.new()
-  item.text = data["name"]
-  item.tooltip_text = data["desc"]
   var slot_width: float = minf(205.0,(1280.0-at.x-155.0)/float(relics.size()))
+  item.text = str(data["name"]) if slot_width>=155.0 else "Rel. %d" % (i+1)
+  item.tooltip_text = str(data["name"]) + "\n" + str(data["desc"])
   item.position = at + Vector2(130+i*slot_width,0)
   item.size = Vector2(slot_width-6.0,32)
   item.add_theme_font_size_override("font_size",14 if slot_width<185.0 else 15)
@@ -768,7 +777,7 @@ func show_relic_hint(parent: Node, id: String, at: Vector2) -> void:
  hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
  hint.add_theme_stylebox_override("panel",style(Color("202632"),GOLD))
  parent.add_child(hint)
- var description: Label = centered(hint,RELICS[id]["desc"],Vector2(8,0),Vector2(614,48),16)
+ var description: Label = centered(hint,"%s: %s" % [RELICS[id]["name"],RELICS[id]["desc"]],Vector2(8,0),Vector2(614,48),15)
  description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  var fade: Tween = hint.create_tween()
@@ -945,7 +954,7 @@ func refresh() -> void:
  if enemy_weak > 0:
   centered(hud,"Fraqueza: -%d por golpe" % enemy_weak,Vector2(805,152),Vector2(330,30),17,Color("e396ac"))
  label(hud,"ENERGIA",Vector2(25,487),Vector2(140,30),20,GOLD)
- label(hud,"%d / %d" % [energy,turn_energy()],Vector2(25,518),Vector2(140,55),36)
+ label(hud,("%d / %d" % [energy,turn_energy()]) if energy<=turn_energy() else ("%d (+%d)" % [energy,energy-turn_energy()]),Vector2(25,518),Vector2(140,55),30)
  var deck_button: Button = button(hud,"Baralho: %d" % deck.size(),Vector2(20,579),Vector2(140,38),open_inspection.bind("deck"))
  var draw_button: Button = button(hud,"Compra: %d" % draw_pile.size(),Vector2(20,623),Vector2(140,38),open_inspection.bind("draw"))
  var discard_button: Button = button(hud,"Descarte: %d" % discard.size(),Vector2(20,667),Vector2(140,38),open_inspection.bind("discard"))
@@ -964,7 +973,7 @@ func refresh() -> void:
  var start_x: float = (1280.0-width)/2.0
  for i in range(hand.size()):
   var item: Button = make_card(hand_ui,hand[i],Vector2(start_x+i*spacing,477),play_card.bind(i),busy or card_data(hand[i])["cost"]>energy)
-  if not busy and i >= hand.size()-pending_draw_visual:
+  if card_motion and not busy and i >= hand.size()-pending_draw_visual:
    var target_alpha: float = item.modulate.a
    item.modulate.a = 0.0
    item.create_tween().tween_property(item,"modulate:a",target_alpha,0.20).set_delay(float(i-maxi(0,hand.size()-pending_draw_visual))*0.045)
@@ -1527,6 +1536,7 @@ func read_checkpoint() -> Dictionary:
   save_error = "Nao foi possivel abrir o salvamento."
   return {}
  if file.get_length() > 1048576:
+  file.close()
   save_error = "Salvamento invalido."
   return {}
  var raw: Variant = file.get_var(false)
@@ -1724,7 +1734,7 @@ func show_inspection() -> void:
 
 # Cartas viradas voam ate a pilha de descarte; nao participam da logica.
 func animate_discard(count: int) -> void:
- if count <= 0:
+ if count <= 0 or not card_motion:
   return
  var spacing: float = minf(145.0,(924.0-132.0)/float(maxi(1,count-1)))
  var start_x: float = (1280.0-(132.0+spacing*float(maxi(0,count-1))))/2.0
@@ -1897,3 +1907,104 @@ func show_progress() -> void:
   centered(modal,progress.error_message,Vector2(100,590),Vector2(1080,35),17,Color("f2a58c"))
  button(modal,"Voltar",Vector2(490,635),Vector2(300,55),leave_progress)
  queue_redraw()
+
+
+# Configuracoes locais nao alteram RNG, economia ou salvamento da expedicao.
+func load_settings() -> void:
+ var config = ConfigFile.new()
+ if config.load(SETTINGS_PATH) == OK:
+  var stored_fps: Variant = config.get_value("video","fps",60)
+  if stored_fps is int and stored_fps in [30,60]:
+   fps_limit = stored_fps
+  var stored_particles: Variant = config.get_value("video","particles",true)
+  if stored_particles is bool:
+   ambient_particles = stored_particles
+  var stored_motion: Variant = config.get_value("video","card_motion",true)
+  if stored_motion is bool:
+   card_motion = stored_motion
+ Engine.max_fps = fps_limit
+
+func save_settings() -> void:
+ var config = ConfigFile.new()
+ config.set_value("video","fps",fps_limit)
+ config.set_value("video","particles",ambient_particles)
+ config.set_value("video","card_motion",card_motion)
+ Engine.max_fps = fps_limit
+ settings_notice = "Configuracoes salvas." if config.save(SETTINGS_PATH)==OK else "Configuracoes aplicadas, mas nao foi possivel gravar."
+ queue_redraw()
+
+func open_settings(destination: String) -> void:
+ if phase not in ["menu","route"] or inspector.get_child_count()>0:
+  return
+ settings_return = destination
+ settings_notice = ""
+ show_settings()
+
+func toggle_setting(key: String) -> void:
+ if phase != "settings":
+  return
+ match key:
+  "fps": fps_limit = 30 if fps_limit == 60 else 60
+  "particles": ambient_particles = not ambient_particles
+  "card_motion": card_motion = not card_motion
+  _: return
+ save_settings()
+ show_settings()
+
+func set_economy_mode() -> void:
+ if phase != "settings":
+  return
+ fps_limit = 30
+ ambient_particles = false
+ card_motion = false
+ save_settings()
+ show_settings()
+
+func leave_settings() -> void:
+ if settings_return == "route":
+  show_route()
+ else:
+  show_menu()
+
+func show_settings() -> void:
+ phase = "settings"
+ panel("Configuracoes","Desempenho e conforto visual")
+ var entries: Array = [
+  ["Limite de quadros","%d FPS" % fps_limit,"fps"],
+  ["Particulas ambientais","Ligadas" if ambient_particles else "Desligadas","particles"],
+  ["Animacoes de compra e descarte","Ligadas" if card_motion else "Desligadas","card_motion"]
+ ]
+ for i in range(entries.size()):
+  var row: Array = entries[i]
+  label(modal,row[0],Vector2(235,255+i*72),Vector2(590,52),22)
+  button(modal,row[1],Vector2(825,249+i*72),Vector2(220,52),toggle_setting.bind(row[2]))
+ button(modal,"Modo economico",Vector2(430,486),Vector2(420,56),set_economy_mode)
+ centered(modal,settings_notice,Vector2(100,552),Vector2(1080,35),17)
+ button(modal,"Voltar",Vector2(490,620),Vector2(300,55),leave_settings)
+ queue_redraw()
+
+# Escape e o botao Voltar do Android fecham a camada atual, sem jogar cartas.
+func _unhandled_key_input(event: InputEvent) -> void:
+ if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+  handle_back()
+  get_viewport().set_input_as_handled()
+
+func _notification(what: int) -> void:
+ if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(inspector):
+  handle_back()
+
+func handle_back() -> void:
+ if inspector.get_child_count()>0:
+  close_inspection()
+  return
+ if phase == "combat" and busy:
+  return
+ match phase:
+  "settings": leave_settings()
+  "profile": leave_progress()
+  "hero_selection", "confirm_new", "finished": show_menu()
+  "shop": leave_shop()
+  "route", "combat", "reward", "event", "event_result": save_and_menu()
+  "menu":
+   if OS.get_name()=="Android":
+    get_tree().quit()
