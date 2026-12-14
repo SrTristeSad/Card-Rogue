@@ -51,6 +51,7 @@ static func search(hand: Array, energy: int, attacked: bool, field: Array, own: 
   if reaction:
    next_field.append({"id":id,"remaining":card.duration})
   var next_own: Dictionary = own.duplicate(true)
+  var next_enemy: Dictionary = enemy.duplicate(true)
   var next_energy: int = energy-cost
   if is_action:
    next_own.action_used = true
@@ -63,10 +64,12 @@ static func search(hand: Array, energy: int, attacked: bool, field: Array, own: 
      next_own.statuses.erase(effect)
    elif card.effect=="energy":
     next_energy = mini(int(own.cap),next_energy+int(card.value))
+   elif card.effect=="dispel":
+    next_enemy.field_count = maxi(0,int(enemy.field_count)-int(card.value))
   elif Catalog.is_offensive(card):
    next_own.focus = 0
   next_own.energy = next_energy
-  var follow: Dictionary = search(remaining,next_energy,attacked or Catalog.is_offensive(card),next_field,next_own,enemy,depth+1)
+  var follow: Dictionary = search(remaining,next_energy,attacked or Catalog.is_offensive(card),next_field,next_own,next_enemy,depth+1)
   var total: float = score+float(follow.score)*0.90
   if total>float(best.score)+0.001:
    best = {"index":i,"score":total}
@@ -135,6 +138,7 @@ static func reaction_score(card: Dictionary,id: String,field: Array,own: Diction
   "energy": value = minf(value,maxf(0.0,float(own.cap)-float(own.energy)+float(card.cost)))*2.4
   "drain_energy": value = minf(value,maxf(0.0,float(enemy.energy)+3.0-2.0))*2.6
   "cancel": value = 17.0*urgency
+  "weaken": value = minf(20.0,value)*urgency
  var score: float = value*exposure*0.85*weight(own,str(card.effect))
  for entry in field:
   var prepared: Dictionary = Catalog.DATA[entry.id]
@@ -184,6 +188,7 @@ static func action_score(card: Dictionary,own: Dictionary,enemy: Dictionary,hand
   "draw": return float(mini(int(own.draw_count),mini(int(card.value),8-hand.size())))*3.1
   "focus": return float(card.value)*0.85 if int(own.get("focus",0))<int(card.value) and not attacked else 0.0
   "energy": return 1.4*float(mini(int(card.value),int(own.cap)-int(own.energy)+int(card.cost)))
+  "dispel": return float(mini(int(enemy.field_count),int(card.value)))*6.0
   "cleanse":
    var saved: float = 0.0
    for effect in Catalog.cleanse_order(own.statuses,int(card.value)):
