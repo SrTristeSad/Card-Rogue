@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.52
+# Card Rogue — 0.0.53
 
 RPG offline de cartas, em Godot 4.3 / GDScript, renderizador Compatibility, paisagem 1280x720. Somente o modo atual de campeoes e campanha permanece ativo. A expedicao antiga e seus scripts exclusivos foram removidos do repositorio; o historico permanece no Git.
 
@@ -98,3 +98,6 @@ Se houver erro, preserve import.log e duel.log para diagnostico. O teste aprovad
 
 ## 0.0.52 — Identidade visual da campanha
 Sete capitulos com sete cenarios distintos. Os quatro novos fundos SVG originais e editaveis (Muralha de bronze, Sala do trono, Cidade invertida, Mosteiro das cinzas) estao no repositorio, sem dependencia de novo pacote. Fundos preservam proporcao e alinhamento ao piso, com recorte vertical quando necessario. Arena de combate passa a 156 unidades logicas de altura; sprites maiores, sombras e tonalidades discretas para inimigos avancados, chefes e minichefes em escala diferenciada. A apresentacao da historia separa narrativa e resumo anterior do painel de adversario, estrategia, poder e recompensa quando aplicavel. Ao retomar a campanha, recupera a consequencia da ultima vitoria do checkpoint existente. Campanha, cartas, regras, controles e formato do save preservados. Verificacao estrutural dos sete SVG e do mapeamento dos capitulos realizada; testes de carregamento, proporcao e resumo adicionados. A execucao 49381837987 de 0.0.51 falhou e nao retornou jobs pelo conector. Godot ausente no ambiente; aparencia e funcionamento em PC/Android ainda nao verificados em execucao.
+
+## 0.0.53 — Coracao da montanha e limiar do vazio
+36 confrontos em nove capitulos. Oito novas cenas continuam a historia da primeira coroa, com dois chefes e quatro minichefes novos; cada encontro possui perfil tatico, especialidades e consequencia narrativa. Dois novos cenarios SVG originais no repositorio: mountain_core e void_prison. Recompensas de primeira vitoria dos capitulos VIII e IX: Quebrar ritmo e Desarmar armadilha, ou ouro no limite de copias. A tabela defensiva antiga ficou limitada aos indices 20 a 27; os novos encontros usam os dados de especialidade da cena. Preserva 72 cartas, regras, PC/Android e saves v7; quem venceu 28 duelos continua no 29. Conferencia estrutural por simulacao de 108 baralhos em niveis 1, 5 e 25, incluindo 24 variantes novas, e de nove cenarios referenciados. Testes de regressao ampliados; o workflow anterior 49382867398 falhou, causa ainda nao confirmada. Godot e Android nao validados em execucao. Sprites reaproveitados; a historia ainda nao atingiu a meta de 100 duelos.
