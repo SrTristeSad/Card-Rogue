@@ -78,7 +78,7 @@ func valid_profile(raw: Variant) -> bool:
     return false
  if not Missions.valid(raw.get("stats"),raw.get("claimed_missions")):
   return false
- if not raw.get("campaign_step") is int or raw.campaign_step<0 or raw.campaign_step>Campaign.TOTAL or floori(float(raw.campaign_step)/4.0)>int(raw.tower_cleared):
+ if not raw.get("campaign_step") is int or raw.campaign_step<0 or raw.campaign_step>Campaign.TOTAL or mini(TOWER_COUNT,floori(float(raw.campaign_step)/4.0))>int(raw.tower_cleared):
   return false
  var seen: Array[String] = []
  for entry in raw.slots:
@@ -225,10 +225,12 @@ func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligib
   return -1
  if challenge_won and (not won or tower<1 or floor_index!=3 or tower>int(data.tower_cleared)):
   return -1
- if campaign_index!=-1 and (campaign_index<0 or campaign_index>=Campaign.TOTAL or campaign_index!=int(data.campaign_step) or tower!=Campaign.chapter(campaign_index) or floor_index!=Campaign.floor_index(campaign_index) or challenge_won):
+ if campaign_index!=-1 and (campaign_index<0 or campaign_index>=Campaign.TOTAL or campaign_index!=int(data.campaign_step) or tower!=Campaign.reward_tower(campaign_index) or floor_index!=Campaign.reward_floor(campaign_index) or challenge_won):
   return -1
  var awards: Array[String] = []
  var earned: int = (40+15*tower+(30 if floor_index==3 else 0)) if won else (10 if eligible_loss else 0)
+ if won and campaign_index>=0:
+  earned = Campaign.experience(campaign_index)
  earned = mini(earned,threshold(MAX_LEVEL)-int(entry.xp))
  var next: Dictionary = data.duplicate(true)
  next.slots[slot].xp += earned
@@ -255,6 +257,7 @@ func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligib
     gold_gain += grant_card(next,str(CHALLENGE_REWARDS[tower]),awards)+100*tower
  if won and campaign_index>=0:
   next.campaign_step = campaign_index+1
+  gold_gain += Campaign.gold_bonus(campaign_index)
  next.gold = mini(MAX_GOLD,int(next.gold)+gold_gain)
  if not write_profile(next):
   return -1
