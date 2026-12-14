@@ -28,6 +28,7 @@ func run() -> void:
  test_tactics()
  test_playback_events()
  test_new_cards()
+ test_enemy_profiles()
  await test_lab_ui()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
@@ -405,3 +406,40 @@ func test_new_cards() -> void:
  for id in Tower.MONSTERS:
   var encounter: Dictionary = Tower.encounter(3,id,1,10)
   check(encounter.deck.size()==20,"baralho avancado de monstro "+id)
+
+func test_enemy_profiles() -> void:
+ check(Tower.PROFILES.size()==12,"doze perfis de adversarios")
+ var signatures: Dictionary = {}
+ var collection: Dictionary = {}
+ for id in Catalog.DATA:
+  collection[id] = Catalog.copy_limit(id)
+ for key in Tower.PROFILES:
+  var spec: Dictionary = Tower.PROFILES[key]
+  var sorted: Array = spec.deck.duplicate()
+  sorted.sort()
+  var signature: String = str(sorted)
+  check(not signatures.has(signature),"baralho exclusivo do adversario "+key)
+  signatures[signature] = true
+  check(AI.STYLES.has(spec.style),"estilo valido "+key)
+  check(Catalog.valid_deck(spec.deck,spec.hero,collection),"baralho base valido "+key)
+ for tower in range(1,4):
+  for id in Tower.MONSTERS.keys()+["boss"]:
+   var floor_index: int = 3 if id=="boss" else 0
+   for level_value in [1,5,25]:
+    var encounter: Dictionary = Tower.encounter(tower,id,floor_index,level_value)
+    check(Catalog.valid_deck(encounter.deck,encounter["class"],collection),"baralho escalonado "+id)
+    var game = DuelEngine.new()
+    game.setup(Catalog.DECKS.warrior,encounter.deck,42,72,encounter.hp,{},encounter.attributes)
+    game.end_turn(0)
+    var choice: int = AI.choose(game.view_for(1),encounter.style)
+    check(choice==-1 or game.invalid_reason(1,choice).is_empty(),"jogada legal do perfil "+id)
+ var game = fixture()
+ game.sides[0].hand = ["guard","heavy","strike"]
+ game.sides[0].energy = 3
+ game.sides[1].hp = 6
+ for style in AI.STYLES:
+  check(AI.choose(game.view_for(0),style)==2,"finalizacao economica "+style)
+ game.sides[1].field = [{"id":"guard","remaining":1}]
+ var view: Dictionary = game.view_for(0)
+ check(AI.guaranteed_lethal(view.own,view.opponent)==-1,"reacao oculta impede certeza")
+ check(not view.own.has("weights"),"perfil nao altera estado publico")
