@@ -51,8 +51,8 @@ func draw(side: int) -> void:
  var s: Dictionary = sides[side]
  if s.draw.is_empty():
   s.fatigue += 1
-  damage(side,2*int(s.fatigue))
-  events.append({"type":"fatigue","side":side,"amount":2*int(s.fatigue)})
+  var dealt: int = damage(side,2*int(s.fatigue))
+  events.append({"type":"fatigue","side":side,"amount":dealt,"hp_after":s.hp})
  elif s.hand.size()>=HAND_LIMIT:
   s.discard.append(s.draw.pop_back())
   events.append({"type":"overflow","side":side})
@@ -133,31 +133,33 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
    continue
   target.field.remove_at(index)
   target.discard.append(entry.id)
-  events.append({"type":"reaction","side":defender,"id":entry.id})
+  events.append({"type":"reaction","side":defender,"id":entry.id,"effect":reaction.effect,"value":reaction.value})
   match reaction.effect:
    "shield": protection += int(reaction.value)
    "counter":
     var dealt: int = damage(attacker,int(reaction.value))
     target.damage_dealt += dealt
-    events.append({"type":"damage","side":attacker,"amount":dealt})
+    events.append({"type":"damage","side":attacker,"amount":dealt,"source":defender,"school":"counter","blocked":0,"hp_after":sides[attacker].hp,"hit":1,"hit_count":1})
    "heal":
     var healed: int = mini(int(target.max_hp)-int(target.hp),int(reaction.value))
     target.hp += healed
-    events.append({"type":"heal","side":defender,"amount":healed})
+    events.append({"type":"heal","side":defender,"amount":healed,"hp_after":target.hp})
    "cancel": cancelled = true
  if winner!=-1 or cancelled:
+  events.append({"type":"interrupted","side":attacker,"reason":"counter" if winner!=-1 else "dodge"})
   return
  var hits: Array = card.hits.duplicate()
  var critical: int = int(sides[attacker].bonuses.critical)
  if critical>0 and rng.randi_range(1,100)<=critical:
   hits[0] += floori(float(hits[0])*0.5)
   events.append({"type":"critical","side":attacker})
- for hit in hits:
-  var blocked: int = mini(protection,int(hit))
+ for i in range(hits.size()):
+  var hit: int = int(hits[i])
+  var blocked: int = mini(protection,hit)
   protection -= blocked
   var dealt: int = damage(defender,int(hit)-blocked)
   sides[attacker].damage_dealt += dealt
-  events.append({"type":"damage","side":defender,"amount":dealt,"blocked":blocked})
+  events.append({"type":"damage","side":defender,"amount":dealt,"blocked":blocked,"source":attacker,"school":card.school,"hp_after":target.hp,"hit":i+1,"hit_count":hits.size()})
   if winner!=-1:
    break
 
