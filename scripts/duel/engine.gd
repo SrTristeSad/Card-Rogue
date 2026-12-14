@@ -45,16 +45,17 @@ func make_side(deck: Array, life: int, attrs: Dictionary = {}) -> Dictionary:
   var temp = pile[i]
   pile[i] = pile[j]
   pile[j] = temp
- return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT+int(bonuses.capacity),"bonuses":bonuses,"damage_dealt":0,"attacked":false,"started":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
+ return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT+int(bonuses.capacity),"bonuses":bonuses,"damage_dealt":0,"attack_history":{"total":0,"heavy":0,"magic":0,"combo":0},"attacked":false,"started":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
 
 func draw(side: int) -> void:
  var s: Dictionary = sides[side]
- if s.hand.size()>=HAND_LIMIT:
-  return
  if s.draw.is_empty():
   s.fatigue += 1
   damage(side,2*int(s.fatigue))
   events.append({"type":"fatigue","side":side,"amount":2*int(s.fatigue)})
+ elif s.hand.size()>=HAND_LIMIT:
+  s.discard.append(s.draw.pop_back())
+  events.append({"type":"overflow","side":side})
  else:
   s.hand.append(s.draw.pop_back())
 
@@ -96,6 +97,13 @@ func play(side: int,index: int) -> bool:
   events.append({"type":"prepared","side":side})
  else:
   s.attacked = true
+  s.attack_history.total += 1
+  if int(card.level)>=2:
+   s.attack_history.heavy += 1
+  if card.school=="magic":
+   s.attack_history.magic += 1
+  if card.type=="combo":
+   s.attack_history.combo += 1
   s.discard.append(id)
   events.append({"type":"attack","side":side,"id":id,"cost":int(card.cost)})
   resolve_attack(side,card)
@@ -184,7 +192,7 @@ func end_turn(side: int) -> bool:
 func view_for(side: int) -> Dictionary:
  var own: Dictionary = sides[side]
  var opponent: Dictionary = sides[1-side]
- return {"active":active,"winner":winner,"round":round_number,"own":{"bonuses":own.bonuses.duplicate(),"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"draw_count":own.draw.size()},"opponent":{"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"field_count":opponent.field.size(),"draw_count":opponent.draw.size()}}
+ return {"active":active,"winner":winner,"round":round_number,"own":{"bonuses":own.bonuses.duplicate(),"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"draw_count":own.draw.size()},"opponent":{"attack_history":opponent.attack_history.duplicate(),"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"field_count":opponent.field.size(),"draw_count":opponent.draw.size()}}
 
 # A mesma formula serve para o texto da carta e a resolucao real.
 func effective_card(side: int,id: String) -> Dictionary:
