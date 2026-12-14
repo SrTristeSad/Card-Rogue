@@ -183,6 +183,14 @@ func test_collection() -> void:
   DirAccess.remove_absolute(profile.path+".tmp")
 
 func test_towers() -> void:
+ check(Tower.MONSTERS.size()==9,"nove modelos de monstros")
+ for id in ["eye","goblin","mushroom","skeleton"]:
+  var sample: Dictionary = Tower.encounter(1,id,0,25)
+  check(not sample.is_empty() and sample.deck.size()==20,"novo monstro "+id)
+  var total: int = 0
+  for point in sample.attributes.values():
+   total += int(point)
+  check(total<=24,"orcamento de atributos "+id)
  var profile = Champions.new()
  profile.path = "user://tower-test-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
  check(profile.data.unlocked==["warrior","mage"],"duas classes gratuitas")
