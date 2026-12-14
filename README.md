@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.20
+# Card Rogue — 0.0.21
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -68,3 +68,19 @@ Configurações locais de limite de 30/60 FPS, partículas ambientais e animaç�
 
 ## 0.0.20
 Áudio original sintetizado em `scripts/game_audio.gd`: três temas de quatro compassos (exploração 96 BPM/10 s, combate 120 BPM/8 s, chefe 132 BPM/aprox. 7,27 s) e seis efeitos curtos (carta, impacto, defesa, poção, vitória, derrota). Os eventos de notas são editáveis e os loops PCM mono de 16 kHz são sintetizados e armazenados em cache sob demanda, sem arquivos externos, sem consumo do RNG da expedição. Volume de música e efeitos independente, de 0 a 100%, salvo em `user://settings.cfg`. A lógica de combate e o formato do salvamento permanecem intactos. Teste automatizado ampliado para conferir duração, loop, pico, efeitos e persistência dos volumes. O workflow anterior (run 49225008432) reportou falha, porém a lista de jobs retornou vazia; causa não confirmada. Godot não está disponível no ambiente de desenvolvimento atual, e ainda não houve validação auditiva ou execução confirmada da nova versão. APK permanece pendente.
+
+
+## 0.0.21 — Preparação do APK de teste
+Preset Android Debug com package ID `com.srtristesad.cardrogue`, versão 0.0.21 (code 21), ARMv7 e ARM64, modo offline, sem solicitação de permissão de internet. Ícone original em SVG. O nome interno do projeto e o formato 5 de salvamento permanecem inalterados.
+
+### Exportação no Windows
+1. Instale Godot 4.3 e os templates correspondentes em Editor > Manage Export Templates.
+2. Instale OpenJDK 17 e o Android SDK conforme a [documentação do Godot 4.3](https://docs.godotengine.org/en/4.3/tutorials/export/exporting_for_android.html).
+3. Configure os caminhos Java SDK Path e Android SDK Path no Editor Settings > Export > Android. Configure o keystore de depuração, se solicitado. Não salve credenciais no repositório.
+4. Execute `tools\exportar_android.bat "C:\caminho\Godot_v4.3-stable_win64_console.exe"` a partir da pasta do projeto, ou arraste o executável de console sobre o BAT.
+5. Se a exportação terminar com sucesso, o arquivo ficará em `export/CardRogue-debug.apk`. Em caso de falha, consulte `export/import.log` e `export/android.log`.
+
+A exportação de debug serve para instalação e teste privado, não para publicação comercial. Não é um APK pronto nem um AAB para Play Store. O SDK-alvo e a assinatura de produção deverão ser revistos antes da publicação. Mantenha os assets privados e não distribua os arquivos de arte isoladamente.
+
+### Diagnóstico
+O workflow de testes ganhou limite explícito de importação e preservação dos logs, mesmo quando a execução falhar depois de iniciar o job. O teste de áudio agora lê o PCM uma única vez por faixa. Runs 49225333236 e 49225337344 retornaram falha e lista de jobs vazia; não foi possível identificar a causa. Não há Godot nem Android SDK no ambiente atual e o download do motor falhou por DNS. APK não gerado; execução e instalação ainda não verificadas.
