@@ -35,6 +35,7 @@ func run() -> void:
  test_missions()
  test_actions_and_status()
  test_tactical_expansion()
+ test_boss_powers()
  test_campaign_data()
  await test_campaign_flow()
  await test_lab_ui()
@@ -578,7 +579,7 @@ func test_actions_and_status() -> void:
 
 
 func test_campaign_data() -> void:
- check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==20 and Campaign.CHAPTERS.size()==5,"vinte cenas da campanha")
+ check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==28 and Campaign.CHAPTERS.size()==7,"vinte e oito cenas da campanha")
  var seen: Array = []
  var collection: Dictionary = {}
  for id in Catalog.DATA:
@@ -641,6 +642,7 @@ func test_campaign_flow() -> void:
   check(lab.profile.data.campaign_step==i+1,"avanco atomico da campanha "+str(i))
   lab.next_campaign_scene()
  check(lab.screen_mode=="ending" and lab.profile.data.tower_cleared==3 and lab.profile.data.unlocked.has("renegade"),"final e desbloqueio")
+ check(lab.profile.data.collection.get("action_cleanse",0)==1 and lab.profile.data.collection.get("action_mana",0)==1,"cartas dos novos capitulos")
  var legacy: Dictionary = lab.profile.data.duplicate(true)
  legacy.version = 6
  legacy.erase("campaign_step")
@@ -700,3 +702,56 @@ func test_tactical_expansion() -> void:
  game.sides[0].statuses.clear()
  check(AI.choose(game.view_for(0))==-1,"IA nao gasta purificacao vazia")
  check(not Catalog.allowed("mage_emberstorm","warrior") and Catalog.allowed("mage_emberstorm","mage"),"especializacao preservada")
+
+func test_boss_powers() -> void:
+ var bosses: int = 0
+ var minis: int = 0
+ for step in range(Campaign.TOTAL):
+  if Campaign.rank(step)=="CHEFE":
+   bosses += 1
+  elif Campaign.rank(step)=="MINICHEFE":
+   minis += 1
+  var spec: Dictionary = Campaign.power(step)
+  if not spec.is_empty():
+   check(not Campaign.power_description(spec).is_empty(),"poder anunciado")
+ check(bosses==7 and minis==4,"sete chefes e quatro minichefes")
+ var game = fixture()
+ game.enemy_power = Campaign.power(3)
+ game.sides[1].hp = 37
+ game.end_turn(0)
+ check(not game.enemy_power_used and game.sides[1].focus==0,"acima de metade nao ativa")
+ game.end_turn(1)
+ game.sides[1].hp = 36
+ game.end_turn(0)
+ check(game.enemy_power_used and game.sides[1].focus==5 and not game.sides[1].attacked,"foco ativa no turno do chefe")
+ game.sides[1].hand = ["strike","strike"]
+ check(game.play(1,0) and game.sides[0].hp==60 and not game.play(1,0),"poder nao concede ataque extra")
+ game.end_turn(1)
+ game.end_turn(0)
+ check(game.sides[1].focus==0,"poder nao se repete")
+ game = fixture()
+ game.enemy_power = Campaign.power(7)
+ game.sides[1].hp = 36
+ game.sides[1].energy = 8
+ game.end_turn(0)
+ check(game.enemy_power_used and game.sides[1].energy==9,"recarga respeita capacidade")
+ game = fixture()
+ game.enemy_power = Campaign.power(11)
+ game.sides[1].hp = 36
+ game.end_turn(0)
+ check(game.enemy_power_used and game.sides[1].hp==46,"cura do chefe")
+ game = fixture()
+ game.enemy_power = Campaign.power(19)
+ game.sides[1].hp = 36
+ game.end_turn(0)
+ check(not game.enemy_power_used,"purificacao espera efeito")
+ game.end_turn(1)
+ game.sides[1].statuses = {"poison":{"damage":4,"remaining":2,"source":0}}
+ game.end_turn(0)
+ check(game.enemy_power_used and game.sides[1].statuses.is_empty() and game.sides[1].hp==32,"purificacao apos pulso de dano")
+ game = fixture()
+ game.enemy_power = Campaign.power(11)
+ game.sides[1].hp = 1
+ game.sides[1].statuses = {"poison":{"damage":4,"remaining":2,"source":0}}
+ game.end_turn(0)
+ check(game.winner==0 and not game.enemy_power_used,"poder nao ressuscita derrotado")
