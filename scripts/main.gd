@@ -21,6 +21,9 @@ const SETTINGS_PATH = "user://settings.cfg"
 var fps_limit: int = 60
 var ambient_particles: bool = true
 var card_motion: bool = true
+var confirm_cards: bool = OS.get_name() == "Android" or OS.get_name() == "iOS"
+var preview_index: int = -1
+var preview_card_id: String = ""
 var settings_return: String = "menu"
 var settings_notice: String = ""
 const GOLD = Color("dfbb77")
@@ -298,7 +301,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.24  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.25  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -1000,7 +1003,11 @@ func refresh() -> void:
  var width: float = 132.0+spacing*float(maxi(0,hand.size()-1))
  var start_x: float = (1280.0-width)/2.0
  for i in range(hand.size()):
-  var item: Button = make_card(hand_ui,hand[i],Vector2(start_x+i*spacing,477),play_card.bind(i),busy or card_data(hand[i])["cost"]>energy)
+  var affordable: bool = card_data(hand[i])["cost"]<=energy and card_data(hand[i])["kind"]!="curse"
+  var action: Callable = open_card_preview.bind(i) if confirm_cards else play_card.bind(i)
+  var item: Button = make_card(hand_ui,hand[i],Vector2(start_x+i*spacing,477),action,busy or (not confirm_cards and not affordable),false,confirm_cards)
+  if confirm_cards and not affordable:
+   item.modulate = Color(0.68,0.68,0.68)
   if card_motion and not busy and i >= hand.size()-pending_draw_visual:
    var target_alpha: float = item.modulate.a
    item.modulate.a = 0.0
@@ -1008,13 +1015,13 @@ func refresh() -> void:
  if not busy:
   pending_draw_visual = 0
 
-func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disabled: bool = false, preview_only: bool = false) -> Button:
+func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disabled: bool = false, preview_only: bool = false, allow_curse_preview: bool = false) -> Button:
  var data: Dictionary = card_data(id)
  var b = Button.new()
  b.position = pos
  b.size = Vector2(132,222)
  b.flat = true
- b.disabled = disabled or data.kind == "curse" or preview_only
+ b.disabled = disabled or (data.kind == "curse" and not allow_curse_preview) or preview_only
  b.tooltip_text = "%s\n%s" % [data.name,data.desc] if data.kind == "curse" else "%s (%d energia)\n%s" % [data.name,data.cost,data.desc]
  if callback.is_valid() and not preview_only:
   b.pressed.connect(callback)
@@ -1064,7 +1071,7 @@ func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disab
  centered(rarity_badge,card_rarity(id).to_upper(),Vector2.ZERO,Vector2(104,18),10,rarity_color(id))
  if disabled and not preview_only:
   b.modulate = Color(0.57,0.57,0.57)
- elif not b.disabled:
+ elif not b.disabled and OS.get_name() not in ["Android","iOS"]:
   b.mouse_entered.connect(func(): b.position.y = pos.y-8)
   b.mouse_exited.connect(func(): b.position.y = pos.y)
  return b
@@ -1775,6 +1782,8 @@ func open_inspection(source: String) -> void:
  show_inspection()
 
 func close_inspection() -> void:
+ preview_index = -1
+ preview_card_id = ""
  clear_ui(inspector)
  hud.show()
  hand_ui.show()
@@ -2026,6 +2035,9 @@ func load_settings() -> void:
   var stored_motion: Variant = config.get_value("video","card_motion",true)
   if stored_motion is bool:
    card_motion = stored_motion
+  var stored_confirm: Variant = config.get_value("controls","confirm_cards",confirm_cards)
+  if stored_confirm is bool:
+   confirm_cards = stored_confirm
   var stored_music: Variant = config.get_value("audio","music",45)
   if stored_music is int:
    music_volume = clampi(stored_music,0,100)
@@ -2040,6 +2052,7 @@ func save_settings() -> void:
  config.set_value("video","fps",fps_limit)
  config.set_value("video","particles",ambient_particles)
  config.set_value("video","card_motion",card_motion)
+ config.set_value("controls","confirm_cards",confirm_cards)
  config.set_value("audio","music",music_volume)
  config.set_value("audio","effects",effects_volume)
  game_audio.set_volumes(music_volume,effects_volume)
@@ -2061,6 +2074,7 @@ func toggle_setting(key: String) -> void:
   "fps": fps_limit = 30 if fps_limit == 60 else 60
   "particles": ambient_particles = not ambient_particles
   "card_motion": card_motion = not card_motion
+  "confirm_cards": confirm_cards = not confirm_cards
   _: return
  save_settings()
  show_settings()
@@ -2100,21 +2114,22 @@ func show_settings() -> void:
  var entries: Array = [
   ["Limite de quadros","%d FPS" % fps_limit,"fps"],
   ["Particulas ambientais","Ligadas" if ambient_particles else "Desligadas","particles"],
-  ["Animacoes de compra e descarte","Ligadas" if card_motion else "Desligadas","card_motion"]
+  ["Animacoes de compra e descarte","Ligadas" if card_motion else "Desligadas","card_motion"],
+  ["Confirmar carta antes de jogar","Sim" if confirm_cards else "Nao","confirm_cards"]
  ]
  for i in range(entries.size()):
   var row: Array = entries[i]
-  label(modal,row[0],Vector2(235,224+i*55),Vector2(590,44),20)
-  button(modal,row[1],Vector2(825,224+i*55),Vector2(220,44),toggle_setting.bind(row[2]))
+  label(modal,row[0],Vector2(235,218+i*48),Vector2(590,42),20)
+  button(modal,row[1],Vector2(825,218+i*48),Vector2(220,42),toggle_setting.bind(row[2]))
  for i in range(2):
   var channel: String = "music" if i==0 else "effects"
   var volume: int = music_volume if i==0 else effects_volume
-  var y: float = 389.0+i*55.0
+  var y: float = 410.0+i*48.0
   label(modal,"Volume da musica" if i==0 else "Volume dos efeitos",Vector2(235,y),Vector2(590,44),20)
   button(modal,"-",Vector2(825,y),Vector2(48,44),adjust_volume.bind(channel,-10))
   centered(modal,"%d%%" % volume,Vector2(878,y),Vector2(110,44),20,GOLD)
   button(modal,"+",Vector2(997,y),Vector2(48,44),adjust_volume.bind(channel,10))
- button(modal,"Modo economico",Vector2(430,508),Vector2(420,48),set_economy_mode)
+ button(modal,"Modo economico",Vector2(430,510),Vector2(420,48),set_economy_mode)
  centered(modal,settings_notice,Vector2(100,568),Vector2(1080,35),17)
  button(modal,"Voltar",Vector2(490,620),Vector2(300,55),leave_settings)
  queue_redraw()
@@ -2156,3 +2171,77 @@ func retry_profile_result(won: bool) -> void:
  # Reconstroi a tela sem conceder XP novamente.
  phase = "result_retry"
  finish_run(won)
+
+
+# Consulta ampliada da mao. Nao consome energia, cartas nem RNG.
+func open_card_preview(index: int) -> void:
+ if phase != "combat" or busy or inspector.get_child_count()>0:
+  return
+ if index<0 or index>=hand.size():
+  return
+ preview_index = index
+ preview_card_id = str(hand[index])
+ hud.hide()
+ hand_ui.hide()
+ modal.hide()
+ show_card_preview()
+
+func show_card_preview() -> void:
+ if phase!="combat" or busy or preview_index<0 or preview_index>=hand.size() or hand[preview_index]!=preview_card_id:
+  close_inspection()
+  return
+ clear_ui(inspector)
+ var cover = ColorRect.new()
+ cover.name = "CardPreview"
+ cover.size = Vector2(1280,720)
+ cover.color = Color(0.035,0.045,0.07,0.98)
+ cover.mouse_filter = Control.MOUSE_FILTER_STOP
+ inspector.add_child(cover)
+ var data: Dictionary = card_data(preview_card_id)
+ centered(cover,"Carta %d de %d" % [preview_index+1,hand.size()],Vector2(100,38),Vector2(1080,42),26,GOLD)
+ var card: Button = make_card(cover,preview_card_id,Vector2(145,145),Callable(),false,true)
+ card.scale = Vector2(2.0,2.0)
+ var heading: Label = centered(cover,data.name,Vector2(475,140),Vector2(650,64),36,GOLD)
+ heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ centered(cover,card_rarity(preview_card_id),Vector2(475,210),Vector2(650,36),22,rarity_color(preview_card_id))
+ var details: Label = centered(cover,data.desc,Vector2(485,258),Vector2(630,150),30)
+ details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ details.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ var allowed: bool = data.kind!="curse" and int(data.cost)<=energy
+ var explanation: String = "Energia: %d / Custo: %d" % [energy,data.cost]
+ if data.kind=="curse":
+  explanation = "Esta carta nao pode ser jogada."
+ elif not allowed:
+  explanation = "Energia insuficiente: faltam %d." % (int(data.cost)-energy)
+ centered(cover,explanation,Vector2(475,420),Vector2(650,48),23,Color("96d7a5") if allowed else Color("f2a58c"))
+ var use: Button = button(cover,"Jogar carta",Vector2(550,490),Vector2(500,72),confirm_card_preview)
+ use.disabled = not allowed
+ var previous: Button = button(cover,"Anterior",Vector2(145,624),Vector2(220,58),change_card_preview.bind(-1))
+ previous.disabled = preview_index==0
+ var following: Button = button(cover,"Proxima",Vector2(915,624),Vector2(220,58),change_card_preview.bind(1))
+ following.disabled = preview_index>=hand.size()-1
+ var cancel: Button = button(cover,"Cancelar",Vector2(490,624),Vector2(300,58),close_inspection)
+ cancel.grab_focus()
+
+func change_card_preview(direction: int) -> void:
+ if inspector.get_child_count()==0 or inspector.get_child(0).name!="CardPreview" or busy or phase!="combat":
+  return
+ var next_index: int = preview_index+direction
+ if next_index<0 or next_index>=hand.size():
+  return
+ preview_index = next_index
+ preview_card_id = str(hand[preview_index])
+ show_card_preview()
+
+func confirm_card_preview() -> void:
+ if inspector.get_child_count()==0 or inspector.get_child(0).name!="CardPreview" or busy or phase!="combat":
+  return
+ if preview_index<0 or preview_index>=hand.size() or hand[preview_index]!=preview_card_id:
+  close_inspection()
+  return
+ var data: Dictionary = card_data(preview_card_id)
+ if data.kind=="curse" or int(data.cost)>energy:
+  return
+ var index: int = preview_index
+ close_inspection()
+ await play_card(index)
