@@ -327,6 +327,7 @@ func begin_encounter(slot: int) -> void:
  var enemy_deck: Array = Catalog.DECKS[rival]
  var enemy_hp: int = int(Champions.BASE_HP[rival])
  var enemy_attrs: Dictionary = {}
+ var power: Dictionary = {}
  rival_name = Champions.CLASS_NAMES[rival]
  rival_style = "balanced"
  rival_hint = "Combate livre"
@@ -338,7 +339,8 @@ func begin_encounter(slot: int) -> void:
   rival_name = encounter.name
   rival_style = encounter.style
   rival_hint = encounter.hint
- if not game.setup(entry.deck,enemy_deck,randi(),int(Champions.BASE_HP[champion]),enemy_hp,entry.attributes,enemy_attrs):
+  power = encounter.get("power",{})
+ if not game.setup(entry.deck,enemy_deck,randi(),int(Champions.BASE_HP[champion]),enemy_hp,entry.attributes,enemy_attrs,power):
   show_selection()
   return
  duel_id = Crypto.new().generate_random_bytes(16).hex_encode()
@@ -408,7 +410,9 @@ func render() -> void:
  player_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  player_stats.modulate = Color("f0d39b")
  var enemy_stats: Label = line(stats,"%s  %d/%d HP | Mao %d" % [rival_name,enemy.hp,enemy.max_hp,enemy.hand_count],19)
- enemy_stats.tooltip_text = rival_hint
+ enemy_stats.tooltip_text = rival_hint+"\n"+Campaign.power_description(game.enemy_power)
+ if not game.enemy_power.is_empty():
+  enemy_stats.text += " | Poder "+("usado" if game.enemy_power_used else "pronto")
  enemy_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
  enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  add_energy_row(own,enemy)
@@ -736,6 +740,13 @@ func playback_events() -> void:
     if action_card.effect=="focus" or action_card.effect=="draw":
      await play_vfx("focus" if action_card.effect=="focus" else "energy",side)
     await pause_visual(0.15)
+   "boss_power":
+    show_message(who+" ativou "+str(event.name)+"!")
+    show_impact(side,"PODER ESPECIAL",Color("f3c382"))
+    actor_act(side,"special")
+    if event.effect=="focus":
+     await play_vfx("focus",side)
+    await pause_visual(0.45)
    "action_draw":
     show_message(who+" comprou %d carta(s)." % int(event.amount))
     await pause_visual(0.15)
@@ -1500,10 +1511,13 @@ func show_story() -> void:
  if not story_transition.is_empty():
   var recap: Label = line(body,story_transition,17)
   recap.modulate = Color("b3bacb")
- line(body,str(scene.title),30)
+ var rank_label: Label = line(body,Campaign.rank(campaign_index)+" | "+str(scene.title),26)
+ rank_label.modulate = Color("e9c16e") if Campaign.rank(campaign_index)!="CONFRONTO" else Color("f0d39b")
  line(body,str(scene.intro),21)
  var enemy_data: Dictionary = Tower.story_encounter(campaign_index,tower_level)
  line(body,"Adversario: %s | %s" % [enemy_data.name,enemy_data.hint],18).modulate = Color("f0d39b")
+ if not enemy_data.power.is_empty():
+  line(body,Campaign.power_description(enemy_data.power),18).modulate = Color("e9c16e")
  if challenge_active:
   line(body,"Desafio: "+str(Champions.CHALLENGE_RULES[tower_number]),18)
  var controls = HBoxContainer.new()
@@ -1520,7 +1534,7 @@ func position_story_actors(stage: Control,actors: Array[AnimatedSprite2D]) -> vo
 func show_campaign_end() -> void:
  clear()
  screen_mode = "ending"
- line(root,"CAMPANHA CONCLUIDA",36)
+ line(root,"FIM DA HISTORIA DISPONIVEL",36)
  line(root,str(Campaign.SCENES[-1].after),24)
  line(root,"%d confrontos | %d capitulos | Renegado desbloqueado" % [Campaign.TOTAL,Campaign.CHAPTERS.size()],20)
  var progress = ProgressBar.new()
