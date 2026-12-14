@@ -1,20 +1,38 @@
 extends AnimatedSprite2D
 # As folhas originais tem quadros quadrados e um ponto de ancoragem constante.
 var dying = false
+static var frames_cache: Dictionary = {}
 func configure(id: String, flipped: bool) -> void:
- var frames = SpriteFrames.new()
- frames.remove_animation("default")
- for anim in ["idle","attack","special","hurt","death"]:
-  var sheet = load("res://assets/actors/%s/%s.png" % [id, anim]) as Texture2D
-  var side = sheet.get_height()
-  frames.add_animation(anim)
-  frames.set_animation_speed(anim, 9.0 if anim == "idle" else 13.0)
-  frames.set_animation_loop(anim, anim == "idle")
-  for i in range(int(sheet.get_width() / side)):
-   var atlas = AtlasTexture.new()
-   atlas.atlas = sheet
-   atlas.region = Rect2(i * side, 0, side, side)
-   frames.add_frame(anim, atlas)
+ var frames: SpriteFrames
+ if frames_cache.has(id):
+  frames = frames_cache[id]
+ else:
+  frames = SpriteFrames.new()
+  frames.remove_animation("default")
+  for anim in ["idle","attack","special","hurt","death"]:
+   var path: String = "res://assets/actors/%s/%s.png" % [id,anim]
+   var sheet: Texture2D
+   if ResourceLoader.exists(path):
+    sheet = load(path) as Texture2D
+   if sheet == null or sheet.get_height()<=0 or sheet.get_width()<sheet.get_height():
+    push_warning("Sprite ausente ou invalido: "+path)
+    var idle_path: String = "res://assets/actors/%s/idle.png" % id
+    if ResourceLoader.exists(idle_path):
+     sheet = load(idle_path) as Texture2D
+   if sheet == null or sheet.get_height()<=0 or sheet.get_width()<sheet.get_height():
+    var fallback: Image = Image.create(32,32,false,Image.FORMAT_RGBA8)
+    fallback.fill(Color("d18f83"))
+    sheet = ImageTexture.create_from_image(fallback)
+   var side: int = sheet.get_height()
+   frames.add_animation(anim)
+   frames.set_animation_speed(anim,9.0 if anim=="idle" else 13.0)
+   frames.set_animation_loop(anim,anim=="idle")
+   for i in range(int(sheet.get_width()/side)):
+    var atlas = AtlasTexture.new()
+    atlas.atlas = sheet
+    atlas.region = Rect2(i*side,0,side,side)
+    frames.add_frame(anim,atlas)
+  frames_cache[id] = frames
  sprite_frames = frames
  flip_h = flipped
  texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
