@@ -303,7 +303,7 @@ func start_challenge(slot: int) -> void:
  challenge_active = true
  challenge_valid = true
  campaign_replay = false
- campaign_index = (number-1)*4
+ campaign_index = Campaign.chapter_start(number)
  story_transition = ""
  prepare_campaign_scene()
 
@@ -318,7 +318,7 @@ func prepare_campaign_scene() -> void:
  show_story()
 
 func begin_encounter(slot: int) -> void:
- if screen_mode!="story" or slot<0 or slot>=2 or tower_route.size()!=4:
+ if screen_mode!="story" or slot<0 or slot>=2 or tower_floor<0 or tower_floor>=tower_route.size():
   return
  var entry: Dictionary = profile.data.slots[slot]
  if entry.is_empty() or entry.id!=selected_identity:
@@ -372,7 +372,7 @@ func save_result() -> void:
     prepared += 1
   meets = challenge_valid and game.winner==0 and Champions.challenge_met(tower_number,game.round_number,int(game.sides[0].hp),int(game.sides[0].max_hp),prepared)
  var checkpoint: int = campaign_index if not challenge_active and not campaign_replay else -1
- var result: int = profile.record_duel(selected_slot,selected_identity,duel_id,game.winner==0,eligible_loss,Campaign.reward_tower(campaign_index),Campaign.reward_floor(campaign_index),challenge_active and meets and tower_floor==3,checkpoint)
+ var result: int = profile.record_duel(selected_slot,selected_identity,duel_id,game.winner==0,eligible_loss,Campaign.reward_tower(campaign_index),Campaign.reward_floor(campaign_index),challenge_active and meets and Campaign.is_chapter_end(campaign_index),checkpoint)
  if result>=0:
   challenge_valid = meets
   reward_messages.assign(profile.last_awards)
@@ -400,7 +400,7 @@ func render() -> void:
  root.add_child(header)
  var heading: String = "DUELO | Rodada %d" % game.round_number
  if tower_number>0:
-  heading = "CAPITULO %d | Duelo %d/4 | Rodada %d" % [tower_number,tower_floor+1,game.round_number]
+  heading = "CAPITULO %d | Duelo %d/%d | Rodada %d" % [tower_number,tower_floor+1,Campaign.chapter_size(tower_number),game.round_number]
   if challenge_active:
    heading += " | Desafio "+("ativo" if challenge_valid else "falhou")
  var title_label: Label = line(header,heading,23)
@@ -472,7 +472,7 @@ func render() -> void:
   var result_text: String = "+%d XP | +%d ouro" % [earned_xp,earned_gold] if result_saved else "Falha ao salvar recompensa."
   if unlocked_reward:
    result_text += " | Renegado desbloqueado!"
-  if tower_number>0 and tower_floor==3 and game.winner==0:
+  if tower_number>0 and Campaign.is_chapter_end(campaign_index) and game.winner==0:
    result_text += " | Capitulo concluido!"
   if challenge_active and not challenge_valid:
    result_text += " | Desafio nao cumprido."
@@ -1153,7 +1153,7 @@ func next_campaign_scene() -> void:
  if screen_mode!="combat" or not result_saved or game.winner!=0:
   return
  story_transition = str(Campaign.scene(campaign_index).after)
- if challenge_active and tower_floor==3:
+ if challenge_active and Campaign.is_chapter_end(campaign_index):
   show_challenge_end()
   return
  campaign_index += 1
