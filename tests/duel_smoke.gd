@@ -346,11 +346,17 @@ func test_lab_ui() -> void:
  var minimum: Vector2 = lab.root.get_combined_minimum_size()
  check(minimum.x<=1232,"campo nao exige rolagem horizontal da tela inteira")
  check(minimum.y>0 and lab.screen_scroll.get_v_scroll_bar()!=null,"campo tem fallback vertical")
+ check(minimum.y<=696,"combate cabe na altura logica de 720")
+ for label in lab.hp_labels+lab.energy_labels+lab.status_labels:
+  check(label.autowrap_mode==TextServer.AUTOWRAP_OFF,"HUD nao quebra palavras em colunas estreitas")
+  check(label.size.x>=100,"HUD tem largura legivel")
+ var hand_width: float = lab.HAND_CARD_SIZE.x*7+lab.HAND_CARD_GAP*6
+ check(hand_width<=1232,"sete cartas cabem na largura logica")
  check(lab.hand_scroll.horizontal_scroll_mode==ScrollContainer.SCROLL_MODE_AUTO and lab.hand_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED,"mao rolavel horizontalmente")
  var hand: HBoxContainer = lab.hand_scroll.get_child(0)
  check(hand.get_child_count()==7,"sete espacos de mao")
  for tile in hand.get_children():
-  check(tile is Button and tile.custom_minimum_size.x>=210 and tile.custom_minimum_size.y>=182,"carta inteira e alvo de toque")
+  check(tile is Button and tile.custom_minimum_size.x>=164 and tile.custom_minimum_size.y>=182,"carta inteira e alvo de toque")
  var before: Array = lab.game.sides[0].hand.duplicate()
  lab.confirm_preview(0,"strike")
  check(lab.game.sides[0].hand==before,"confirmacao sem modal nao joga carta")

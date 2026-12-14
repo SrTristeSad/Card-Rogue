@@ -55,6 +55,9 @@ const CLASS_HINTS = {"warrior":"Golpes fisicos e bloqueios","mage":"Ataques magi
 const RARITY_COLORS = {"common":"a4aebb","uncommon":"78b99b","rare":"7ca9e5","epic":"b391e0","legendary":"e9c16e"}
 var game = DuelEngine.new()
 var root: VBoxContainer
+var layout_margin: MarginContainer
+const HAND_CARD_SIZE = Vector2(164,182)
+const HAND_CARD_GAP = 6
 var screen_scroll: ScrollContainer
 var card_preview: Control
 var hand_scroll: ScrollContainer
@@ -85,6 +88,7 @@ func _ready() -> void:
  shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(shade)
  var margin = MarginContainer.new()
+ layout_margin = margin
  margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  for edge in ["left","right","top","bottom"]:
   margin.add_theme_constant_override("margin_"+edge,24)
@@ -109,6 +113,8 @@ func clear(combat: bool = false) -> void:
  # Permite recuperar os controles em telas pequenas ou fontes maiores.
  screen_scroll.scroll_vertical = 0
  root.add_theme_constant_override("separation",4 if combat else 9)
+ for edge in ["top","bottom"]:
+  layout_margin.add_theme_constant_override("margin_"+edge,12 if combat else 24)
  for child in root.get_children():
   root.remove_child(child)
   child.queue_free()
@@ -119,6 +125,18 @@ func line(parent: Node, value: String, size_value: int = 20) -> Label:
  label.add_theme_font_size_override("font_size",size_value)
  label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  parent.add_child(label)
+ return label
+
+# Rotulos de uma linha nunca devem quebrar letra por letra em um HBox.
+# Colunas flexiveis truncam somente quando necessario; o texto completo fica na dica.
+func inline_line(parent: Node,value: String,size_value: int = 18,flexible: bool = false) -> Label:
+ var label: Label = line(parent,value,size_value)
+ label.autowrap_mode = TextServer.AUTOWRAP_OFF
+ if flexible:
+  label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  label.clip_text = true
+  label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+  label.tooltip_text = value
  return label
 
 func action(parent: Node, value: String, callback: Callable, disabled: bool = false) -> Button:
@@ -403,18 +421,18 @@ func render() -> void:
   heading = "CAPITULO %d | Duelo %d/%d | Rodada %d" % [tower_number,tower_floor+1,Campaign.chapter_size(tower_number),game.round_number]
   if challenge_active:
    heading += " | Desafio "+("ativo" if challenge_valid else "falhou")
- var title_label: Label = line(header,heading,23)
+ var title_label: Label = inline_line(header,heading,21,true)
  title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  if challenge_active:
   title_label.tooltip_text = str(Champions.CHALLENGE_RULES[tower_number])
   title_label.text += " | "+("Meta ativa" if challenge_valid else "Meta falhou")
- line(header,"Mao %d/7  |  Monte %d" % [own.hand.size(),own.draw_count],19)
+ inline_line(header,"Mao %d/7  |  Monte %d" % [own.hand.size(),own.draw_count],17)
  var stats = HBoxContainer.new()
  root.add_child(stats)
- var player_stats: Label = line(stats,"%s  %d/%d HP" % [Champions.CLASS_NAMES[champion],own.hp,own.max_hp],21)
+ var player_stats: Label = inline_line(stats,"%s  %d/%d HP" % [Champions.CLASS_NAMES[champion],own.hp,own.max_hp],19,true)
  player_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  player_stats.modulate = Color("f0d39b")
- var enemy_stats: Label = line(stats,"%s  %d/%d HP | Mao %d" % [rival_name,enemy.hp,enemy.max_hp,enemy.hand_count],19)
+ var enemy_stats: Label = inline_line(stats,"%s  %d/%d HP | Mao %d" % [rival_name,enemy.hp,enemy.max_hp,enemy.hand_count],19,true)
  enemy_stats.tooltip_text = rival_hint+"\n"+Campaign.power_description(game.enemy_power)
  if not game.enemy_power.is_empty():
   enemy_stats.text += " | Poder "+("usado" if game.enemy_power_used else "pronto")
@@ -423,37 +441,37 @@ func render() -> void:
  hp_labels.assign([player_stats,enemy_stats])
  add_energy_row(own,enemy)
  add_arena(own,enemy)
- combat_caption = line(root,status,19)
- combat_caption.custom_minimum_size.y = 42
- combat_caption.max_lines_visible = 2
+ combat_caption = inline_line(root,status,17,true)
+ combat_caption.custom_minimum_size.y = 26
+ combat_caption.max_lines_visible = 1
  add_reaction_fields(own,enemy)
  var hand_header = HBoxContainer.new()
  root.add_child(hand_header)
- var hand_label: Label = line(hand_header,"CARTAS %d/7" % own.hand.size(),18)
+ var hand_label: Label = inline_line(hand_header,"CARTAS %d/7" % own.hand.size(),17,true)
  hand_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- var attack_label: Label = line(hand_header,"ATAQUE %d/1 | ACAO %d/1" % [int(own.attacked),int(own.action_used)],18)
+ var attack_label: Label = inline_line(hand_header,"ATAQUE %d/1 | ACAO %d/1" % [int(own.attacked),int(own.action_used)],16)
  attack_label.modulate = Color("a0a8b8") if own.attacked else Color("f0d39b")
  var back_card: Button = action(hand_header,"<",scroll_hand.bind(-1))
- back_card.custom_minimum_size = Vector2(64,48)
+ back_card.custom_minimum_size = Vector2(52,36)
  back_card.size_flags_horizontal = Control.SIZE_SHRINK_END
  var next_card: Button = action(hand_header,">",scroll_hand.bind(1))
- next_card.custom_minimum_size = Vector2(64,48)
+ next_card.custom_minimum_size = Vector2(52,36)
  next_card.size_flags_horizontal = Control.SIZE_SHRINK_END
  hand_scroll = ScrollContainer.new()
  hand_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
  hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
- hand_scroll.custom_minimum_size.y = 198
+ hand_scroll.custom_minimum_size.y = HAND_CARD_SIZE.y+14
  hand_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
  root.add_child(hand_scroll)
  var hand = HBoxContainer.new()
- hand.add_theme_constant_override("separation",8)
+ hand.add_theme_constant_override("separation",HAND_CARD_GAP)
  hand_scroll.add_child(hand)
  for i in range(7):
   if i<own.hand.size():
    add_hand_card(hand,i,str(own.hand[i]))
   else:
    var empty = PanelContainer.new()
-   empty.custom_minimum_size = Vector2(210,182)
+   empty.custom_minimum_size = HAND_CARD_SIZE
    empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
    empty.add_theme_stylebox_override("panel",card_style(Color("19202a"),Color("34404f")))
    hand.add_child(empty)
@@ -467,7 +485,7 @@ func render() -> void:
  var controls = HBoxContainer.new()
  root.add_child(controls)
  if game.winner==-1:
-  action(controls,"Encerrar turno [Espaco]",enemy_turn,playback_busy).custom_minimum_size.y = 54
+  action(controls,"Encerrar turno [Espaco]",enemy_turn,playback_busy).custom_minimum_size.y = 44
  else:
   var result_text: String = "+%d XP | +%d ouro" % [earned_xp,earned_gold] if result_saved else "Falha ao salvar recompensa."
   if unlocked_reward:
@@ -516,7 +534,7 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
    var occupied: bool = i<own.field.size() if side==0 else i<int(enemy.field_count)
    var slot = PanelContainer.new()
    slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-   slot.custom_minimum_size = Vector2(0,46)
+   slot.custom_minimum_size = Vector2(0,34)
    slot.add_theme_stylebox_override("panel",card_style(Color("30243e") if occupied else Color("1a212b"),Color("9076bc") if occupied else Color("394252")))
    slots.add_child(slot)
    var value: String = "Vazio"
@@ -526,10 +544,11 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
      value = "%s | %s" % [Catalog.DATA[entry.id].name,"Ate ativar" if int(entry.remaining)==0 else "%d turno(s)" % int(entry.remaining)]
     else:
      value = "? | Oculta"
-   var slot_label: Label = line(slot,value,14)
+   var slot_label: Label = inline_line(slot,value,13,true)
+   slot_label.tooltip_text = value
    slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
    slot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-   slot_label.max_lines_visible = 2
+   slot_label.max_lines_visible = 1
 
 func card_icon_path(id: String) -> String:
  var c: Dictionary = Catalog.DATA[id]
@@ -565,7 +584,7 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  var c: Dictionary = game.effective_card(0,id)
  var why: String = game.invalid_reason(0,index)
  var tile = Button.new()
- tile.custom_minimum_size = Vector2(210,182)
+ tile.custom_minimum_size = HAND_CARD_SIZE
  tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
  tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
  tile.disabled = playback_busy
@@ -585,21 +604,21 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  var content = VBoxContainer.new()
  content.add_theme_constant_override("separation",2)
  inset.add_child(content)
- var meta: Label = line(content,"%d. %s | %d EN" % [index+1,type_name(c),c.cost],17)
+ var meta: Label = inline_line(content,"%d. %s | %d EN" % [index+1,type_name(c),c.cost],13,true)
  meta.modulate = edge
- var name_label: Label = line(content,str(c.name),18)
+ var name_label: Label = line(content,str(c.name),16)
  name_label.custom_minimum_size.y = 38
  name_label.max_lines_visible = 2
  name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
  name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
  name_label.modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
  add_card_art(content,id,30)
- var effect: Label = line(content,compact_effect(id),15)
+ var effect: Label = line(content,compact_effect(id),13)
  effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
  effect.max_lines_visible = 3
  effect.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
  effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
- var footer: Label = line(content,"TOQUE PARA USAR" if why.is_empty() else "BLOQUEADA | VER",14)
+ var footer: Label = inline_line(content,"TOQUE PARA USAR" if why.is_empty() else "BLOQUEADA | VER",12,true)
  footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
  footer.modulate = Color("8fd7b3") if why.is_empty() else Color("aab1bf")
  ignore_card_children(inset)
@@ -1248,7 +1267,7 @@ func retry_campaign_scene() -> void:
 func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  var arena = Control.new()
  arena_layer = arena
- arena.custom_minimum_size = Vector2(0,156)
+ arena.custom_minimum_size = Vector2(0,196)
  arena.clip_contents = true
  root.add_child(arena)
  add_stage_backdrop(arena,campaign_index)
@@ -1261,7 +1280,7 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
   arena.add_child(sprite)
   var requested: String = player_id if side==0 else enemy_id
   sprite.configure(available_actor(requested),side==1)
-  sprite.scale *= 0.46
+  sprite.scale *= 0.60
   if side==1:
    style_enemy_actor(sprite)
   add_actor_shadow(sprite)
@@ -1505,22 +1524,27 @@ func add_energy_row(own: Dictionary,enemy: Dictionary) -> void:
  root.add_child(row)
  for side in range(2):
   var state: Dictionary = own if side==0 else enemy
-  var badge: Label = line(row,"",20)
+  var column = VBoxContainer.new()
+  column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  column.add_theme_constant_override("separation",0)
+  row.add_child(column)
+  var badge: Label = inline_line(column,"",17,true)
   badge.modulate = Color("83d7ff")
-  badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
   badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if side==0 else HORIZONTAL_ALIGNMENT_RIGHT
   energy_labels.append(badge)
   update_energy(side,int(state.energy))
-  var status_label: Label = line(row,"",14)
-  status_label.max_lines_visible = 1
-  status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  var status_label: Label = inline_line(column,"",13,true)
+  status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if side==0 else HORIZONTAL_ALIGNMENT_RIGHT
   status_labels.append(status_label)
   var labels: Array[String] = []
   for id in state.get("statuses",{}):
    labels.append("%s %d" % [Catalog.STATUS_NAMES[id],state.statuses[id].remaining])
   if int(state.get("regen_ticks",0))>0:
    labels.append("Regeneracao %d" % int(state.regen_ticks))
-  status_label.text = " | ".join(labels)
+  status_label.text = " | ".join(labels) if not labels.is_empty() else "Sem efeitos"
+  status_label.tooltip_text = status_label.text
+  status_label.modulate = Color("b8c3d5") if not labels.is_empty() else Color("758194")
+
 func update_energy(side: int,value: int) -> void:
  if side>=energy_labels.size() or not is_instance_valid(energy_labels[side]):
   return
@@ -1591,9 +1615,9 @@ func show_story() -> void:
   return
  var title_row = HBoxContainer.new()
  root.add_child(title_row)
- var chapter_label: Label = line(title_row,"CAPITULO %d | %s" % [tower_number,Campaign.CHAPTERS[tower_number-1]],26)
+ var chapter_label: Label = inline_line(title_row,"CAPITULO %d | %s" % [tower_number,Campaign.CHAPTERS[tower_number-1]],24,true)
  chapter_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- line(title_row,"Duelo %d/%d" % [campaign_index+1,Campaign.TOTAL],20)
+ inline_line(title_row,"Duelo %d/%d" % [campaign_index+1,Campaign.TOTAL],18)
  var track = HBoxContainer.new()
  root.add_child(track)
  for i in range(Campaign.CHAPTERS.size()):
@@ -1746,7 +1770,7 @@ func save_new_settings() -> void:
 
 func scroll_hand(direction: int) -> void:
  if is_instance_valid(hand_scroll) and not playback_busy and not is_instance_valid(card_preview) and not is_instance_valid(abandon_dialog):
-  hand_scroll.scroll_horizontal += direction*218
+  hand_scroll.scroll_horizontal += direction*int(HAND_CARD_SIZE.x+HAND_CARD_GAP)
 
 func update_health(side: int,hp: int) -> void:
  if side<arena_bars.size() and is_instance_valid(arena_bars[side]):

@@ -163,3 +163,7 @@ Corrigido o workflow: o contexto runner não é permitido em jobs.<job_id>.env; 
 ## 0.0.69 — Polimento de impacto e projéteis
 
 Flechas e magias percorrem a arena com rastro e cor por efeito. Golpes físicos têm antecipação e deslocamento conforme o tipo; personagens recebem recuo curto no momento do dano. Barras de vida, reação de dano, texto e VFX aparecem em sequência mais coerente. Combos usam intervalos menores. Indicadores longos ficam dentro da arena, com destaque para críticos. As opções de desativar animações e execução headless são preservadas. Arte e áudio já existentes foram reutilizados; nenhum conteúdo ou regra de combate mudou. Novos testes cobrem a classificação visual das cartas ofensivas. A versão 0.0.68 teve 3344 verificações aprovadas no Godot 4.3; a revisão visual interativa e a execução Android da versão atual ainda são necessárias.
+
+## 0.0.70 — Correção do layout de combate
+
+Corrigida a quebra de palavras em rótulos horizontais, que podia comprimir o texto e empurrar as cartas para fora da tela. HUD de uma linha com reticências quando necessário, energia e efeitos separados em duas colunas, mão de sete cartas dimensionada para 1280x720, arena ampliada e controles mais compactos. A inspeção de carta continua mostrando os detalhes completos, com rolagem de emergência preservada. Não altera regras, campanha nem salvamentos. Testes adicionados para verificar altura mínima, largura do HUD e largura da mão.
