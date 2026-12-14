@@ -84,6 +84,8 @@ func invalid_reason(side: int, index: int) -> String:
   return "Acao deste turno ja utilizada"
  if card.type=="action" and card.effect=="draw" and (s.draw.is_empty() or s.hand.size()>HAND_LIMIT):
   return "Sem cartas para comprar"
+ if card.type=="action" and card.effect=="cleanse" and s.statuses.is_empty():
+  return "Nenhum efeito negativo ativo"
  if Catalog.is_offensive(card) and s.attacked:
   return "Ataque deste turno ja utilizado"
  return ""
@@ -115,6 +117,13 @@ func play(side: int,index: int) -> bool:
     events.append({"type":"action_draw","side":side,"amount":amount})
    "focus":
     s.focus = maxi(int(s.focus),int(card.value))
+   "energy":
+    change_energy(side,int(card.value))
+   "cleanse":
+    var removed: Array = Catalog.cleanse_order(s.statuses,int(card.value))
+    for effect in removed:
+     s.statuses.erase(effect)
+    events.append({"type":"cleanse","side":side,"removed":removed})
  else:
   s.attacked = true
   s.attack_history.total += 1
