@@ -327,7 +327,7 @@ func test_lab_ui() -> void:
  await process_frame
  await process_frame
  check(lab.screen_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_AUTO,"combate permite recuperar controles por rolagem")
- check(lab.ARENAS.size()==7,"sete cenarios carregados")
+ check(lab.ARENAS.size()==9,"nove cenarios carregados")
  for texture in lab.ARENAS:
   check(texture!=null and texture.get_width()>0 and texture.get_height()>0,"textura de cenario valida")
  var backdrop: TextureRect = lab.arena_layer.get_child(0)
@@ -602,8 +602,8 @@ func test_actions_and_status() -> void:
 
 
 func test_campaign_data() -> void:
- check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==28 and Campaign.CHAPTERS.size()==7,"vinte e oito cenas da campanha")
- check(Campaign.LOCATIONS.size()==7 and Campaign.ACCENTS.size()==7,"identidade dos sete capitulos")
+ check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==36 and Campaign.CHAPTERS.size()==9,"trinta e seis cenas da campanha")
+ check(Campaign.LOCATIONS.size()==9 and Campaign.ACCENTS.size()==9,"identidade dos nove capitulos")
  for chapter_index in range(Campaign.CHAPTERS.size()):
   check(Campaign.arena(chapter_index*4)==chapter_index,"cenario unico do capitulo "+str(chapter_index+1))
  check(Campaign.recap(0).is_empty() and Campaign.recap(20)==str(Campaign.scene(19).after),"resumo ao retomar sem revelar cenas futuras")
@@ -621,6 +621,9 @@ func test_campaign_data() -> void:
   for level_value in [1,5,25]:
    var encounter: Dictionary = Tower.story_encounter(i,level_value)
    check(not encounter.is_empty() and Catalog.valid_deck(encounter.deck,encounter["class"],collection),"baralho valido da historia "+str(i))
+   if i>=28:
+    for id_new in story.specialties:
+     check(encounter.deck.has(id_new),"especialidade presente "+str(i)+" "+str(id_new))
   if i<Campaign.PROLOGUE_TOTAL and id!="boss":
    check(not seen.has(id),"monstro distinto no prologo")
    seen.append(id)
@@ -672,6 +675,7 @@ func test_campaign_flow() -> void:
   lab.next_campaign_scene()
  check(lab.screen_mode=="ending" and lab.profile.data.tower_cleared==3 and lab.profile.data.unlocked.has("renegade"),"final e desbloqueio")
  check(lab.profile.data.collection.get("action_cleanse",0)==1 and lab.profile.data.collection.get("action_mana",0)==1,"cartas dos novos capitulos")
+ check(lab.profile.data.collection.get("combo_breaker",0)==1 and lab.profile.data.collection.get("action_disarm",0)==1,"recompensas VIII e IX")
  var legacy: Dictionary = lab.profile.data.duplicate(true)
  legacy.version = 6
  legacy.erase("campaign_step")
@@ -743,7 +747,7 @@ func test_boss_powers() -> void:
   var spec: Dictionary = Campaign.power(step)
   if not spec.is_empty():
    check(not Campaign.power_description(spec).is_empty(),"poder anunciado")
- check(bosses==7 and minis==4,"sete chefes e quatro minichefes")
+ check(bosses==9 and minis==8,"nove chefes e oito minichefes")
  var game = fixture()
  game.enemy_power = Campaign.power(3)
  game.sides[1].hp = 37
