@@ -39,9 +39,10 @@ static func search(hand: Array, energy: int, attacked: bool, field: Array, own: 
   if cost>energy:
    continue
   var reaction: bool = card.type=="reaction"
-  if (reaction and field.size()>=3) or (not reaction and attacked):
+  var is_action: bool = card.type=="action"
+  if (reaction and field.size()>=3) or (Catalog.is_offensive(card) and attacked) or (is_action and bool(own.get("action_used",false))):
    continue
-  var score: float = reaction_score(card,id,field,own,enemy) if reaction else attack_score(card,own,enemy)
+  var score: float = reaction_score(card,id,field,own,enemy) if reaction else (action_score(card,own,enemy,hand,attacked) if is_action else attack_score(card,own,enemy))
   if score<=0.0:
    continue
   var remaining: Array = hand.duplicate()
@@ -49,7 +50,16 @@ static func search(hand: Array, energy: int, attacked: bool, field: Array, own: 
   var next_field: Array = field.duplicate()
   if reaction:
    next_field.append({"id":id,"remaining":card.duration})
-  var follow: Dictionary = search(remaining,energy-cost,attacked or not reaction,next_field,own,enemy,depth+1)
+  var next_own: Dictionary = own.duplicate(true)
+  if is_action:
+   next_own.action_used = true
+   if card.effect=="focus":
+    next_own.focus = int(card.value)
+   elif card.effect=="heal":
+    next_own.hp = mini(int(own.max_hp),int(own.hp)+int(card.value)+int(own.bonuses.heal))
+  elif Catalog.is_offensive(card):
+   next_own.focus = 0
+  var follow: Dictionary = search(remaining,energy-cost,attacked or Catalog.is_offensive(card),next_field,next_own,enemy,depth+1)
   var total: float = score+float(follow.score)*0.90
   if total>float(best.score)+0.001:
    best = {"index":i,"score":total}
@@ -65,7 +75,7 @@ static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -
  var damage: float = 0.0
  for hit in card.hits:
   damage += float(hit)
- damage += float(bonus.get("magic" if card.school=="magic" else "physical",0))
+ damage += float(bonus.get("magic" if card.school=="magic" else "physical",0))+float(own.get("focus",0))
  if card.type=="combo":
   damage += float(bonus.get("combo",0))
  damage += float(card.hits[0])*0.5*float(bonus.get("critical",0))/100.0
@@ -77,6 +87,8 @@ static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -
  risk = maxf(0.0,risk-minf(float(card.get("pierce",0)),float(hidden)*2.0))
  var expected: float = maxf(0.0,damage-risk)
  var score: float = minf(expected,float(enemy.hp))*0.9*weight(own,"attack")
+ if card.has("status") and expected>0.0:
+  score += float(card.tick_damage)*float(card.ticks)*0.48/(1.0+float(hidden)*0.35)
  var heal: float = minf(float(own.max_hp)-float(own.hp),minf(expected,float(enemy.hp))*float(card.get("lifesteal",0))/100.0)
  score += heal*0.85*weight(own,"heal")
  if damage>=float(enemy.hp):
@@ -143,15 +155,22 @@ static func guaranteed_lethal(own: Dictionary,enemy: Dictionary) -> int:
  for i in range(own.hand.size()):
   var card: Dictionary = Catalog.DATA[own.hand[i]]
   var cost: int = int(card.cost)
-  if card.type=="reaction" or cost>int(own.energy) or cost>=cheapest:
+  if not Catalog.is_offensive(card) or cost>int(own.energy) or cost>=cheapest:
    continue
   var amount: int = 0
   for hit in card.hits:
    amount += int(hit)
-  amount += int(bonus.get("magic" if card.school=="magic" else "physical",0))
+  amount += int(bonus.get("magic" if card.school=="magic" else "physical",0))+int(own.get("focus",0))
   if card.type=="combo":
    amount += int(bonus.get("combo",0))
   if amount>=int(enemy.hp):
    best = i
    cheapest = cost
  return best
+
+static func action_score(card: Dictionary,own: Dictionary,enemy: Dictionary,hand: Array,attacked: bool) -> float:
+ match card.effect:
+  "heal": return minf(float(own.max_hp)-float(own.hp),float(card.value)+float(own.bonuses.heal))*weight(own,"heal")
+  "draw": return float(mini(int(own.draw_count),mini(int(card.value),8-hand.size())))*3.1
+  "focus": return 4.0 if int(own.get("focus",0))<int(card.value) and not attacked else 0.0
+ return 0.0
