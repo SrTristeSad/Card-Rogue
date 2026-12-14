@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.17
+# Card Rogue — 0.0.18
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -56,3 +56,6 @@ Terceiro herói jogável, Renegado (66 HP, 3 energia), disponível desde o iníc
 
 ## 0.0.17
 Bestiário ampliado para sete encontros: três comuns, três elites e o chefe. Perseguidor (29 HP, ataque duplo 2x4, ataque 10, escudo 6), Cria de sangue (36 HP, ataque 6, cura 8, golpe pesado 12), Sentinela caído (52 HP, escudo 15, duplo 2x7, pesado 17) e Bruxo abissal (44 HP, ataque 11, cura 7, duplo 2x9). Valores base recebem a escala de dificuldade existente. Seleção de encontro por categoria usa RNG persistido e evita repetir o último adversário quando pertence à mesma categoria. As novas variantes reutilizam sprites existentes com tonalidades diferentes. Elites mantêm ouro, relíquia e poção conforme as regras anteriores. Arenas são selecionadas por categoria da sala, não por ID do inimigo. Salvamentos formato 5 e mapas antigos de quatro etapas preservados; combates ativos mantêm adversário e intenção. Verificações estáticas e enumeração dos grupos concluídas; execução, arte e balanceamento no Godot pendentes.
+
+## 0.0.18
+Dois chefes alternativos: Guardião de Ferro (88 HP base; defesa e golpes pesados) e Soberano Rubro (80 HP base; regeneração e ataques duplos). Junto ao Mago Maligno, formam três chefes finais possíveis nas expedições de sete etapas. Cada chefe possui dois ciclos de ações; a segunda fase começa no próximo turno após alcançar metade da vida. O resultado de vitória exibe um texto próprio do chefe derrotado, sem alterar as recompensas permanentes. Quatro relíquias novas: Agulha Rubra (+3 sangramento ao iniciar combate), Lanterna (+3 foco inicial), Bracelete (+3 bloqueio a cada turno) e Ervas Raras (+6 HP recuperados no descanso). Total de 9 inimigos e 10 relíquias. Chefes alternativos reutilizam provisoriamente sprites existentes. Salvamentos formato 5 e expedições antigas de quatro etapas mantidos. O balanceamento e os testes em execução do Godot continuam pendentes.
