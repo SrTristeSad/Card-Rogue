@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.3
+# Card Rogue — 0.0.4
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -14,3 +14,6 @@ Combate por turnos, energia, bloqueio, sangramento, recompensas e expedições. 
 
 ## 0.0.3
 Feedback de dano, cura, bloqueio, sangramento e compra de cartas; partículas de impacto e anéis de status desenhados pelo jogo; aproximação dos combatentes e atualização da interface no instante do golpe. Sem alterações nos valores das cartas ou nas rotas. Validação em execução do Godot pendente.
+
+## 0.0.4
+Seleção de herói antes de cada expedição, com prévia animada, atributos e baralho inicial. Guerreiro: 72 HP e baralho original. Mago: 62 HP, compra de cartas e sangramento, ataque sem aproximação corpo a corpo. Ambos iniciam com 10 cartas e 3 de energia. O mago reutiliza provisoriamente o sprite do mago inimigo com uma tonalidade azulada. Os valores das cartas e o mapa foram preservados. Conferência estática dos baralhos concluída; execução em Godot ainda pendente.
