@@ -1,5 +1,5 @@
 extends SceneTree
-const Engine = preload("res://scripts/duel/engine.gd")
+const DuelEngine = preload("res://scripts/duel/engine.gd")
 const Catalog = preload("res://scripts/duel/cards.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 var checks: int = 0
@@ -15,7 +15,7 @@ func check(ok: bool, name: String) -> void:
   printerr("FAIL: "+name)
 
 func fixture() -> RefCounted:
- var game = Engine.new()
+ var game = DuelEngine.new()
  game.setup(Catalog.DECKS.warrior,Catalog.DECKS.mage,123)
  return game
 
@@ -62,7 +62,7 @@ func run() -> void:
  check(not view.opponent.has("hand") and not view.opponent.has("field") and not view.opponent.has("draw"),"IA nao recebe cartas ocultas")
  var finished: int = 0
  for seed_value in range(20):
-  game = Engine.new()
+  game = DuelEngine.new()
   game.setup(Catalog.DECKS.warrior,Catalog.DECKS.mage,seed_value)
   for t in range(100):
    if game.winner!=-1:
