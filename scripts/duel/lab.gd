@@ -8,6 +8,8 @@ const Actor = preload("res://scripts/actor.gd")
 const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg")]
 const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick"}
 var anim_state: Array[String] = ["idle","idle"]
+var sfx: AudioStreamPlayer
+var sfx_volume: int = 65
 var tower_number: int = 0
 var tower_floor: int = 0
 var tower_route: Array = []
@@ -32,6 +34,13 @@ var status: String = ""
 var event_cursor: int = 0
 
 func _ready() -> void:
+ var config = ConfigFile.new()
+ if config.load("user://settings.cfg")==OK:
+  var stored: Variant = config.get_value("audio","effects",65)
+  if stored is int:
+   sfx_volume = clampi(stored,0,100)
+ sfx = AudioStreamPlayer.new()
+ add_child(sfx)
  var shade = ColorRect.new()
  shade.color = Color("151b27")
  shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -101,6 +110,7 @@ func show_selection() -> void:
    action(row,"Evoluir",show_attributes.bind(slot),not profile.readable)
    action(row,"Baralho",open_deck_editor.bind(slot),not profile.readable)
    action(row,"Apagar",confirm_delete.bind(slot),not profile.readable)
+ action(root,"Creditos dos recursos",show_asset_credits)
  action(root,"Voltar ao jogo",leave)
 
 func show_create(slot: int) -> void:
@@ -139,6 +149,7 @@ func show_attributes(slot: int) -> void:
   var row = VBoxContainer.new()
   row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
   grid.add_child(row)
+  add_icon(row,key,32)
   line(row,"%s: %d/%d" % [Champions.NAMES[key],entry.attributes[key],Champions.ATTR_LIMIT],20)
   line(row,hints[key],16)
   action(row,"Investir 1 ponto",confirm_attribute.bind(slot,key,entry.id),Champions.available(entry)<=0 or int(entry.attributes[key])>=Champions.ATTR_LIMIT)
@@ -288,11 +299,14 @@ func render() -> void:
   var card_box = VBoxContainer.new()
   panel.add_child(card_box)
   var icon_key: String = c.effect if c.type=="reaction" else c.type
-  var icon_path: String = "res://assets/cards/"+str(PORTRAITS[icon_key])+".png"
+  var icon_path: String = "res://assets/duel/icons/"+id+".png"
+  if not ResourceLoader.exists(icon_path):
+   icon_path = "res://assets/cards/"+str(PORTRAITS[icon_key])+".png"
   if ResourceLoader.exists(icon_path):
    var portrait = TextureRect.new()
    portrait.texture = load(icon_path) as Texture2D
    portrait.custom_minimum_size = Vector2(0,52)
+   portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
    portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
    portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
    card_box.add_child(portrait)
@@ -316,10 +330,18 @@ func render() -> void:
 func collect_events() -> void:
  var lines: Array[String] = []
  anim_state = ["idle","idle"]
+ var cue: String = ""
+ var priority: int = 0
+ var cues: Dictionary = {"prepared":["prepare",1],"attack":["attack",3],"reaction":["reaction",4],"damage":["damage",2],"heal":["heal",4],"turn":["turn",1]}
  while event_cursor<game.events.size():
   var event: Dictionary = game.events[event_cursor]
   event_cursor += 1
   var who: String = "Voce" if int(event.side)==0 else "Inimigo"
+  if cues.has(event.type) and int(cues[event.type][1])>=priority:
+   priority = int(cues[event.type][1])
+   cue = str(cues[event.type][0])
+   if event.type=="attack" and Catalog.DATA[event.id].type=="combo":
+    cue = "combo"
   match event.type:
    "prepared": lines.append(who+" preparou uma reacao")
    "attack":
@@ -339,6 +361,9 @@ func collect_events() -> void:
    "critical": lines.append(who+" acertou um critico")
  if game.winner!=-1:
   lines.append("VITORIA!" if game.winner==0 else "DERROTA!")
+  cue = "victory" if game.winner==0 else "defeat"
+ if not cue.is_empty():
+  play_sfx(cue)
  status = " | ".join(lines) if not lines.is_empty() else "Novo turno."
  if status.length()>350:
   status = status.right(350)
@@ -397,6 +422,7 @@ func show_shop() -> void:
   var owned: int = int(profile.data.collection.get(id,0))
   var row = VBoxContainer.new()
   root.add_child(row)
+  add_icon(row,id,40)
   line(row,card_summary(id),20)
   line(row,base_description(id),16)
   action(row,"Comprar por %d ouro | %d/%d copias" % [Catalog.price(id),owned,Catalog.copy_limit(id)],purchase_card.bind(id),owned>=Catalog.copy_limit(id) or int(profile.data.gold)<Catalog.price(id))
@@ -411,7 +437,8 @@ func purchase_card(id: String) -> void:
  action(root,"Cancelar",show_shop)
 
 func finish_purchase(id: String) -> void:
- profile.buy_card(id)
+ if profile.buy_card(id):
+  play_sfx("purchase")
  show_shop()
 
 func open_deck_editor(slot: int) -> void:
@@ -507,7 +534,8 @@ func confirm_champion_purchase(id: String) -> void:
  action(root,"Cancelar",show_champion_shop)
 
 func finish_champion_purchase(id: String) -> void:
- profile.buy_champion(id)
+ if profile.buy_champion(id):
+  play_sfx("purchase")
  show_champion_shop()
 
 func show_towers(slot: int) -> void:
@@ -552,15 +580,16 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
  backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
  arena.add_child(backdrop)
- var player_id: String = "wizard" if champion=="mage" else ("demon" if champion=="renegade" else "warrior")
+ var player_id: String = str({"mage":"wizard","renegade":"demon","hunter":"hunter","samurai":"samurai","warrior":"warrior"}[champion])
  var enemy_id: String = "wizard" if rival=="mage" else "warrior"
  if tower_number>0:
   var id: String = tower_route[tower_floor]
-  enemy_id = str({"blood":"blood","demon":"demon","sentinel":"warrior","acolyte":"wizard","hunter":"warrior","boss":"warrior" if tower_number==1 else ("wizard" if tower_number==2 else "demon")}[id])
+  enemy_id = str({"blood":"blood","demon":"demon","sentinel":"warrior","acolyte":"wizard","hunter":"hunter","eye":"eye","goblin":"goblin","mushroom":"mushroom","skeleton":"skeleton","boss":"warrior" if tower_number==1 else ("wizard" if tower_number==2 else "demon")}[id])
  for side in range(2):
   var sprite = Actor.new()
   arena.add_child(sprite)
-  sprite.configure(player_id if side==0 else enemy_id,side==1)
+  var requested: String = player_id if side==0 else enemy_id
+  sprite.configure(available_actor(requested),side==1)
   sprite.scale *= 0.45
   sprite.position = Vector2(270 if side==0 else 875,136)
   sprite.act("death" if game.winner==1-side else anim_state[side])
@@ -583,3 +612,42 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
   fill.set_corner_radius_all(3)
   bar.add_theme_stylebox_override("fill",fill)
   bars.add_child(bar)
+
+func available_actor(id: String) -> String:
+ if ResourceLoader.exists("res://assets/actors/"+id+"/idle.png"):
+  return id
+ return str({"hunter":"warrior","samurai":"warrior","eye":"wizard","goblin":"blood","mushroom":"blood","skeleton":"warrior"}.get(id,"warrior"))
+
+func add_icon(parent: Node,id: String,side: int) -> void:
+ var path: String = "res://assets/duel/icons/"+id+".png"
+ if not ResourceLoader.exists(path):
+  return
+ var picture = TextureRect.new()
+ picture.texture = load(path) as Texture2D
+ picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+ picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+ picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ picture.custom_minimum_size = Vector2(side,side)
+ parent.add_child(picture)
+
+func play_sfx(id: String) -> void:
+ if sfx_volume<=0 or DisplayServer.get_name()=="headless":
+  return
+ var path: String = "res://assets/duel/sfx/"+id+".wav"
+ if not ResourceLoader.exists(path):
+  return
+ sfx.stream = load(path) as AudioStream
+ sfx.volume_db = linear_to_db(float(sfx_volume)/100.0)-6.0
+ sfx.play()
+
+func show_asset_credits() -> void:
+ clear()
+ line(root,"CREDITOS",32)
+ line(root,"LuizMelo: Huntress, Martial Hero 2 e Monsters Creatures Fantasy (CC0).")
+ line(root,"https://luizmelo.itch.io/monsters-creatures-fantasy",16)
+ line(root,"Matt Firth (shikashipx) e game-icons.net: Shikashi Fantasy Icons v2. Icones recortados para o jogo; CC BY.")
+ line(root,"https://shikashipx.itch.io/shikashis-fantasy-icons-pack",16)
+ line(root,"https://game-icons.net/ | https://creativecommons.org/licenses/by/3.0/ | https://creativecommons.org/licenses/by/4.0/",16)
+ line(root,"Chequered Ink: 400 Sounds Pack. Uso comercial autorizado; nao revender como assets proprios.")
+ line(root,"https://ci.itch.io/400-sounds-pack",16)
+ action(root,"Voltar",show_selection)
