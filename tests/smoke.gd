@@ -30,6 +30,13 @@ func run() -> void:
  root.add_child(game)
  await process_frame
  check(game.phase=="menu","menu inicial")
+ game.open_guide()
+ check(game.inspector.get_child(0).name=="Guide","guia acessivel no menu")
+ game.change_guide_page(1)
+ check(game.guide_page==1,"navegacao do guia")
+ game.handle_back()
+ check(game.phase=="menu" and game.inspector.get_child_count()==0,"fechar guia")
+
  game.open_settings("menu")
  game.set_economy_mode()
  check(game.fps_limit==30 and not game.ambient_particles and not game.card_motion,"modo economico")
@@ -101,6 +108,33 @@ func run() -> void:
   game.open_potion_inventory()
   game.use_potion(0)
   check(game.hp==original_hp and game.potions.is_empty(),"pocao de cura "+hero)
+  var forecast_state: Dictionary = game.read_checkpoint()
+  game.open_guide()
+  game.change_guide_page(2)
+  game.handle_back()
+  check(game.read_checkpoint()==forecast_state,"guia nao altera checkpoint "+hero)
+  var old_focus: int = game.focus_bonus
+  var old_block: int = game.enemy_block
+  var old_bleed: int = game.bleed
+  var old_hp: int = game.enemy_hp
+  var old_relics: Array = game.relics.duplicate()
+  var old_first: bool = game.first_damage_used
+  game.focus_bonus = 3
+  game.enemy_block = 5
+  game.bleed = 4
+  game.enemy_hp = 20
+  game.relics.assign(["fang"])
+  game.first_damage_used = false
+  check(game.direct_damage_value(game.card_data("rupture"))==20,"formula ruptura com foco e presa "+hero)
+  check(game.card_forecast(game.card_data("rupture")).contains("15 dano real"),"previsao desconta escudo "+hero)
+  check(game.card_forecast(game.card_data("arcane")).contains("14 dano real"),"previsao perfurante "+hero)
+  check(game.focus_bonus==3 and game.bleed==4 and not game.first_damage_used,"previsao sem consumir modificadores "+hero)
+  game.focus_bonus = old_focus
+  game.enemy_block = old_block
+  game.bleed = old_bleed
+  game.enemy_hp = old_hp
+  game.relics.assign(old_relics)
+  game.first_damage_used = old_first
   var before_preview: Array = game.hand.duplicate()
   var before_energy: int = game.energy
   var before_rng: int = game.rng.state
