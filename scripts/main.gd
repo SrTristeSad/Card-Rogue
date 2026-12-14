@@ -36,6 +36,7 @@ var block = 0
 var bleed = 0
 var energy = 3
 var turn = 1
+const NEW_ROUTE_LENGTH = 7
 var stage = 0
 var route_rows: Array = []
 var route_history: Array[int] = []
@@ -185,7 +186,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Prototipo 0.0.10  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.11  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -262,13 +263,13 @@ func new_run() -> void:
  generate_route()
  show_route()
 
-# Mapa da expedicao: tres colunas ramificadas e um chefe.
+# Mapa da expedicao: seis colunas ramificadas e um chefe nas novas partidas.
 func generate_route() -> void:
  route_rows.clear()
  route_history.clear()
- var event_column: int = rng.randi_range(1,2)
- for step in range(3):
-  var rooms: Array = ["blood", "demon", "event" if step == event_column else "rest"]
+ var event_columns: Array[int] = [rng.randi_range(1,2),rng.randi_range(3,4)]
+ for step in range(NEW_ROUTE_LENGTH-1):
+  var rooms: Array = ["blood", "demon", "event" if event_columns.has(step) else "rest"]
   # Fisher-Yates com o RNG da expedicao.
   for i in range(rooms.size() - 1, 0, -1):
    var j: int = rng.randi_range(0, i)
@@ -279,16 +280,22 @@ func generate_route() -> void:
  route_rows.append(["wizard"])
 
 func route_lane(column: int, index: int) -> int:
- return 1 if column == 3 else index
+ return 1 if column == route_rows.size()-1 else index
+
+func route_column_width() -> float:
+ return 1160.0 / float(maxi(1,route_rows.size()))
 
 func route_center(column: int, index: int) -> Vector2:
- return Vector2(205 + column * 290, 290 + route_lane(column, index) * 105)
+ return Vector2(60.0 + (float(column)+0.5)*route_column_width(), 290 + route_lane(column, index) * 105)
 
-func route_connected(column: int, from_index: int, to_index: int) -> bool:
- return column == 2 or absi(from_index - to_index) <= 1
+func route_connected(column: int, from_index: int, to_index: int, length: int = -1) -> bool:
+ var total: int = route_rows.size() if length < 0 else length
+ return column == total-2 or absi(from_index - to_index) <= 1
 
 func route_available(column: int, index: int) -> bool:
- if column != stage or index < 0 or index >= route_rows[column].size():
+ if column != stage or column < 0 or column >= route_rows.size():
+  return false
+ if index < 0 or index >= route_rows[column].size():
   return false
  if column == 0:
   return true
@@ -316,9 +323,10 @@ func show_route() -> void:
  clear_ui(hand_ui)
  remove_actors()
  panel("Mapa da expedicao", "Vida %d/%d   |   Ouro %d   |   Baralho: %d cartas" % [hp,max_hp,gold,deck.size()])
- for column in range(4):
-  centered(modal, "ETAPA %d" % (column + 1), Vector2(115 + column * 290, 225), Vector2(180, 30), 18, GOLD)
- for column in range(3):
+ var node_width: float = minf(210.0,route_column_width()-14.0)
+ for column in range(route_rows.size()):
+  centered(modal, "ETAPA %d" % (column + 1), Vector2(route_center(column,0).x-node_width/2.0,225), Vector2(node_width,30), 17, GOLD)
+ for column in range(route_rows.size()-1):
   for source in range(route_rows[column].size()):
    for target in range(route_rows[column + 1].size()):
     if not route_connected(column, source, target):
@@ -332,12 +340,13 @@ func show_route() -> void:
     line.add_point(route_center(column + 1, target))
     modal.add_child(line)
  var names: Dictionary = {"blood":"Combate\nMonstro de sangue", "demon":"Elite\nReliquia + ouro", "rest":"Descanso\n+12 vida", "event":"Evento\nDesconhecido", "wizard":"CHEFE\nMago maligno"}
- for column in range(4):
+ for column in range(route_rows.size()):
   for index in range(route_rows[column].size()):
    var id: String = route_rows[column][index]
    var visited: bool = column < route_history.size() and route_history[column] == index
    var available: bool = route_available(column, index)
-   var b: Button = button(modal, names[id], route_center(column, index) - Vector2(105, 38), Vector2(210, 76), select_room.bind(index))
+   var b: Button = button(modal, names[id], route_center(column, index) - Vector2(node_width/2.0, 38), Vector2(node_width, 76), select_room.bind(index))
+   b.add_theme_font_size_override("font_size",15 if route_rows.size()>4 else 19)
    b.disabled = not available
    var tint: Color = Color("7b4446") if id == "demon" or id == "wizard" else (Color("365b50") if id == "rest" else (Color("58456d") if id == "event" else Color("39465c")))
    b.add_theme_stylebox_override("normal", style(tint, GOLD))
@@ -346,7 +355,7 @@ func show_route() -> void:
  centered(modal,"Siga as conexoes douradas. Elites concedem reliquias.",Vector2(100,534),Vector2(1080,32),18)
  relic_strip(modal, Vector2(100, 570))
  button(modal,"Salvar e menu",Vector2(100,615),Vector2(255,58),save_and_menu)
- if stage > 0 and stage < 4:
+ if stage > 0 and stage < route_rows.size():
   button(modal,"Mercador  |  %d ouro" % gold,Vector2(450,615),Vector2(380,58),open_shop)
  queue_redraw()
 
@@ -383,7 +392,7 @@ func can_upgrade_card(id: String) -> bool:
  return base_card_id(id) != "curse" and not id.ends_with("+")
 
 func open_shop() -> void:
- if phase != "route" or stage < 1 or stage >= 4:
+ if phase != "route" or stage < 1 or stage >= route_rows.size():
   return
  if shop_stage != stage:
   shop_stage = stage
@@ -484,7 +493,7 @@ func shop_service(selection: OptionButton, upgrade: bool) -> void:
 
 # Eventos consomem uma etapa, mesmo quando a oferta e recusada.
 func open_event() -> void:
- if phase != "route" or stage >= 3 or route_history.size() != stage + 1:
+ if phase != "route" or stage >= route_rows.size()-1 or route_history.size() != stage + 1:
   return
  if route_rows[stage][route_history[stage]] != "event":
   return
@@ -590,9 +599,10 @@ func relic_strip(parent: Node, at: Vector2) -> void:
   var item = Button.new()
   item.text = data["name"]
   item.tooltip_text = data["desc"]
-  item.position = at + Vector2(130+i*205,0)
-  item.size = Vector2(195,32)
-  item.add_theme_font_size_override("font_size",15)
+  var slot_width: float = minf(205.0,(1280.0-at.x-155.0)/float(relics.size()))
+  item.position = at + Vector2(130+i*slot_width,0)
+  item.size = Vector2(slot_width-6.0,32)
+  item.add_theme_font_size_override("font_size",14 if slot_width<185.0 else 15)
   item.add_theme_stylebox_override("normal",style(Color("302b25"),Color("94774e")))
   item.pressed.connect(show_relic_hint.bind(parent,id,at))
   parent.add_child(item)
@@ -606,7 +616,7 @@ func show_relic_hint(parent: Node, id: String, at: Vector2) -> void:
   old.queue_free()
  var hint = Panel.new()
  hint.name = "RelicHint"
- hint.position = at + Vector2(130,-54)
+ hint.position = at + Vector2(130,36 if at.y<60 else -54)
  hint.size = Vector2(630,48)
  hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
  hint.add_theme_stylebox_override("panel",style(Color("202632"),GOLD))
@@ -700,7 +710,11 @@ func next_intent() -> int:
    pattern = [["attack",7]]
  var entry: Array = pattern[(turn-1) % pattern.size()]
  intent_kind = entry[0]
- return int(entry[1])
+ var amount: int = int(entry[1])
+ # A rota antiga conserva o balanceamento anterior.
+ if route_rows.size() > 4 and intent_kind in ["attack","heavy","double"]:
+  amount += floori(float(stage)/3.0)
+ return amount
 
 func intent_text() -> String:
  var damage: int = maxi(0,intent-enemy_weak)
@@ -754,7 +768,7 @@ func bar(parent: Node, pos: Vector2, value: int, maximum: int, color: Color) -> 
 func refresh() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
- label(hud,"EXPEDICAO  %d/4" % (stage+1),Vector2(25,15),Vector2(280,34),22,GOLD)
+ label(hud,"EXPEDICAO  %d/%d" % [stage+1,route_rows.size()],Vector2(25,15),Vector2(280,34),22,GOLD)
  centered(hud,"TURNO %d" % turn,Vector2(480,15),Vector2(320,35),22,GOLD)
  relic_strip(hud,Vector2(25,52))
  label(hud,"OURO %d" % gold,Vector2(1080,15),Vector2(180,35),22,GOLD)
@@ -1051,12 +1065,14 @@ func win_battle() -> void:
  refresh()
  await get_tree().create_timer(0.75).timeout
  gold += (30 if enemy_id == "demon" else (60 if enemy_id == "wizard" else 15)) + (5 if relics.has("coin") else 0)
+ if route_rows.size() > 4:
+  gold += stage*2
  if relics.has("heart"):
   hp = mini(max_hp,hp+5)
  # A nova reliquia passa a valer nos proximos combates, nao retroativamente.
  reward_relic = grant_elite_relic() if enemy_id == "demon" else ""
  stage += 1
- if stage >= 4:
+ if stage >= route_rows.size():
   finish_run(true)
   return
  var options: Array = Cards.rewards_for(hero_id)
@@ -1098,7 +1114,7 @@ func finish_run(won: bool) -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("Expedicao concluida!" if won else "Voce foi derrotado", "Ouro: %d  |  Cartas: %d  |  Etapas: %d/4" % [gold,deck.size(),stage])
+ panel("Expedicao concluida!" if won else "Voce foi derrotado", "Ouro: %d  |  Cartas: %d  |  Etapas: %d/%d" % [gold,deck.size(),stage,route_rows.size()])
  relic_strip(modal, Vector2(100,260))
  button(modal,"Nova expedicao",Vector2(460,330),Vector2(360,65),show_hero_selection)
  button(modal,"Menu",Vector2(460,415),Vector2(360,65),show_menu)
@@ -1186,7 +1202,7 @@ func valid_checkpoint(d: Dictionary) -> bool:
    return false
  if not HEROES.has(d.hero) or d.phase not in ["route","shop","event","event_result","reward","combat"]:
   return false
- if d.stage < 0 or d.stage > 3 or d.max_hp != HEROES[d.hero]["hp"] or d.hp <= 0 or d.hp > d.max_hp or d.gold < 0:
+ if d.stage < 0 or d.stage >= NEW_ROUTE_LENGTH or d.max_hp != HEROES[d.hero]["hp"] or d.hp <= 0 or d.hp > d.max_hp or d.gold < 0:
   return false
  if not valid_card_list(d.deck) or d.deck.size() < MIN_DECK_SIZE:
   return false
@@ -1197,22 +1213,28 @@ func valid_checkpoint(d: Dictionary) -> bool:
   if not id is String or not RELICS.has(id) or seen.has(id):
    return false
   seen.append(id)
- if d.route_rows.size() != 4:
+ var total: int = d.route_rows.size()
+ if total not in [4,NEW_ROUTE_LENGTH] or d.stage >= total:
   return false
  var event_count: int = 0
- for col in range(4):
+ for col in range(total):
   var row: Variant = d.route_rows[col]
-  if not row is Array or row.size() != (1 if col == 3 else 3):
+  if not row is Array or row.size() != (1 if col == total-1 else 3):
    return false
-  if col == 3:
+  if col == total-1:
    if row[0] != "wizard":
     return false
   else:
    if row.count("blood") != 1 or row.count("demon") != 1 or row.count("rest") + row.count("event") != 1:
     return false
    event_count += row.count("event")
- if event_count != 1 or d.route_rows[0].has("event"):
+ if event_count != (1 if total == 4 else 2) or d.route_rows[0].has("event"):
   return false
+ if total == NEW_ROUTE_LENGTH:
+  if int(d.route_rows[1].has("event")) + int(d.route_rows[2].has("event")) != 1:
+   return false
+  if int(d.route_rows[3].has("event")) + int(d.route_rows[4].has("event")) != 1:
+   return false
  var pending: bool = d.phase == "combat" or d.phase == "event"
  if d.route_history.size() != d.stage + (1 if pending else 0):
   return false
@@ -1220,7 +1242,7 @@ func valid_checkpoint(d: Dictionary) -> bool:
   var lane: Variant = d.route_history[i]
   if not lane is int or lane < 0 or lane >= d.route_rows[i].size():
    return false
-  if i > 0 and not route_connected(i-1,d.route_history[i-1],lane):
+  if i > 0 and not route_connected(i-1,d.route_history[i-1],lane,total):
    return false
  if d.shop_stage < -1 or d.shop_stage > d.stage:
   return false
