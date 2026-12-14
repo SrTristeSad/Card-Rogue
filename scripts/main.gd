@@ -75,6 +75,9 @@ const ENEMIES = {
  "demon":{"name":"Demonio","room":"demon","actor":"demon","hp":48,"gold":30,"tint":"ffffff","pattern":[["attack",10],["guard",12],["heavy",18]]},
  "sentinel":{"name":"Sentinela caido","room":"demon","actor":"warrior","hp":52,"gold":30,"tint":"d9aa83","pattern":[["guard",15],["double",7],["heavy",17]]},
  "warlock":{"name":"Bruxo abissal","room":"demon","actor":"wizard","hp":44,"gold":30,"tint":"b5e5a4","pattern":[["attack",11],["heal",7],["double",9]]},
+ "hunter":{"name":"Cacador errante","room":"blood","actor":"warrior","hp":34,"gold":15,"tint":"a5c7dd","pattern":[["attack",9],["double",5],["guard",8]]},
+ "acolyte":{"name":"Acolito da cripta","room":"blood","actor":"wizard","hp":31,"gold":15,"tint":"c5a1d8","pattern":[["guard",7],["attack",10],["heal",5]]},
+ "executioner":{"name":"Carrasco da forja","room":"demon","actor":"demon","hp":50,"gold":30,"tint":"e3b487","pattern":[["heavy",17],["guard",10],["double",8]]},
  "wizard":{"name":"Mago maligno","room":"wizard","actor":"wizard","hp":78,"gold":60,"tint":"ffffff","pattern":[["attack",13],["guard",10],["heavy",16]],"phase2":[["attack",15],["double",8],["heavy",21]],"ending":"O selo arcano foi desfeito."},
  "warden":{"name":"Guardiao de ferro","room":"wizard","actor":"warrior","hp":88,"gold":60,"tint":"c3cbd6","pattern":[["guard",16],["attack",14],["heavy",19]],"phase2":[["double",9],["guard",12],["heavy",23]],"ending":"A fortaleza perdeu seu guardiao."},
  "bloodlord":{"name":"Soberano rubro","room":"wizard","actor":"demon","hp":80,"gold":60,"tint":"f1a4a4","pattern":[["attack",12],["heal",8],["double",7]],"phase2":[["heavy",19],["heal",10],["double",10]],"ending":"O dominio rubro foi interrompido."}
@@ -82,6 +85,8 @@ const ENEMIES = {
 const COMMON_ENCOUNTERS = ["blood","stalker","bloodspawn"]
 const ELITE_ENCOUNTERS = ["demon","sentinel","warlock"]
 const BOSS_ENCOUNTERS = ["wizard","warden","bloodlord"]
+const LATER_COMMON_ENCOUNTERS = ["hunter","acolyte"]
+const LATER_ELITE_ENCOUNTERS = ["executioner"]
 var block = 0
 var bleed = 0
 var energy = 3
@@ -306,7 +311,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.29  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.30  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var emblem = TextureRect.new()
  emblem.texture = MENU_EMBLEM
@@ -900,15 +905,34 @@ func grant_elite_relic() -> String:
 func turn_energy() -> int:
  return 3 + (1 if turn == 1 and relics.has("ember") else 0)
 
-func choose_encounter(room: String) -> String:
+func encounter_pool(room: String, column: int, length: int) -> Array:
  # Checkpoints antigos de quatro etapas mantem os inimigos originais.
- if route_rows.size() == 4:
-  return room
- var pool: Array = BOSS_ENCOUNTERS if room == "wizard" else (COMMON_ENCOUNTERS if room == "blood" else ELITE_ENCOUNTERS)
- var options: Array = pool.duplicate()
+ if length == 4:
+  return [room]
+ var base: Array = BOSS_ENCOUNTERS if room=="wizard" else (COMMON_ENCOUNTERS if room=="blood" else ELITE_ENCOUNTERS)
+ var pool: Array = base.duplicate()
+ if column>=2:
+  if room=="blood":
+   pool.append_array(LATER_COMMON_ENCOUNTERS)
+  elif room=="demon":
+   pool.append_array(LATER_ELITE_ENCOUNTERS)
+ return pool
+
+func choose_encounter(room: String) -> String:
+ var options: Array = encounter_pool(room,stage,route_rows.size())
+ if options.size()==1:
+  return str(options[0])
  # Evita repetir o ultimo inimigo enfrentado, mesmo apos descanso/evento.
  options.erase(enemy_id)
  return str(options[rng.randi_range(0,options.size()-1)])
+
+func encounter_health(id: String, column: int, length: int) -> int:
+ var total: int = int(ENEMIES[id]["hp"])+column*3
+ # Alivio inicial apenas para elites de rotas novas; o HP de combates
+ # ja salvos continua sendo recuperado diretamente do checkpoint.
+ if length>4 and enemy_room(id)=="demon" and column<2:
+  total -= 4-column*2
+ return total
 
 func start_battle(id: String) -> void:
  clear_ui(modal)
@@ -921,7 +945,7 @@ func start_battle(id: String) -> void:
  atmosphere_refresh = 0.0
  enemy_id = id
  enemy_name = str(ENEMIES[id]["name"])
- enemy_max = int(ENEMIES[id]["hp"]) + stage*3
+ enemy_max = encounter_health(id,stage,route_rows.size())
  enemy_hp = enemy_max
  enemy_block = 0
  boss_phase = 1
