@@ -29,6 +29,7 @@ var enemy_actor
 var hud: Control
 var hand_ui: Control
 var modal: Control
+var effects: Node2D
 var status: Label
 var info: Label
 var end_button: Button
@@ -47,6 +48,9 @@ func _ready() -> void:
  modal = Control.new()
  modal.mouse_filter = Control.MOUSE_FILTER_IGNORE
  add_child(modal)
+ effects = Node2D.new()
+ effects.z_index = 3
+ add_child(effects)
  show_menu()
 
 func _draw() -> void:
@@ -131,7 +135,7 @@ func show_menu() -> void:
  phase = "menu"
  clear_ui(hud)
  clear_ui(hand_ui)
- panel("CARD ROGUE", "Prototipo 0.0.2  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.3  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),new_run)
  centered(modal,"PC / Android  -  toque ou clique nas cartas",Vector2(100,590),Vector2(1080,40),18)
@@ -230,6 +234,7 @@ func rest() -> void:
  show_route()
 
 func remove_actors() -> void:
+ clear_ui(effects)
  for a in [player_actor,enemy_actor]:
   if is_instance_valid(a):
    a.queue_free()
@@ -371,6 +376,48 @@ func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disab
   b.mouse_entered.connect(func(): b.position.y = pos.y-8)
   b.mouse_exited.connect(func(): b.position.y = pos.y)
 
+# Feedback visual independente dos controles reconstruidos por refresh().
+func float_feedback(content: String, at: Vector2, tint: Color) -> void:
+ var item: Label = centered(effects, content, at - Vector2(105, 24), Vector2(210, 48), 28, tint)
+ item.add_theme_color_override("font_outline_color", Color("171923"))
+ item.add_theme_constant_override("outline_size", 8)
+ var motion: Tween = item.create_tween().set_parallel(true)
+ motion.tween_property(item, "position", item.position - Vector2(0, 65), 0.8).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+ motion.tween_property(item, "modulate:a", 0.0, 0.35).set_delay(0.45)
+ motion.chain().tween_callback(item.queue_free)
+
+func impact(at: Vector2, tint: Color, direction: float) -> void:
+ var burst = Node2D.new()
+ burst.position = at
+ effects.add_child(burst)
+ for i in range(7):
+  var ray = Line2D.new()
+  var angle: float = (float(i) - 3.0) * 0.35
+  var axis: Vector2 = Vector2(direction, 0).rotated(angle)
+  ray.width = 3.0
+  ray.default_color = tint
+  ray.add_point(axis * 18.0)
+  ray.add_point(axis * (32.0 + float(i % 3) * 8.0))
+  burst.add_child(ray)
+ var motion: Tween = burst.create_tween().set_parallel(true)
+ motion.tween_property(burst, "scale", Vector2(1.7, 1.7), 0.27).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+ motion.tween_property(burst, "modulate:a", 0.0, 0.27)
+ motion.chain().tween_callback(burst.queue_free)
+
+func status_ring(at: Vector2, tint: Color) -> void:
+ var ring = Line2D.new()
+ ring.position = at
+ ring.width = 3.0
+ ring.default_color = tint
+ for i in range(33):
+  var angle: float = TAU * float(i) / 32.0
+  ring.add_point(Vector2(cos(angle) * 45.0, sin(angle) * 16.0))
+ effects.add_child(ring)
+ var motion: Tween = ring.create_tween().set_parallel(true)
+ motion.tween_property(ring, "scale", Vector2(2.0, 2.0), 0.45)
+ motion.tween_property(ring, "modulate:a", 0.0, 0.45)
+ motion.chain().tween_callback(ring.queue_free)
+
 func play_card(index: int) -> void:
  if busy or phase != "combat" or index >= hand.size():
   return
@@ -387,24 +434,39 @@ func play_card(index: int) -> void:
   "attack", "combo", "poison":
    player_actor.act("special" if id == "heavy" or id == "combo" else "attack")
    var tween = create_tween()
-   tween.tween_property(player_actor,"position:x",700.0,0.18)
+   tween.tween_property(player_actor,"position:x",815.0,0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
    tween.tween_property(player_actor,"position:x",300.0,0.25).set_delay(0.15)
    await get_tree().create_timer(0.22).timeout
    if d.kind == "poison":
     bleed += d.value
+    float_feedback("+%d sangramento" % d.value, Vector2(970, 185), Color("e396ac"))
+    impact(Vector2(970, 265), Color("e396ac"), 1.0)
    else:
+    var dealt: int = mini(enemy_hp, int(d.value))
     enemy_hp = maxi(0,enemy_hp-d.value)
+    float_feedback("-%d" % dealt, Vector2(970, 185), Color("ffbd9c"))
+    impact(Vector2(970, 265), Color("f6d298"), 1.0)
     if d.kind == "combo":
      block += d.value
-   if enemy_hp > 0:
+     status_ring(Vector2(300, 350), Color("91c7ef"))
+     float_feedback("+%d bloqueio" % d.value, Vector2(300, 185), Color("91c7ef"))
+   if enemy_hp > 0 and d.kind != "poison":
     enemy_actor.act("hurt")
+   refresh()
    await tween.finished
   "block":
    block += d.value
+   status_ring(Vector2(300, 350), Color("91c7ef"))
+   float_feedback("+%d bloqueio" % d.value, Vector2(300, 185), Color("91c7ef"))
   "heal":
+   var previous_hp: int = hp
    hp = mini(max_hp,hp+d.value)
+   status_ring(Vector2(300, 350), Color("96d7a5"))
+   float_feedback("+%d vida" % (hp-previous_hp), Vector2(300, 185), Color("96d7a5"))
   "draw":
+   var previous_hand: int = hand.size()
    draw_cards(d.value)
+   float_feedback("+%d cartas" % (hand.size()-previous_hand), Vector2(300, 185), GOLD)
  discard.append(id)
  if enemy_hp <= 0:
   await win_battle()
@@ -421,8 +483,12 @@ func end_turn() -> void:
  combat_log = "Turno do inimigo"
  refresh()
  if bleed > 0:
+  var bleed_damage: int = mini(enemy_hp, bleed)
   enemy_hp = maxi(0,enemy_hp-bleed)
   bleed -= 1
+  float_feedback("-%d sangramento" % bleed_damage, Vector2(970, 185), Color("e396ac"))
+  impact(Vector2(970, 265), Color("e396ac"), 1.0)
+  refresh()
   if enemy_hp <= 0:
    await win_battle()
    return
@@ -430,15 +496,25 @@ func end_turn() -> void:
   await get_tree().create_timer(0.35).timeout
  enemy_actor.act("special" if turn%3==0 else "attack")
  var tween = create_tween()
- tween.tween_property(enemy_actor,"position:x",575.0,0.20)
+ tween.tween_property(enemy_actor,"position:x",455.0,0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
  tween.tween_property(enemy_actor,"position:x",970.0,0.27).set_delay(0.17)
  await get_tree().create_timer(0.24).timeout
- var damage = maxi(0,intent-block)
+ var absorbed: int = mini(block, intent)
+ var damage: int = mini(hp, maxi(0,intent-block))
  hp = maxi(0,hp-damage)
  block = 0
  combat_log = "Voce recebeu %d de dano." % damage
- if damage > 0 and hp > 0:
-  player_actor.act("hurt")
+ if absorbed > 0:
+  status_ring(Vector2(300, 350), Color("91c7ef"))
+  float_feedback("%d absorvido" % absorbed, Vector2(300, 235), Color("91c7ef"))
+ if damage > 0:
+  impact(Vector2(300, 265), Color("ffbd9c"), -1.0)
+  float_feedback("-%d" % damage, Vector2(300, 185), Color("ffbd9c"))
+  if hp > 0:
+   player_actor.act("hurt")
+ else:
+  combat_log = "Ataque bloqueado!"
+ refresh()
  await tween.finished
  if hp <= 0:
   player_actor.act("death")
