@@ -51,15 +51,22 @@ static func search(hand: Array, energy: int, attacked: bool, field: Array, own: 
   if reaction:
    next_field.append({"id":id,"remaining":card.duration})
   var next_own: Dictionary = own.duplicate(true)
+  var next_energy: int = energy-cost
   if is_action:
    next_own.action_used = true
    if card.effect=="focus":
     next_own.focus = int(card.value)
    elif card.effect=="heal":
     next_own.hp = mini(int(own.max_hp),int(own.hp)+int(card.value)+int(own.bonuses.heal))
+   elif card.effect=="cleanse":
+    for effect in Catalog.cleanse_order(next_own.statuses,int(card.value)):
+     next_own.statuses.erase(effect)
+   elif card.effect=="energy":
+    next_energy = mini(int(own.cap),next_energy+int(card.value))
   elif Catalog.is_offensive(card):
    next_own.focus = 0
-  var follow: Dictionary = search(remaining,energy-cost,attacked or Catalog.is_offensive(card),next_field,next_own,enemy,depth+1)
+  next_own.energy = next_energy
+  var follow: Dictionary = search(remaining,next_energy,attacked or Catalog.is_offensive(card),next_field,next_own,enemy,depth+1)
   var total: float = score+float(follow.score)*0.90
   if total>float(best.score)+0.001:
    best = {"index":i,"score":total}
@@ -88,7 +95,10 @@ static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -
  var expected: float = maxf(0.0,damage-risk)
  var score: float = minf(expected,float(enemy.hp))*0.9*weight(own,"attack")
  if card.has("status") and expected>0.0:
-  score += float(card.tick_damage)*float(card.ticks)*0.48/(1.0+float(hidden)*0.35)
+  var previous: Dictionary = enemy.get("statuses",{}).get(card.status,{})
+  var old_damage: int = int(previous.get("damage",0))*int(previous.get("remaining",0))
+  var future_damage: int = maxi(int(card.tick_damage),int(previous.get("damage",0)))*maxi(int(card.ticks),int(previous.get("remaining",0)))
+  score += float(future_damage-old_damage)*0.48/(1.0+float(hidden)*0.35)
  var heal: float = minf(float(own.max_hp)-float(own.hp),minf(expected,float(enemy.hp))*float(card.get("lifesteal",0))/100.0)
  score += heal*0.85*weight(own,"heal")
  if damage>=float(enemy.hp):
@@ -172,5 +182,11 @@ static func action_score(card: Dictionary,own: Dictionary,enemy: Dictionary,hand
  match card.effect:
   "heal": return minf(float(own.max_hp)-float(own.hp),float(card.value)+float(own.bonuses.heal))*weight(own,"heal")
   "draw": return float(mini(int(own.draw_count),mini(int(card.value),8-hand.size())))*3.1
-  "focus": return 4.0 if int(own.get("focus",0))<int(card.value) and not attacked else 0.0
+  "focus": return float(card.value)*0.85 if int(own.get("focus",0))<int(card.value) and not attacked else 0.0
+  "energy": return 1.4*float(mini(int(card.value),int(own.cap)-int(own.energy)+int(card.cost)))
+  "cleanse":
+   var saved: float = 0.0
+   for effect in Catalog.cleanse_order(own.statuses,int(card.value)):
+    saved += float(own.statuses[effect].damage)*float(own.statuses[effect].remaining)
+   return saved*0.95*weight(own,"heal")
  return 0.0
