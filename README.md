@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.9
+# Card Rogue — 0.0.10
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -32,3 +32,6 @@ Salvamento local em `user://expedition.save`, com versão de formato, gravação
 
 ## 0.0.9
 Inimigos com ciclos determinísticos de três ações anunciadas: Monstro de Sangue (ataques de 7 e 9, cura de até 6); Demônio (ataque de 10, escudo de 12, golpe de 18); Mago maligno fase 1 (ataque de 13, escudo de 10, golpe de 16), fase 2 (ataque de 15, dois golpes de 8, golpe de 21). A fase 2 começa no próximo turno após atingir metade da vida, preservando a ação já anunciada. Escudos absorvem dano direto e expiram antes da próxima ação inimiga; sangramento ignora escudos. Ataques duplos consomem bloqueio a cada golpe. O salvamento formato 2 guarda fase, escudo e ação; formato 1 é migrado mantendo o ataque anteriormente anunciado até o próximo turno. Valores provisórios. Revisão estática e simulação isolada das fórmulas de dano realizadas; execução, animação e migração no Godot ainda não testadas.
+
+## 0.0.10
+Dez cartas novas (quatro exclusivas de cada herói e duas comuns), totalizando 19 cartas jogáveis e a Maldição. Guerreiro: Talho brutal (2 energia/19 dano), Golpe de escudo (1/7 dano e 7 bloqueio), Afiar (1/+6 foco), Postura firme (1/5 bloqueio e compra 1). Mago: Raio arcano (1/7 dano que ignora escudo), Enfraquecer (1/-4 dano por golpe na próxima ação ofensiva), Rito de sangue (2/8 sangramento), Meditação (1/+8 foco). Comuns: Primeiros socorros (2/cura 12), Finta (1/5 dano e compra 1). Foco acumula até a próxima carta de dano direto; fraqueza acumula até a próxima ação ofensiva inimiga, inclusive ataques duplos. Ambos reiniciam a cada combate. Mercador e recompensas filtram o conjunto por herói, preservando as cartas comuns antigas. Todas as cartas novas podem ser melhoradas; retratos reutilizados provisoriamente. Baralhos iniciais preservados. Salvamento formato 3 mantém os efeitos pendentes, com migração dos formatos 1 e 2. Conferência estática e três simulações isoladas de fórmulas concluídas; execução no Godot pendente. Valores experimentais.
