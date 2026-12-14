@@ -326,6 +326,8 @@ func test_lab_ui() -> void:
  check(lab.screen_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED,"combate sem rolagem vertical")
  var minimum: Vector2 = lab.root.get_combined_minimum_size()
  check(minimum.x<=1232 and minimum.y<=672,"campo compacto cabe no viewport 1280x720")
+ check(lab.hand_scroll.horizontal_scroll_mode==ScrollContainer.SCROLL_MODE_AUTO and lab.hand_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED,"mao rolavel horizontalmente")
+ check(lab.hand_scroll.get_child(0).get_child_count()==7,"sete espacos de mao")
  var before: Array = lab.game.sides[0].hand.duplicate()
  lab.show_card_preview(1,"heavy")
  check(is_instance_valid(lab.card_preview),"inspeciona carta sem energia")
@@ -575,21 +577,27 @@ func test_actions_and_status() -> void:
 
 
 func test_campaign_data() -> void:
- check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==12,"doze cenas da campanha")
+ check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==20 and Campaign.CHAPTERS.size()==5,"vinte cenas da campanha")
  var seen: Array = []
+ var collection: Dictionary = {}
+ for id in Catalog.DATA:
+  collection[id] = Catalog.copy_limit(id)
  for i in range(Campaign.TOTAL):
   var number: int = Campaign.chapter(i)
   var floor_index: int = Campaign.floor_index(i)
   var id: String = Campaign.route(number)[floor_index]
   var story: Dictionary = Campaign.scene(i)
   check(not story.title.is_empty() and not story.intro.is_empty() and not story.after.is_empty(),"cena completa")
-  check(not Tower.encounter(number,id,floor_index,1).is_empty(),"encontro valido da historia")
-  if id!="boss":
-   check(not seen.has(id),"monstro distinto na campanha")
+  for level_value in [1,5,25]:
+   var encounter: Dictionary = Tower.story_encounter(i,level_value)
+   check(not encounter.is_empty() and Catalog.valid_deck(encounter.deck,encounter["class"],collection),"baralho valido da historia "+str(i))
+  if i<Campaign.PROLOGUE_TOTAL and id!="boss":
+   check(not seen.has(id),"monstro distinto no prologo")
    seen.append(id)
- check(seen.size()==Tower.MONSTERS.size(),"todos os monstros na historia")
+ check(seen.size()==Tower.MONSTERS.size(),"todos os monstros no prologo")
+ check(Campaign.reward_tower(11)==3 and Campaign.reward_tower(12)==0 and Campaign.reward_floor(12)==-1,"premios originais separados dos novos capitulos")
  check(Campaign.next_challenge([])==1 and Campaign.next_challenge([1,2])==3 and Campaign.next_challenge([1,2,3])==0,"desafios extras seguem ordem")
- check(Campaign.scene(-1).is_empty() and Campaign.scene(12).is_empty(),"limites da historia")
+ check(Campaign.scene(-1).is_empty() and Campaign.scene(Campaign.TOTAL).is_empty(),"limites da historia")
 
 func test_campaign_flow() -> void:
  var lab = load("res://duel_lab.tscn").instantiate()
@@ -643,7 +651,7 @@ func test_campaign_flow() -> void:
  lab.begin_encounter(0)
  lab.game.winner = 0
  lab.save_result()
- check(lab.profile.data.campaign_step==12,"replay nao apaga conclusao")
+ check(lab.profile.data.campaign_step==Campaign.TOTAL,"replay nao apaga conclusao")
  lab.show_selection()
  lab.start_challenge(0)
  check(lab.challenge_active and lab.tower_number==1 and lab.campaign_index==0,"desafio extra automatico")
