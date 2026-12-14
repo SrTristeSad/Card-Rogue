@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.47
+# Card Rogue — 0.0.48
 
 RPG offline de cartas, em Godot 4.3 / GDScript, renderizador Compatibility, paisagem 1280x720. Somente o modo atual de campeoes e campanha permanece ativo. A expedicao antiga e seus scripts exclusivos foram removidos do repositorio; o historico permanece no Git.
 
@@ -75,3 +75,6 @@ Removida a exploracao de labirintos e a geracao aleatoria de rotas, conforme sol
 
 ## 0.0.47 — Expansao da campanha e controles multiplataforma
 Cinco capitulos e vinte duelos: as doze cenas anteriores permanecem, seguidas de A muralha sem rei e A coroa vazia. Oito encontros novos com nomes, contexto narrativo e variantes taticas; dois chefes novos reutilizam sprites existentes. O final do prologo deixa de encerrar a campanha. Salvamentos v7 continuam compativeis; quem ja tinha vencido os 12 duelos continua no 13. As recompensas das tres torres originais permanecem intactas; XP e bonus de ouro da primeira passagem da campanha crescem com o indice do encontro. A mao passa a ter rolagem horizontal, botoes de navegacao, cartas maiores e custo de energia destacado. PC: teclas 1-7 inspecionam, Enter confirma, Espaco encerra turno, Esc retorna/cancela. Celular: toque e arraste na mao, botoes maiores, paisagem. Arena responsiva e progresso por capitulo. A meta de 100 duelos ainda nao foi concluida: esta entrega acrescenta oito, sem repetir a lista de inimigos apenas para preencher quantidade. Os dois novos chefes reutilizam arte e parte dos baralhos anteriores. Testes de baralhos, continuidade e rolagem adicionados; Godot e Android ainda nao validados em execucao.
+
+## 0.0.48 — Expansao tatica
+57 cartas (32 universais e 25 exclusivas). Quinze novas cartas: cinco universais e duas por campeao. Acoes de purificacao removem efeitos negativos por ordem de maior dano futuro, sem gastar energia quando nao ha efeito; recarga de mana respeita a capacidade. Ataques combinam penetracao, dano persistente, roubo de vida ou tres golpes. IA simula recarga e purificacao e estima somente o dano adicional de efeitos ja ativos. Os oito encontros dos capitulos IV e V utilizam novas especialidades compativeis com sua classe. Baralhos iniciais, precos por raridade, salvamentos, campanha linear, controles PC/Android e regras de uma acao/ataque por turno preservados. Novas cartas compraveis na loja; efeitos e retratos reutilizam recursos existentes. Verificacao estrutural: 57 cartas, cinco baralhos iniciais e 24 variantes avancadas. Testes GDScript adicionados; execucao e balanceamento em Godot/Android ainda pendentes.
