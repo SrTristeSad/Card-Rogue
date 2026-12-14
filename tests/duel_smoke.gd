@@ -327,6 +327,14 @@ func test_lab_ui() -> void:
  await process_frame
  await process_frame
  check(lab.screen_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_AUTO,"combate permite recuperar controles por rolagem")
+ check(lab.ARENAS.size()==7,"sete cenarios carregados")
+ for texture in lab.ARENAS:
+  check(texture!=null and texture.get_width()>0 and texture.get_height()>0,"textura de cenario valida")
+ var backdrop: TextureRect = lab.arena_layer.get_child(0)
+ check(backdrop.texture==lab.ARENAS[0],"cenario do capitulo correto")
+ if backdrop.size.y>0.0:
+  check(is_equal_approx(backdrop.size.x/backdrop.size.y,backdrop.texture.get_width()/float(backdrop.texture.get_height())),"cenario sem deformacao")
+
  var minimum: Vector2 = lab.root.get_combined_minimum_size()
  check(minimum.x<=1232,"campo nao exige rolagem horizontal da tela inteira")
  check(minimum.y>0 and lab.screen_scroll.get_v_scroll_bar()!=null,"campo tem fallback vertical")
@@ -595,6 +603,11 @@ func test_actions_and_status() -> void:
 
 func test_campaign_data() -> void:
  check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==28 and Campaign.CHAPTERS.size()==7,"vinte e oito cenas da campanha")
+ check(Campaign.LOCATIONS.size()==7 and Campaign.ACCENTS.size()==7,"identidade dos sete capitulos")
+ for chapter_index in range(Campaign.CHAPTERS.size()):
+  check(Campaign.arena(chapter_index*4)==chapter_index,"cenario unico do capitulo "+str(chapter_index+1))
+ check(Campaign.recap(0).is_empty() and Campaign.recap(20)==str(Campaign.scene(19).after),"resumo ao retomar sem revelar cenas futuras")
+
  var seen: Array = []
  var collection: Dictionary = {}
  for id in Catalog.DATA:
@@ -650,6 +663,7 @@ func test_campaign_flow() -> void:
  check(loaded.load_profile() and loaded.data.campaign_step==1,"checkpoint sobrevive ao reload")
  lab.start_campaign(0)
  check(lab.campaign_index==1,"retoma sem repetir duelo anterior")
+ check(lab.story_transition==str(Campaign.scene(0).after),"retomar restaura resumo narrativo")
  for i in range(1,Campaign.TOTAL):
   lab.begin_encounter(0)
   lab.game.winner = 0
