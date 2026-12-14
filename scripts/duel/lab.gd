@@ -153,6 +153,8 @@ func show_selection() -> void:
    xp.show_percentage = false
    body.add_child(xp)
    line(body,"%d XP | %d pontos livres" % [entry.xp,Champions.available(entry)],18)
+   if not entry.deck.any(func(card_id): return Catalog.DATA[card_id].type=="action"):
+    line(body,"Baralho antigo: abra Baralho e escolha Baralho inicial atualizado.",16)
    var row = HBoxContainer.new()
    body.add_child(row)
    action(row,"Duelo",start_duel.bind(slot),not profile.readable)
@@ -459,7 +461,15 @@ func add_card_art(parent: Node,id: String,height_value: int) -> void:
  parent.add_child(portrait)
 
 func compact_effect(id: String) -> String:
- return Catalog.effect_text(game.effective_card(0,id))
+ var c: Dictionary = game.effective_card(0,id)
+ var value: String = Catalog.effect_text(c)
+ if c.has("status"):
+  value += "\n%s %dx%d" % [Catalog.STATUS_NAMES[c.status],c.tick_damage,c.ticks]
+ elif c.has("pierce"):
+  value += "\nPenetra %d" % int(c.pierce)
+ elif c.has("lifesteal"):
+  value += "\nCura %d%%" % int(c.lifesteal)
+ return value
 
 func add_hand_card(parent: Node,index: int,id: String) -> void:
  var c: Dictionary = Catalog.DATA[id]
@@ -638,6 +648,7 @@ func playback_events() -> void:
    "action":
     var action_card: Dictionary = Catalog.DATA[event.id]
     show_message(who+" usou "+str(action_card.name))
+    await reveal_public_card(str(event.id),side)
     if action_card.effect!="heal":
      await play_vfx("focus" if action_card.effect=="focus" else "energy",side)
     await pause_visual(0.15)
@@ -647,11 +658,13 @@ func playback_events() -> void:
    "attack":
     var card: Dictionary = Catalog.DATA[event.id]
     show_message(who+" declarou "+str(card.name))
+    await reveal_public_card(str(event.id),side)
     actor_act(side,"special" if card.type=="combo" or card.school=="magic" else "attack")
     play_sfx("combo" if card.type=="combo" else "attack")
     await pause_visual(0.28)
    "reaction":
     show_message(who+" revelou "+str(Catalog.DATA[event.id].name))
+    await reveal_public_card(str(event.id),side)
     actor_act(side,"special")
     show_impact(side,"REACAO",Color("d8bcff"))
     play_sfx("reaction")
@@ -1331,3 +1344,22 @@ func play_vfx(id: String,side: int,flipped: bool = false) -> void:
  fx.play("effect")
  await fx.animation_finished
  fx.queue_free()
+
+func reveal_public_card(id: String,side: int) -> void:
+ if not animate_motion or DisplayServer.get_name()=="headless" or not is_instance_valid(arena_layer):
+  return
+ var c: Dictionary = Catalog.DATA[id]
+ var panel = PanelContainer.new()
+ panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ panel.position = Vector2(maxf(0.0,arena_layer.size.x*0.5-118.0),26)
+ panel.custom_minimum_size = Vector2(236,100)
+ panel.add_theme_stylebox_override("panel",card_style(Color("18202c"),card_type_color(c)))
+ arena_layer.add_child(panel)
+ var content = VBoxContainer.new()
+ panel.add_child(content)
+ var label_value: Label = line(content,("VOCE" if side==0 else "INIMIGO")+" | "+type_name(c),14)
+ label_value.modulate = card_type_color(c)
+ add_card_art(content,id,32)
+ line(content,"%s | %d EN" % [c.name,c.cost],15)
+ await pause_visual(0.40)
+ panel.queue_free()
