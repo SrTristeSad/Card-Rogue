@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.6
+# Card Rogue — 0.0.7
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -23,3 +23,6 @@ Mercador acessível pelo mapa após a primeira etapa e antes do chefe, sem consu
 
 ## 0.0.6
 Relíquias únicas por expedição. Cada elite derrotada concede uma relíquia aleatória ainda não possuída, além do ouro e da recompensa de carta. Os efeitos novos passam a valer nos combates seguintes. Brasa arcana: +1 energia no primeiro turno; Escudo antigo: 8 de bloqueio inicial; Presa afiada: +4 de dano na primeira carta de dano direto; Coração de cristal: cura até 5 HP por vitória; Moeda encantada: +5 ouro por vitória; Tomo perdido: +1 carta na mão inicial. A interface exibe relíquias no mapa, combate e resultado final, com descrição por clique/toque. Nenhuma relíquia é mantida ao iniciar outra expedição. Valores experimentais. Conferência estática das integrações realizada; execução em Godot pendente.
+
+## 0.0.7
+Uma sala de evento substitui um descanso na segunda ou terceira etapa, preservando as conexões e os demais tipos de encontro. Quatro eventos possíveis: baú (-8 HP/+30 ouro), fonte (-15 ouro/cura de até 18 HP), altar (relíquia única e carta Maldição) e aposta (50% de +25 ouro, caso contrário -10 HP). Recusar também consome a etapa. Dano de evento pode encerrar a expedição. A maldição ocupa espaço na mão, não pode ser jogada nem melhorada, mas pode ser removida pelo mercador. Reutiliza temporariamente a arte de Ferida. Os números são provisórios. Conferência estática concluída; execução no Godot pendente.
