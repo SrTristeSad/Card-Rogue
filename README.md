@@ -123,3 +123,7 @@ Os capítulos IV–VI recebem uma carta tática por adversário; VII–VIII rece
 ## 0.0.59 — Mecânicas avançadas
 
 96 cartas. Execução, sacrifício não letal, recuperação de energia ao causar dano, ruptura de reações remanescentes, regeneração não acumulável e dano oportunista. A regeneração ocorre após efeitos negativos, no início do turno. Novos efeitos integram IA, descrição e feedback visual. Balanceamento e execução Godot/Android pendentes.
+
+## 0.0.60 — Mecânicas avançadas dos inimigos
+
+Capítulos VII–VIII recebem uma carta avançada adicional; IX–X recebem três. Indicadores de execução, oportunismo e regeneração, efeitos reaproveitados e finalização da IA atualizada. Testes de presença das cartas ampliados. Execução Godot/Android pendente.

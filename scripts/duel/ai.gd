@@ -189,6 +189,10 @@ static func guaranteed_lethal(own: Dictionary,enemy: Dictionary) -> int:
   amount += int(bonus.get("magic" if card.school=="magic" else "physical",0))+int(own.get("focus",0))
   if card.type=="combo":
    amount += int(bonus.get("combo",0))
+  if int(enemy.hp)*3<=int(enemy.max_hp):
+   amount += int(card.get("execute_bonus",0))
+  if not enemy.get("statuses",{}).is_empty():
+   amount += int(card.get("status_bonus",0))
   if amount>=int(enemy.hp):
    best = i
    cheapest = cost

@@ -688,6 +688,12 @@ func test_campaign_data() -> void:
     var chosen: Array = pool.duplicate() if number>=7 else [pool[i%2]]
     if number>=9:
      chosen.append("quick_study" if i%2==0 else "silent_guard")
+    if number>=7:
+     var advanced: Array = Tower.ADVANCED_CARDS[encounter["class"]]
+     chosen.append(advanced[i%2])
+     if number>=9:
+      chosen.append(advanced[1-i%2])
+      chosen.append("field_regeneration" if i%2==0 else "desperate_reserve")
     for tactical_id in chosen:
      check(encounter.deck.has(tactical_id),"carta tatica presente "+str(i)+" "+str(tactical_id))
    if Campaign.legacy_index(i)<0 or Campaign.legacy_index(i)>=28:

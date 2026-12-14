@@ -785,6 +785,9 @@ func playback_events() -> void:
     update_health(side,int(event.hp_after))
     show_impact(side,"-%d HP" % int(event.amount),Color("ffb1a0"))
     await play_vfx("bleed",side)
+   "conditional_bonus":
+    show_impact(side,("EXECUCAO" if event.kind=="execution" else "OPORTUNIDADE")+" +%d" % int(event.amount),Color("f3c382"))
+    await play_vfx("focus",side)
    "regen_start":
     show_impact(side,"REGENERACAO",Color("a8e5ad"))
     await play_vfx("heal",side)
@@ -1447,6 +1450,8 @@ func add_energy_row(own: Dictionary,enemy: Dictionary) -> void:
   var labels: Array[String] = []
   for id in state.get("statuses",{}):
    labels.append("%s %d" % [Catalog.STATUS_NAMES[id],state.statuses[id].remaining])
+  if int(state.get("regen_ticks",0))>0:
+   labels.append("Regeneracao %d" % int(state.regen_ticks))
   status_label.text = " | ".join(labels)
 func update_energy(side: int,value: int) -> void:
  if side>=energy_labels.size() or not is_instance_valid(energy_labels[side]):
@@ -1459,7 +1464,7 @@ func status_vfx(id: String) -> String:
 
 func hit_vfx(event: Dictionary) -> String:
  var id: String = str(event.get("id",""))
- var mapping: Dictionary = {"fire":"fire","burning_bolt":"fire","venom_dart":"poison","bleeding_cut":"bleed","hunter_arrow":"arrow","renegade_fangs":"bleed","renegade_hunger":"bleed","siphon":"bleed","warrior_crush":"heavy","heavy":"heavy","shield_break":"heavy","arcane_barrage":"lightning","arcane_combo":"arcane","arcane":"arcane","ember_cut":"fire","toxic_combo":"poison","mage_emberstorm":"fire","renegade_reap":"bleed","hunter_venom":"poison","warrior_breaker":"heavy","samurai_tri_cut":"slash","warrior_hammerfall":"heavy","hunter_crippling_shot":"arrow","samurai_crosscut":"slash","renegade_bloodbrand":"bleed"}
+ var mapping: Dictionary = {"fire":"fire","burning_bolt":"fire","venom_dart":"poison","bleeding_cut":"bleed","hunter_arrow":"arrow","renegade_fangs":"bleed","renegade_hunger":"bleed","siphon":"bleed","warrior_crush":"heavy","heavy":"heavy","shield_break":"heavy","arcane_barrage":"lightning","arcane_combo":"arcane","arcane":"arcane","ember_cut":"fire","toxic_combo":"poison","mage_emberstorm":"fire","renegade_reap":"bleed","hunter_venom":"poison","warrior_breaker":"heavy","samurai_tri_cut":"slash","warrior_hammerfall":"heavy","hunter_crippling_shot":"arrow","samurai_crosscut":"slash","renegade_bloodbrand":"bleed","warrior_execution":"heavy","warrior_rend_guard":"heavy","mage_channel":"arcane","mage_affliction":"lightning","hunter_finish":"arrow","hunter_opportunist":"arrow","samurai_breath":"slash","samurai_sever":"slash"}
  return str(mapping.get(id,"counter" if event.get("school")=="counter" else ("arcane" if event.get("school")=="magic" else "slash")))
 
 func play_vfx(id: String,side: int,flipped: bool = false) -> void:

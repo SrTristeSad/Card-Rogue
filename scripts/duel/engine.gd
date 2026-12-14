@@ -218,10 +218,12 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
   events.append({"type":"pierce","side":attacker,"amount":ignored})
  var total_dealt: int = 0
  var hits: Array = card.hits.duplicate()
- if int(target.hp)*3<=int(target.max_hp):
-  hits[0] += int(card.get("execute_bonus",0))
- if not target.statuses.is_empty():
-  hits[0] += int(card.get("status_bonus",0))
+ if int(target.hp)*3<=int(target.max_hp) and int(card.get("execute_bonus",0))>0:
+  hits[0] += int(card.execute_bonus)
+  events.append({"type":"conditional_bonus","side":attacker,"kind":"execution","amount":int(card.execute_bonus)})
+ if not target.statuses.is_empty() and int(card.get("status_bonus",0))>0:
+  hits[0] += int(card.status_bonus)
+  events.append({"type":"conditional_bonus","side":attacker,"kind":"opportunity","amount":int(card.status_bonus)})
  var critical: int = int(sides[attacker].bonuses.critical)
  if critical>0 and rng.randi_range(1,100)<=critical:
   hits[0] += floori(float(hits[0])*0.5)
@@ -309,7 +311,7 @@ func end_turn(side: int) -> bool:
 func view_for(side: int) -> Dictionary:
  var own: Dictionary = sides[side]
  var opponent: Dictionary = sides[1-side]
- return {"active":active,"winner":winner,"round":round_number,"own":{"bonuses":own.bonuses.duplicate(),"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"action_used":own.action_used,"focus":own.focus,"statuses":own.statuses.duplicate(true),"regen_ticks":own.regen_ticks,"draw_count":own.draw.size()},"opponent":{"attack_history":opponent.attack_history.duplicate(),"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"statuses":opponent.statuses.duplicate(true),"field_count":opponent.field.size(),"draw_count":opponent.draw.size()}}
+ return {"active":active,"winner":winner,"round":round_number,"own":{"bonuses":own.bonuses.duplicate(),"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"action_used":own.action_used,"focus":own.focus,"statuses":own.statuses.duplicate(true),"regen_ticks":own.regen_ticks,"draw_count":own.draw.size()},"opponent":{"attack_history":opponent.attack_history.duplicate(),"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"statuses":opponent.statuses.duplicate(true),"field_count":opponent.field.size(),"regen_ticks":opponent.regen_ticks,"draw_count":opponent.draw.size()}}
 
 # A mesma formula serve para o texto da carta e a resolucao real.
 func effective_card(side: int,id: String) -> Dictionary:

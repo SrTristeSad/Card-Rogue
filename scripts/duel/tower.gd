@@ -96,12 +96,20 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
  return result
 
 # Expansao progressiva; preserva as especialidades e o tamanho do baralho.
+const ADVANCED_CARDS = {"warrior":["warrior_execution","warrior_rend_guard"],"mage":["mage_channel","mage_affliction"],"hunter":["hunter_finish","hunter_opportunist"],"samurai":["samurai_breath","samurai_sever"],"renegade":["renegade_sacrifice","renegade_regeneration"]}
+
 static func add_tactical_cards(result: Dictionary,step: int,specials: Array) -> void:
  var chapter: int = Campaign.chapter(step)
  var pool: Array = TACTICAL_CARDS[result["class"]]
  var chosen: Array = pool.duplicate() if chapter>=7 else [pool[step%2]]
  if chapter>=9:
   chosen.append("quick_study" if step%2==0 else "silent_guard")
+ if chapter>=7:
+  var advanced: Array = ADVANCED_CARDS[result["class"]]
+  chosen.append(advanced[step%2])
+  if chapter>=9:
+   chosen.append(advanced[1-step%2])
+   chosen.append("field_regeneration" if step%2==0 else "desperate_reserve")
  var protected_ids: Array = specials.duplicate()
  protected_ids.append_array(["hunter_venom","hunter_antidote","samurai_tri_cut","samurai_meditation","mage_emberstorm","mage_purify","warrior_breaker","warrior_rally","action_mana","renegade_reap","renegade_ritual","ember_cut","samurai_flow","hunter_tripwire","mage_nullify","mage_unbind","hunter_discover","renegade_reflex","warrior_deflect","renegade_resolve"])
  for id in chosen:
