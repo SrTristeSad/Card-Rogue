@@ -6,7 +6,11 @@ const MONSTERS = {
  "demon":{"name":"Demonio","hp":64,"deck":"warrior","focus":["strength","technique","vitality"]},
  "sentinel":{"name":"Sentinela","hp":62,"deck":"samurai","focus":["resistance","strength","vitality"]},
  "acolyte":{"name":"Acolito","hp":55,"deck":"mage","focus":["intelligence","energy","recovery"]},
- "hunter":{"name":"Cacador errante","hp":58,"deck":"hunter","focus":["cunning","precision","agility"]}
+ "hunter":{"name":"Cacador errante","hp":58,"deck":"hunter","focus":["cunning","precision","agility"]},
+ "eye":{"name":"Olho arcano","hp":54,"deck":"mage","focus":["intelligence","precision","energy"]},
+ "goblin":{"name":"Goblin emboscador","hp":56,"deck":"hunter","focus":["cunning","agility","technique"]},
+ "mushroom":{"name":"Fungo guardiao","hp":63,"deck":"renegade","focus":["recovery","resistance","vitality"]},
+ "skeleton":{"name":"Esqueleto guardiao","hp":61,"deck":"samurai","focus":["resistance","cunning","strength"]}
 }
 const BOSSES = [
  {"name":"Guardiao da cripta","hp":75,"deck":"warrior","focus":["resistance","strength","vitality"]},
