@@ -1747,6 +1747,8 @@ func resume_run() -> void:
    discard = d.discard.duplicate()
    combat_log = d.combat_log
    spawn_combat_actors()
+   if recovered_checkpoint:
+    save_checkpoint()
    refresh()
    queue_redraw()
 
