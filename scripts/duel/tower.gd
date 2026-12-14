@@ -59,13 +59,43 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
  result.name = scene.name
  result.hint = scene.hint
  result.hp += 4+(step-Campaign.PROLOGUE_TOTAL)*2
- # Troca uma carta por uma especialidade adicional sem violar limites de copias.
- var additions: Array = ["hunter_disarm","physical_ward","mage_seal","shield_break","arcane_barrage","venom_dart","warrior_crush","mage_surge"]
- var new_id: String = str(additions[step-Campaign.PROLOGUE_TOTAL])
- if Catalog.allowed(new_id,result["class"]) and result.deck.count(new_id)<Catalog.copy_limit(new_id):
-  for i in range(result.deck.size()-1,-1,-1):
-   var old_id: String = str(result.deck[i])
-   if old_id!=new_id and Catalog.is_offensive(Catalog.DATA[old_id])==Catalog.is_offensive(Catalog.DATA[new_id]):
-    result.deck[i] = new_id
-    break
+ # Cada adversario novo recebe duas especialidades adequadas a sua classe.
+ var additions: Array = [
+  ["hunter_venom","hunter_antidote"],
+  ["samurai_tri_cut","samurai_meditation"],
+  ["mage_emberstorm","mage_purify"],
+  ["warrior_breaker","warrior_rally"],
+  ["mage_emberstorm","action_mana"],
+  ["renegade_reap","renegade_ritual"],
+  ["ember_cut","warrior_rally"],
+  ["mage_emberstorm","mage_purify"]
+ ]
+ for id in additions[step-Campaign.PROLOGUE_TOTAL]:
+  replace_specialty(result,str(id))
+
  return result
+
+static func replace_specialty(result: Dictionary,new_id: String) -> void:
+ if not Catalog.allowed(new_id,result["class"]) or result.deck.count(new_id)>=Catalog.copy_limit(new_id):
+  return
+ var card: Dictionary = Catalog.DATA[new_id]
+ for i in range(result.deck.size()-1,-1,-1):
+  var old_id: String = str(result.deck[i])
+  var old: Dictionary = Catalog.DATA[old_id]
+  if old_id==new_id or Catalog.is_offensive(old)!=Catalog.is_offensive(card):
+   continue
+  # Nao substituir uma nova especialidade ja inserida.
+  if old_id in ["hunter_venom","hunter_antidote","samurai_tri_cut","samurai_meditation","mage_emberstorm","mage_purify","warrior_breaker","warrior_rally","action_mana","renegade_reap","renegade_ritual","ember_cut"]:
+   continue
+  if card.type=="action" and old.type=="action":
+   result.deck[i] = new_id
+   return
+  if card.type!="action":
+   result.deck[i] = new_id
+   return
+ # Perfis sem acao disponivel podem substituir uma reacao.
+ if card.type=="action":
+  for i in range(result.deck.size()-1,-1,-1):
+   if Catalog.DATA[result.deck[i]].type=="reaction":
+    result.deck[i] = new_id
+    return
