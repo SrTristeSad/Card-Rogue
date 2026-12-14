@@ -85,6 +85,11 @@ var hud: Control
 var hand_ui: Control
 var modal: Control
 var effects: Node2D
+var inspector: Control
+var pending_draw_visual: int = 0
+var inspection_source: String = "deck"
+var inspection_filter: String = "all"
+var inspection_page: int = 0
 var status: Label
 var info: Label
 var end_button: Button
@@ -107,6 +112,10 @@ func _ready() -> void:
  effects = Node2D.new()
  effects.z_index = 3
  add_child(effects)
+ inspector = Control.new()
+ inspector.z_index = 10
+ inspector.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ add_child(inspector)
  show_menu()
 
 # Atmosfera puramente visual: nunca consome o RNG da expedicao.
@@ -219,7 +228,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Prototipo 0.0.12  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.13  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -388,6 +397,7 @@ func show_route() -> void:
  centered(modal,"Siga as conexoes douradas. Elites concedem reliquias.",Vector2(100,534),Vector2(1080,32),18)
  relic_strip(modal, Vector2(100, 570))
  button(modal,"Salvar e menu",Vector2(100,615),Vector2(255,58),save_and_menu)
+ button(modal,"Ver baralho (%d)" % deck.size(),Vector2(925,615),Vector2(255,58),open_inspection.bind("deck"))
  if stage > 0 and stage < route_rows.size():
   button(modal,"Mercador  |  %d ouro" % gold,Vector2(450,615),Vector2(380,58),open_shop)
  queue_redraw()
@@ -395,6 +405,24 @@ func show_route() -> void:
 # O sufixo + identifica uma copia melhorada, preservando sua arte e custo.
 func base_card_id(id: String) -> String:
  return id.trim_suffix("+")
+
+# Raridades inicialmente informativas: nao alteram chances nem precos.
+func card_rarity(id: String) -> String:
+ var base: String = base_card_id(id)
+ if base == "curse":
+  return "Maldicao"
+ if base in ["cleave","shieldbash","arcane","bloodrite","meditate","firstaid"]:
+  return "Rara"
+ if base in ["heavy","draw","fortify","combo","sharpen","brace","hex","feint"]:
+  return "Incomum"
+ return "Comum"
+
+func rarity_color(id: String) -> Color:
+ match card_rarity(id):
+  "Rara": return Color("e9bc66")
+  "Incomum": return Color("85c2e1")
+  "Maldicao": return Color("c6a0e0")
+ return Color("d3d8d9")
 
 func card_data(id: String) -> Dictionary:
  if base_card_id(id) == "curse":
@@ -483,6 +511,7 @@ func show_shop() -> void:
  centered(modal,"Uma remocao e uma melhoria por etapa.",Vector2(775,510),Vector2(410,35),17)
  centered(modal,shop_message,Vector2(100,580),Vector2(1080,35),18)
  button(modal,"Voltar ao mapa",Vector2(465,630),Vector2(350,55),leave_shop)
+ button(modal,"Ver baralho",Vector2(855,630),Vector2(250,55),open_inspection.bind("deck"))
  queue_redraw()
 
 func leave_shop() -> void:
@@ -699,6 +728,7 @@ func start_battle(id: String) -> void:
  turn = 1
  energy = turn_energy()
  hand.clear()
+ pending_draw_visual = 0
  discard.clear()
  draw_pile = deck.duplicate()
  shuffle_run(draw_pile)
@@ -786,6 +816,7 @@ func draw_cards(count: int) -> void:
    discard.clear()
    shuffle_run(draw_pile)
   hand.append(draw_pile.pop_back())
+  pending_draw_visual += 1
 
 func bar(parent: Node, pos: Vector2, value: int, maximum: int, color: Color) -> void:
  var base = ColorRect.new()
@@ -826,25 +857,38 @@ func refresh() -> void:
   centered(hud,"Fraqueza: -%d por golpe" % enemy_weak,Vector2(805,152),Vector2(330,30),17,Color("e396ac"))
  label(hud,"ENERGIA",Vector2(25,487),Vector2(140,30),20,GOLD)
  label(hud,"%d / %d" % [energy,turn_energy()],Vector2(25,518),Vector2(140,55),36)
- label(hud,"Compra: %d\nDescarte: %d" % [draw_pile.size(),discard.size()],Vector2(25,600),Vector2(145,60),18)
+ var deck_button: Button = button(hud,"Baralho: %d" % deck.size(),Vector2(20,579),Vector2(140,38),open_inspection.bind("deck"))
+ var draw_button: Button = button(hud,"Compra: %d" % draw_pile.size(),Vector2(20,623),Vector2(140,38),open_inspection.bind("draw"))
+ var discard_button: Button = button(hud,"Descarte: %d" % discard.size(),Vector2(20,667),Vector2(140,38),open_inspection.bind("discard"))
+ for pile_button in [deck_button,draw_button,discard_button]:
+  pile_button.add_theme_font_size_override("font_size",16)
+  pile_button.disabled = busy
  end_button = button(hud,"Encerrar\nturno",Vector2(1120,530),Vector2(140,82),end_turn)
  end_button.disabled = busy
  var menu_button: Button = button(hud,"Salvar e menu",Vector2(1100,135),Vector2(155,44),save_and_menu)
  menu_button.disabled = busy
- var spacing = minf(145.0, 935.0/maxi(1,hand.size()))
- var start_x = (1280.0 - spacing * hand.size())/2.0
+ var spacing: float = minf(145.0, (924.0-132.0)/float(maxi(1,hand.size()-1)))
+ var width: float = 132.0+spacing*float(maxi(0,hand.size()-1))
+ var start_x: float = (1280.0-width)/2.0
  for i in range(hand.size()):
-  make_card(hand_ui,hand[i],Vector2(start_x+i*spacing,477),play_card.bind(i),busy or card_data(hand[i])["cost"]>energy)
+  var item: Button = make_card(hand_ui,hand[i],Vector2(start_x+i*spacing,477),play_card.bind(i),busy or card_data(hand[i])["cost"]>energy)
+  if not busy and i >= hand.size()-pending_draw_visual:
+   var target_alpha: float = item.modulate.a
+   item.modulate.a = 0.0
+   item.create_tween().tween_property(item,"modulate:a",target_alpha,0.20).set_delay(float(i-maxi(0,hand.size()-pending_draw_visual))*0.045)
+ if not busy:
+  pending_draw_visual = 0
 
-func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disabled: bool = false) -> void:
+func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disabled: bool = false, preview_only: bool = false) -> Button:
  var data: Dictionary = card_data(id)
  var b = Button.new()
  b.position = pos
  b.size = Vector2(132,222)
  b.flat = true
- b.disabled = disabled or data.kind == "curse"
+ b.disabled = disabled or data.kind == "curse" or preview_only
  b.tooltip_text = "%s\n%s" % [data.name,data.desc] if data.kind == "curse" else "%s (%d energia)\n%s" % [data.name,data.cost,data.desc]
- b.pressed.connect(callback)
+ if callback.is_valid() and not preview_only:
+  b.pressed.connect(callback)
  parent.add_child(b)
  var tex = TextureRect.new()
  tex.texture = load("res://assets/cards/%s.png" % data.frame)
@@ -872,19 +916,29 @@ func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disab
  art.size = Vector2(114,100)
  art.mouse_filter = Control.MOUSE_FILTER_IGNORE
  b.add_child(art)
- var name_label = centered(b,data.name,Vector2(19,10),Vector2(105,28),13,Color("20222a"))
+ var name_label = centered(b,data.name,Vector2(24,8),Vector2(96,28),12,Color("20222a"))
+ name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  name_label.add_theme_constant_override("outline_size",0)
- var desc = centered(b,data.desc,Vector2(13,133),Vector2(106,73),14,Color("20222a"))
+ var desc = centered(b,data.desc,Vector2(13,133),Vector2(106,65),13,Color("20222a"))
  desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  var cost = centered(b,"X" if data.kind == "curse" else str(data.cost),Vector2(1,1),Vector2(25,25),18,Color.WHITE)
  cost.add_theme_color_override("font_outline_color",Color("222b40"))
  cost.add_theme_constant_override("outline_size",6)
- if disabled:
+ var rarity_badge = Panel.new()
+ rarity_badge.position = Vector2(14,199)
+ rarity_badge.size = Vector2(104,18)
+ rarity_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ rarity_badge.add_theme_stylebox_override("panel",style(Color("242633"),rarity_color(id)))
+ b.add_child(rarity_badge)
+ centered(rarity_badge,card_rarity(id).to_upper(),Vector2.ZERO,Vector2(104,18),10,rarity_color(id))
+ if disabled and not preview_only:
   b.modulate = Color(0.57,0.57,0.57)
- else:
+ elif not b.disabled:
   b.mouse_entered.connect(func(): b.position.y = pos.y-8)
   b.mouse_exited.connect(func(): b.position.y = pos.y)
+ return b
 
 # Feedback visual independente dos controles reconstruidos por refresh().
 func float_feedback(content: String, at: Vector2, tint: Color) -> void:
@@ -929,7 +983,7 @@ func status_ring(at: Vector2, tint: Color) -> void:
  motion.chain().tween_callback(ring.queue_free)
 
 func play_card(index: int) -> void:
- if busy or phase != "combat" or index >= hand.size():
+ if busy or phase != "combat" or inspector.get_child_count()>0 or index < 0 or index >= hand.size():
   return
  var id: String = hand[index]
  var d: Dictionary = card_data(id)
@@ -1005,11 +1059,13 @@ func play_card(index: int) -> void:
  refresh()
 
 func end_turn() -> void:
- if busy or phase != "combat":
+ if busy or phase != "combat" or inspector.get_child_count()>0:
   return
  busy = true
+ animate_discard(hand.size())
  discard.append_array(hand)
  hand.clear()
+ pending_draw_visual = 0
  combat_log = "Turno do inimigo"
  refresh()
  if bleed > 0:
@@ -1133,6 +1189,7 @@ func show_reward() -> void:
   make_card(modal,reward_options[i],Vector2(420+i*154,270),take_reward.bind(reward_options[i]))
  button(modal,"Pular recompensa",Vector2(490,555),Vector2(300,60),skip_reward)
  button(modal,"Salvar e menu",Vector2(490,630),Vector2(300,55),save_and_menu)
+ button(modal,"Ver baralho",Vector2(830,555),Vector2(260,60),open_inspection.bind("deck"))
 
 func skip_reward() -> void:
  if phase == "reward":
@@ -1420,9 +1477,102 @@ func resume_run() -> void:
    focus_bonus = d.focus_bonus
    enemy_weak = d.enemy_weak
    hand = d.hand.duplicate()
+   pending_draw_visual = 0
    draw_pile = d.draw_pile.duplicate()
    discard = d.discard.duplicate()
    combat_log = d.combat_log
    spawn_combat_actors()
    refresh()
    queue_redraw()
+
+
+# Consulta somente leitura. A pilha de compra e ordenada por ID, nunca
+# pela ordem real de compra. Nenhum estado de jogo ou RNG e modificado.
+func open_inspection(source: String) -> void:
+ if busy and phase == "combat":
+  return
+ if phase not in ["route","combat","shop","reward"]:
+  return
+ if source not in ["deck","draw","discard"]:
+  return
+ if source != "deck" and phase != "combat":
+  return
+ inspection_source = source
+ inspection_filter = "all"
+ inspection_page = 0
+ show_inspection()
+
+func close_inspection() -> void:
+ clear_ui(inspector)
+
+func filter_inspection(next_filter: String) -> void:
+ inspection_filter = next_filter
+ inspection_page = 0
+ show_inspection()
+
+func change_inspection_page(direction: int) -> void:
+ inspection_page = maxi(0,inspection_page+direction)
+ show_inspection()
+
+func show_inspection() -> void:
+ clear_ui(inspector)
+ var cover = ColorRect.new()
+ cover.size = Vector2(1280,720)
+ cover.color = Color(0.035,0.045,0.07,0.98)
+ cover.mouse_filter = Control.MOUSE_FILTER_STOP
+ inspector.add_child(cover)
+ var items: Array = deck if inspection_source == "deck" else (draw_pile if inspection_source == "draw" else discard)
+ var titles: Dictionary = {"deck":"Baralho completo","draw":"Pilha de compra (sem ordem)","discard":"Pilha de descarte"}
+ centered(cover,titles[inspection_source],Vector2(100,35),Vector2(1080,50),34,GOLD)
+ centered(cover,"%d cartas  |  Consulta sem alterar a partida" % items.size(),Vector2(100,90),Vector2(1080,30),19)
+ var filters: Array = [["all","Todas"],["Comum","Comuns"],["Incomum","Incomuns"],["Rara","Raras"],["Maldicao","Maldicoes"]]
+ for i in range(filters.size()):
+  var f: Array = filters[i]
+  var tab: Button = button(cover,f[1],Vector2(180+i*185,132),Vector2(175,44),filter_inspection.bind(f[0]))
+  tab.disabled = inspection_filter == f[0]
+ var counts: Dictionary = {}
+ for id in items:
+  if inspection_filter != "all" and card_rarity(id) != inspection_filter:
+   continue
+  counts[id] = int(counts.get(id,0))+1
+ var ids: Array = counts.keys()
+ ids.sort()
+ var pages: int = maxi(1,ceili(float(ids.size())/10.0))
+ inspection_page = clampi(inspection_page,0,pages-1)
+ var first: int = inspection_page*10
+ if ids.is_empty():
+  centered(cover,"Nenhuma carta nesta categoria.",Vector2(100,290),Vector2(1080,60),24)
+ for i in range(first,mini(ids.size(),first+10)):
+  var slot: int = i-first
+  var id: String = ids[i]
+  var card_position: Vector2 = Vector2(217+(slot%5)*178,188+floori(float(slot)/5.0)*226)
+  var item: Button = make_card(cover,id,card_position,Callable(),false,true)
+  item.scale = Vector2(0.91,0.91)
+  centered(cover,"x%d" % counts[id],card_position+Vector2(122,80),Vector2(48,32),19,GOLD)
+ var previous: Button = button(cover,"Anterior",Vector2(190,646),Vector2(190,48),change_inspection_page.bind(-1))
+ previous.disabled = inspection_page == 0
+ var following: Button = button(cover,"Proxima",Vector2(900,646),Vector2(190,48),change_inspection_page.bind(1))
+ following.disabled = inspection_page >= pages-1
+ centered(cover,"%d / %d" % [inspection_page+1,pages],Vector2(400,646),Vector2(150,48),19)
+ button(cover,"Fechar",Vector2(560,646),Vector2(250,48),close_inspection)
+
+# Cartas viradas voam ate a pilha de descarte; nao participam da logica.
+func animate_discard(count: int) -> void:
+ if count <= 0:
+  return
+ var spacing: float = minf(145.0,(924.0-132.0)/float(maxi(1,count-1)))
+ var start_x: float = (1280.0-(132.0+spacing*float(maxi(0,count-1))))/2.0
+ for i in range(count):
+  var back = Panel.new()
+  back.position = Vector2(start_x+spacing*i,477)
+  back.size = Vector2(132,222)
+  back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+  back.add_theme_stylebox_override("panel",style(Color("30394b"),GOLD))
+  effects.add_child(back)
+  centered(back,"CARD\nROGUE",Vector2(8,60),Vector2(116,102),18,GOLD)
+  var flight: Tween = back.create_tween().set_parallel(true)
+  var delay: float = float(i)*0.035
+  flight.tween_property(back,"position",Vector2(78,681),0.28).set_delay(delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+  flight.tween_property(back,"scale",Vector2(0.13,0.13),0.28).set_delay(delay)
+  flight.tween_property(back,"modulate:a",0.0,0.14).set_delay(delay+0.14)
+  flight.chain().tween_callback(back.queue_free)
