@@ -21,6 +21,8 @@ var tower_floor: int = 0
 var tower_route: Array = []
 var tower_level: int = 1
 var rival_name: String = ""
+var rival_style: String = "balanced"
+var rival_hint: String = ""
 var unlocked_reward: bool = false
 var profile = Champions.new()
 var selected_slot: int = -1
@@ -251,12 +253,16 @@ func begin_encounter(slot: int) -> void:
  var enemy_hp: int = int(Champions.BASE_HP[rival])
  var enemy_attrs: Dictionary = {}
  rival_name = Champions.CLASS_NAMES[rival]
+ rival_style = "balanced"
+ rival_hint = "Combate livre"
  if tower_number>0:
   var encounter: Dictionary = Tower.encounter(tower_number,tower_route[tower_floor],tower_floor,tower_level)
   enemy_deck = encounter.deck
   enemy_hp = encounter.hp
   enemy_attrs = encounter.attributes
   rival_name = encounter.name
+  rival_style = encounter.style
+  rival_hint = encounter.hint
  if not game.setup(entry.deck,enemy_deck,randi(),int(Champions.BASE_HP[champion]),enemy_hp,entry.attributes,enemy_attrs):
   show_selection()
   return
@@ -265,7 +271,7 @@ func begin_encounter(slot: int) -> void:
  earned_xp = 0
  earned_gold = 0
  unlocked_reward = false
- status = "Escolha um ataque ou prepare uma reacao."
+ status = "Estilo inimigo: "+rival_hint+". Escolha sua jogada."
  event_cursor = 0
  anim_state = ["idle","idle"]
  render()
@@ -307,6 +313,7 @@ func render() -> void:
  player_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  player_stats.modulate = Color("f0d39b")
  var enemy_stats: Label = line(stats,"%s  %d/%d HP  |  Energia %d  |  Mao %d" % [rival_name,enemy.hp,enemy.max_hp,enemy.energy,enemy.hand_count],19)
+ enemy_stats.tooltip_text = rival_hint
  enemy_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
  enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  add_arena(own,enemy)
@@ -689,7 +696,7 @@ func enemy_turn() -> void:
  for i in range(8):
   if game.winner!=-1:
    break
-  var choice: int = AI.choose(game.view_for(1))
+  var choice: int = AI.choose(game.view_for(1),rival_style)
   if choice<0 or not game.play(1,choice):
    break
   if game.winner!=-1:
@@ -895,6 +902,7 @@ func show_towers(slot: int) -> void:
   var unlocked: bool = i<=int(profile.data.tower_cleared)+1
   var completed: bool = i<=int(profile.data.tower_cleared)
   line(root,"Torre %d | Chefe: %s" % [i,Tower.BOSSES[i-1].name],24)
+  line(root,str(Tower.PROFILES["boss_%d" % i].hint),18)
   action(root,"Repetir torre" if completed else ("Iniciar torre" if unlocked else "Conclua a anterior"),start_tower.bind(slot,i),not unlocked)
  action(root,"Voltar",show_selection)
 
