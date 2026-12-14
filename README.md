@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.15
+# Card Rogue — 0.0.16
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -50,3 +50,6 @@ Bolsa de três consumíveis; novas expedições começam com uma poção de cura
 
 ## 0.0.15
 Perfil permanente separado em `user://profile.save`. Vitórias e derrotas concluídas registram histórico (últimas 30), melhor etapa e XP: 10 por etapa concluída, mais 60 pela vitória ou 10 pela derrota. Nível aumenta a cada 100 XP. Desbloqueios de poção inicial: Cura (padrão), Proteção (100 XP), Energia (200 XP), Poder (350 XP). O jogador escolhe somente uma poção inicial; heróis, baralhos e atributos básicos permanecem disponíveis. Partidas abandonadas não pontuam. Identificador persistente da expedição evita duplicar resultados recentes; formato 5 migra versões 1–4 e rejeita checkpoints de partidas já registradas. Perfil gravado via arquivo temporário com validação; arquivos inválidos são preservados. Conferências estáticas e cinco simulações independentes de XP/desbloqueios passaram; execução, gravação real e UI no Godot ainda pendentes.
+
+## 0.0.16
+Terceiro herói jogável, Renegado (66 HP, 3 energia), disponível desde o início. Reutiliza o sprite animado do demônio já integrado, com tonalidade violeta; retratos das cartas são provisórios. Baralho inicial: 2 Golpes, 3 Guardas, 2 Drenagens, 1 Ruptura, 1 Guarda rubra e 1 Garra rubra. Quatro cartas exclusivas: Drenagem (1 energia, 6 dano, cura metade do dano efetivamente causado, arredondada para baixo); Ruptura (1 energia, 5 dano, consome até 4 pontos de sangramento para +2 dano por ponto); Guarda rubra (1 energia, 5 bloqueio, 2 sangramentos); Garra rubra (0 energia, 2 sangramentos). Todas podem ser melhoradas. Mercador, recompensas, perfil, histórico e salvamento incluem o novo herói. Guerreiro e Mago preservados. Total: 23 cartas jogáveis e 1 maldição. Quatro simulações independentes das fórmulas e três verificações estruturais passaram; execução, balanceamento e apresentação no Godot ainda pendentes.
