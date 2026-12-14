@@ -3,6 +3,7 @@ const DuelEngine = preload("res://scripts/duel/engine.gd")
 const Catalog = preload("res://scripts/duel/cards.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
+const Missions = preload("res://scripts/duel/missions.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
 var checks: int = 0
 var failures: int = 0
@@ -30,6 +31,7 @@ func run() -> void:
  test_new_cards()
  test_enemy_profiles()
  test_tower_rewards()
+ test_missions()
  await test_lab_ui()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
@@ -487,6 +489,44 @@ func test_tower_rewards() -> void:
  legacy.erase("challenges")
  var migrated: Variant = profile.migrate_v3(legacy)
  check(migrated!=null and migrated.tower_cleared==3 and migrated.unlocked.has("renegade") and migrated.collection==profile.data.collection and migrated.gold==profile.data.gold and migrated.tower_rewards.is_empty() and migrated.challenges.is_empty(),"migracao conserva economia e progresso")
+ DirAccess.remove_absolute(profile.path)
+ if FileAccess.file_exists(profile.path+".tmp"):
+  DirAccess.remove_absolute(profile.path+".tmp")
+
+func test_missions() -> void:
+ var profile = Champions.new()
+ profile.path = "user://mission-test-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
+ check(Missions.DATA.size()==12 and Missions.ready_count(profile.data)==0,"missoes iniciais")
+ check(not profile.claim_mission("first_win") and not profile.claim_mission("invalid"),"nao resgata meta incompleta")
+ if not profile.create_champion(0,"warrior"):
+  check(false,"cria campeao para missoes")
+  return
+ var identity: String = profile.data.slots[0].id
+ check(profile.record_duel(0,identity,"loss",false,true)==10 and profile.data.stats.wins==0,"derrota nao conta vitoria")
+ check(profile.record_duel(0,identity,"first",true,false)==40 and profile.data.stats.wins==1,"primeira vitoria")
+ check(profile.record_duel(0,identity,"first",true,false)==0 and profile.data.stats.wins==1,"repeticao imediata nao conta")
+ var gold_before: int = profile.data.gold
+ check(Missions.ready(profile.data,"first_win") and profile.claim_mission("first_win"),"resgate liberado")
+ check(profile.data.gold==gold_before+100 and not profile.claim_mission("first_win"),"ouro e resgate atomicos")
+ check(profile.record_duel(0,identity,"tower-win",true,false,1,0)>0 and profile.data.stats.tower_wins==1 and profile.data.stats.wins==2,"vitoria em torre")
+ var candidate: Dictionary = profile.data.duplicate(true)
+ candidate.slots[0].xp = Champions.threshold(5)
+ candidate.stats.peak_level = 5
+ check(profile.write_profile(candidate) and Missions.ready(profile.data,"level_5"),"meta de nivel")
+ check(profile.delete_champion(0,identity) and Missions.ready(profile.data,"level_5"),"apagar campeao preserva maior nivel")
+ var loaded = Champions.new()
+ loaded.path = profile.path
+ check(loaded.load_profile() and loaded.data.claimed_missions.has("first_win") and loaded.data.stats.wins==2 and loaded.data.stats.peak_level==5,"missoes persistem")
+ check(not loaded.claim_mission("first_win"),"resgate nao duplica apos carregar")
+ var legacy: Dictionary = profile.data.duplicate(true)
+ legacy.version = 4
+ legacy.erase("stats")
+ legacy.erase("claimed_missions")
+ var migrated: Variant = profile.migrate_v4(legacy)
+ check(migrated!=null and migrated.gold==profile.data.gold and migrated.collection==profile.data.collection and migrated.stats.wins==0,"migra sem inventar vitorias")
+ candidate = profile.data.duplicate(true)
+ candidate.claimed_missions.append("first_win")
+ check(not profile.valid_profile(candidate),"rejeita resgate duplicado")
  DirAccess.remove_absolute(profile.path)
  if FileAccess.file_exists(profile.path+".tmp"):
   DirAccess.remove_absolute(profile.path+".tmp")
