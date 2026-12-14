@@ -104,4 +104,7 @@ static func power_description(spec: Dictionary) -> String:
   return ""
  var effect: String = str(spec.effect)
  var labels: Dictionary = {"focus":"aumenta o proximo ataque em","energy":"recupera energia:","heal":"recupera HP:","cleanse":"remove efeitos negativos:"}
- return "%s: uma vez, no inicio do turno com HP <= 50%%, %s %d." % [spec.name,labels[effect],spec.value]
+ var condition: String = " e com efeito negativo ativo" if effect=="cleanse" else ""
+ return "%s: uma vez, no inicio do turno com HP <= 50%%%s, %s %d." % [spec.name,condition,labels[effect],spec.value]
+
+const CHAPTER_CARD_REWARDS = {23:"action_cleanse",27:"action_mana"}
