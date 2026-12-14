@@ -306,7 +306,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.28  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.29  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var emblem = TextureRect.new()
  emblem.texture = MENU_EMBLEM
@@ -615,22 +615,33 @@ func open_shop() -> void:
 func show_shop() -> void:
  phase = "shop"
  save_checkpoint()
- panel("Mercador", "Ouro: %d   |   Baralho: %d cartas" % [gold,deck.size()])
+ panel("Mercador", "Etapa %d  |  %d ouro  |  %d cartas" % [stage+1,gold,deck.size()])
  var potion_offer: String = "Pocao vendida" if shop_potion.is_empty() else "%s | %d ouro" % [POTIONS[shop_potion]["name"],POTION_PRICE]
  var potion_button: Button = button(modal,potion_offer,Vector2(65,30),Vector2(270,50),buy_shop_potion)
  potion_button.disabled = shop_potion.is_empty() or gold < POTION_PRICE or potions.size() >= POTION_CAPACITY
  if not shop_potion.is_empty():
   potion_button.tooltip_text = POTIONS[shop_potion]["desc"]
+  var offer_hint: String = potion_status(shop_potion) if gold>=POTION_PRICE else "Ouro insuficiente"
+  if potions.size()>=POTION_CAPACITY:
+   offer_hint = "Bolsa cheia"
+  centered(modal,offer_hint,Vector2(40,82),Vector2(320,30),14,INK)
  button(modal,"Pocoes %d/%d" % [potions.size(),POTION_CAPACITY],Vector2(945,30),Vector2(270,50),open_potion_inventory)
  centered(modal, "Cartas a venda", Vector2(80,225),Vector2(660,36),23,GOLD)
  for i in range(shop_stock.size()):
   var id: String = shop_stock[i]
   var x: float = 135.0 + i * 200.0
+  var stand = Panel.new()
+  stand.position = Vector2(x-22,266)
+  stand.size = Vector2(176,303)
+  stand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+  stand.add_theme_stylebox_override("panel",style(Color("222935"),Color("77654b") if id.is_empty() else rarity_color(id).darkened(0.45)))
+  modal.add_child(stand)
   if id.is_empty():
-   centered(modal,"VENDIDA",Vector2(x,335),Vector2(132,60),19)
+   centered(modal,"VENDIDA",Vector2(x,335),Vector2(132,60),19,GOLD)
   else:
    make_card(modal,id,Vector2(x,275),buy_shop_card.bind(i),gold < SHOP_CARD_PRICE)
-   var purchase: Button = button(modal,"Comprar: %d" % SHOP_CARD_PRICE,Vector2(x-14,510),Vector2(160,48),buy_shop_card.bind(i))
+   var purchase: Button = button(modal,("Comprar: %d" % SHOP_CARD_PRICE) if gold>=SHOP_CARD_PRICE else "Faltam %d ouro" % (SHOP_CARD_PRICE-gold),Vector2(x-14,510),Vector2(160,48),buy_shop_card.bind(i))
+   purchase.add_theme_font_size_override("font_size",16)
    purchase.disabled = gold < SHOP_CARD_PRICE
  var service_panel = Panel.new()
  service_panel.position = Vector2(760,230)
@@ -658,10 +669,15 @@ func show_shop() -> void:
   upgrade_button.text = "Melhoria utilizada nesta etapa"
  remove_button.disabled = shop_removed or gold < SHOP_REMOVE_PRICE or deck.size() <= MIN_DECK_SIZE
  upgrade_button.disabled = shop_upgraded or gold < SHOP_UPGRADE_PRICE or deck.is_empty() or not can_upgrade_card(str(deck[0]))
+ var service_hint: Label = centered(modal,shop_upgrade_hint(str(deck[0])) if not deck.is_empty() else "",Vector2(775,490),Vector2(410,76),16,GOLD)
+ service_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ service_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  selection.item_selected.connect(func(index: int):
+  if index<0 or index>=deck.size():
+   return
   upgrade_button.disabled = shop_upgraded or gold < SHOP_UPGRADE_PRICE or not can_upgrade_card(str(deck[index]))
+  service_hint.text = shop_upgrade_hint(str(deck[index]))
  )
- centered(modal,"Uma remocao e uma melhoria por etapa.",Vector2(775,510),Vector2(410,35),17)
  centered(modal,shop_message if save_error.is_empty() else save_error,Vector2(100,580),Vector2(1080,35),18,INK if save_error.is_empty() else Color("f2a58c"))
  button(modal,"Voltar ao mapa",Vector2(465,630),Vector2(350,55),leave_shop)
  button(modal,"Ver baralho",Vector2(855,630),Vector2(250,55),open_inspection.bind("deck"))
@@ -724,16 +740,27 @@ func show_event() -> void:
  save_checkpoint()
  var data: Dictionary = EVENTS[active_event]
  panel(data["name"], "Vida %d/%d   |   Ouro %d" % [hp,max_hp,gold])
- var story: Label = centered(modal,data["story"],Vector2(160,245),Vector2(960,65),23)
+ var event_frame = Panel.new()
+ event_frame.position = Vector2(145,230)
+ event_frame.size = Vector2(990,234)
+ event_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ event_frame.add_theme_stylebox_override("panel",style(Color("222935"),room_accent("event").darkened(0.25)))
+ modal.add_child(event_frame)
+ var story: Label = centered(modal,data["story"],Vector2(160,238),Vector2(960,65),23)
  story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  story.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
- var accept: Button = button(modal,data["choice"],Vector2(180,345),Vector2(920,76),resolve_event.bind(true))
+ var accept: Button = button(modal,data["choice"],Vector2(180,312),Vector2(920,68),resolve_event.bind(true))
+ var hint: Label = centered(modal,event_hint(active_event),Vector2(180,389),Vector2(920,62),18,GOLD)
+ hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  if active_event == "fountain" and gold < 15:
   accept.disabled = true
-  centered(modal,"Ouro insuficiente.",Vector2(100,425),Vector2(1080,35),18)
+  hint.text = "Ouro insuficiente: faltam %d." % (15-gold)
+  hint.add_theme_color_override("font_color",Color("f2a58c"))
  if active_event == "altar" and relics.size() >= RELICS.size():
   accept.disabled = true
-  centered(modal,"Voce ja possui todas as reliquias.",Vector2(100,425),Vector2(1080,35),18)
+  hint.text = "Voce ja possui todas as reliquias."
+  hint.add_theme_color_override("font_color",Color("f2a58c"))
  button(modal,"Seguir sem aceitar",Vector2(380,485),Vector2(520,65),resolve_event.bind(false))
  show_save_warning(modal,Vector2(100,580))
  queue_redraw()
@@ -782,6 +809,12 @@ func show_event_result() -> void:
  phase = "event_result"
  save_checkpoint()
  panel("Resultado do evento","Vida %d/%d   |   Ouro %d   |   Baralho: %d cartas" % [hp,max_hp,gold,deck.size()])
+ var result_frame = Panel.new()
+ result_frame.position = Vector2(145,238)
+ result_frame.size = Vector2(990,185)
+ result_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ result_frame.add_theme_stylebox_override("panel",style(Color("222935"),room_accent("event").darkened(0.25)))
+ modal.add_child(result_frame)
  var outcome: Label = centered(modal,event_outcome,Vector2(160,265),Vector2(960,115),25,GOLD)
  outcome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  outcome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2003,17 +2036,13 @@ func open_potion_inventory() -> void:
   var id: String = potions[i]
   var data: Dictionary = POTIONS[id]
   var tint: Color = Color(data["color"])
-  var bottle = Panel.new()
-  bottle.position = Vector2(117,54)
-  bottle.size = Vector2(76,100)
-  bottle.add_theme_stylebox_override("panel",style(tint,Color("d9dce1")))
-  slot.add_child(bottle)
-  centered(slot,"+",Vector2(117,54),Vector2(76,100),42,Color("202632"))
+  add_potion_bottle(slot,id,Vector2(115,48),tint)
   centered(slot,data["name"],Vector2(15,12),Vector2(280,36),24,tint)
   var description: Label = centered(slot,data["desc"],Vector2(15,166),Vector2(280,70),19)
   description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
   description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-  var use_button: Button = button(slot,"Usar pocao",Vector2(35,250),Vector2(240,56),use_potion.bind(i))
+  var use_button: Button = button(slot,"Usar pocao" if can_use_potion(id) else potion_status(id),Vector2(22,250),Vector2(266,56),use_potion.bind(i))
+  use_button.add_theme_font_size_override("font_size",17)
   use_button.disabled = not can_use_potion(id)
  var close_button: Button = button(cover,"Voltar",Vector2(490,610),Vector2(300,60),close_inspection)
  close_button.grab_focus()
@@ -2476,3 +2505,63 @@ func menu_side_panels(saved: Dictionary) -> void:
  centered(modal,"REGISTRO",Vector2(910,335),Vector2(295,28),17,GOLD)
  centered(modal,"Nivel %d" % progress.level(),Vector2(910,367),Vector2(295,32),23)
  centered(modal,"%d vitorias  |  %d derrotas" % [progress.data.wins,progress.data.losses],Vector2(910,405),Vector2(295,28),16)
+
+
+# Informacoes derivadas dos valores existentes; nenhum custo ou efeito muda.
+func shop_upgrade_hint(id: String) -> String:
+ if shop_upgraded:
+  return "Melhoria ja utilizada nesta etapa."
+ if not can_upgrade_card(id):
+  return "Esta carta nao pode ser melhorada."
+ if gold<SHOP_UPGRADE_PRICE:
+  return "Faltam %d ouro para melhorar." % (SHOP_UPGRADE_PRICE-gold)
+ return "Melhoria: "+str(card_data(id+"+").desc)
+
+func event_hint(id: String) -> String:
+ match id:
+  "chest":
+   return "Risco fatal: voce possui %d HP." % hp if hp<=8 else "Apos aceitar: %d HP e %d ouro." % [hp-8,gold+30]
+  "fountain":
+   return "Cura efetiva: %d HP." % mini(18,max_hp-hp)
+  "altar":
+   return "A maldicao ocupa espaco na mao e nao pode ser jogada."
+  "gamble":
+   return "Risco fatal se perder a aposta." if hp<=10 else "Vitoria: +25 ouro. Derrota: -10 HP."
+ return ""
+
+func potion_status(id: String) -> String:
+ if phase!="combat":
+  return "Uso apenas em combate"
+ if busy:
+  return "Aguarde a acao"
+ if id=="heal" and hp>=max_hp:
+  return "Vida cheia"
+ if id=="energy" and energy>=MAX_COMBAT_ENERGY:
+  return "Energia no maximo"
+ return "Disponivel"
+
+# Icone vetorial simples, original e independente dos assets licenciados.
+func add_potion_bottle(parent: Node,id: String,at: Vector2,tint: Color) -> void:
+ var root = Node2D.new()
+ root.position = at
+ parent.add_child(root)
+ var glass = Polygon2D.new()
+ glass.polygon = PackedVector2Array([Vector2(26,12),Vector2(54,12),Vector2(54,38),Vector2(73,58),Vector2(73,94),Vector2(63,108),Vector2(17,108),Vector2(7,94),Vector2(7,58),Vector2(26,38)])
+ glass.color = Color("d4dde4")
+ root.add_child(glass)
+ var liquid = Polygon2D.new()
+ liquid.polygon = PackedVector2Array([Vector2(13,63),Vector2(67,63),Vector2(67,92),Vector2(60,101),Vector2(20,101),Vector2(13,92)])
+ liquid.color = tint
+ root.add_child(liquid)
+ var cork = Polygon2D.new()
+ cork.polygon = PackedVector2Array([Vector2(23,3),Vector2(57,3),Vector2(55,18),Vector2(25,18)])
+ cork.color = Color("b48a62")
+ root.add_child(cork)
+ var shine = Line2D.new()
+ shine.width = 4.0
+ shine.default_color = Color(1,1,1,0.6)
+ shine.add_point(Vector2(18,65))
+ shine.add_point(Vector2(18,85))
+ root.add_child(shine)
+ var symbols: Dictionary = {"heal":"+","energy":"E","guard":"D","power":"P"}
+ centered(root,str(symbols.get(id,"?")),Vector2(20,64),Vector2(40,32),24,Color("202632"))
