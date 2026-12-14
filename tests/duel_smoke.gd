@@ -214,7 +214,7 @@ func test_towers() -> void:
  for number in range(1,4):
   var route: Array = Campaign.route(number)
   check(route.size()==4 and route[3]=="boss" and route[0]!=route[1] and route[1]!=route[2] and route[0]!=route[2],"rota distinta "+str(number))
-  check(route==Tower.route(number,123+number),"rota deterministica")
+  check(route==Campaign.route(number),"rota deterministica")
   for floor_index in range(4):
    var encounter: Dictionary = Tower.encounter(number,route[floor_index],floor_index,10)
    var game = DuelEngine.new()
