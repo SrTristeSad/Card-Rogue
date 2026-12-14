@@ -25,6 +25,7 @@ func run() -> void:
  test_champions()
  test_collection()
  test_towers()
+ test_tactics()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
  var second = fixture()
@@ -222,3 +223,32 @@ func test_towers() -> void:
  DirAccess.remove_absolute(profile.path)
  if FileAccess.file_exists(profile.path+".tmp"):
   DirAccess.remove_absolute(profile.path+".tmp")
+
+func test_tactics() -> void:
+ var game = fixture()
+ game.sides[0].hand = ["strike","guard","heavy"]
+ check(game.play(0,0),"ataque para historico publico")
+ var observation: Dictionary = game.view_for(1)
+ check(observation.opponent.attack_history.total==1 and observation.opponent.attack_history.heavy==0,"historico observa ataque revelado")
+ observation.opponent.attack_history.total = 99
+ check(game.view_for(1).opponent.attack_history.total==1,"historico nao muta motor")
+ game = fixture()
+ game.sides[0].hand = ["strike","strike","strike","guard","guard","guard","heavy"]
+ var before: int = game.sides[0].draw.size()
+ game.draw(0)
+ check(game.sides[0].hand.size()==7 and game.sides[0].draw.size()==before-1 and game.sides[0].discard.size()==1,"compra excedente descartada")
+ game.sides[0].draw.clear()
+ var life: int = game.sides[0].hp
+ game.draw(0)
+ check(game.sides[0].hp==life-2,"fadiga mesmo com mao cheia")
+ game = fixture()
+ game.sides[0].hand = ["strike","heavy","guard"]
+ game.sides[0].energy = 3
+ game.sides[1].hp = 10
+ check(AI.choose(game.view_for(0))==1,"prioriza ataque letal sem armadilhas")
+ game.sides[0].attacked = true
+ var choice: int = AI.choose(game.view_for(0))
+ check(choice==-1 or choice==2,"IA nao recomenda segundo ataque")
+ game.sides[0].hand = ["guard","renewal","riposte"]
+ game.sides[0].field = [{"id":"guard","remaining":1},{"id":"riposte","remaining":2},{"id":"renewal","remaining":2}]
+ check(AI.choose(game.view_for(0))==-1,"IA respeita tres reacoes")
