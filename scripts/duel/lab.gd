@@ -32,6 +32,13 @@ var earned_gold: int = 0
 var editor_slot: int = -1
 var editor_identity: String = ""
 var draft_deck: Array = []
+var shop_filter: String = "all"
+var deck_filter: String = "all"
+var shop_page: int = 0
+var deck_page: int = 0
+const PAGE_SIZE = 6
+const CLASS_HINTS = {"warrior":"Golpes fisicos e bloqueios","mage":"Ataques magicos e barreiras","renegade":"Cura e contra-ataques","hunter":"Emboscadas e esquivas","samurai":"Combos e contra-ataques"}
+const RARITY_COLORS = {"common":"a4aebb","uncommon":"78b99b","rare":"7ca9e5","epic":"b391e0","legendary":"e9c16e"}
 var game = DuelEngine.new()
 var root: VBoxContainer
 var screen_scroll: ScrollContainer
@@ -105,42 +112,71 @@ func action(parent: Node, value: String, callback: Callable, disabled: bool = fa
 func show_selection() -> void:
  clear()
  line(root,"CARD ROGUE | Seus campeoes",32)
- line(root,"Dois espacos independentes. Pontos confirmados nao podem ser removidos.")
- line(root,"Ouro compartilhado: %d" % profile.data.gold,24)
- action(root,"Loja de cartas",show_shop,not profile.readable)
- action(root,"Loja de campeoes",show_champion_shop,not profile.readable)
- line(root,"Torres concluidas: %d/3" % profile.data.tower_cleared,20)
+ var toolbar = HBoxContainer.new()
+ root.add_child(toolbar)
+ line(toolbar,"Ouro: %d  |  Torres %d/3" % [profile.data.gold,profile.data.tower_cleared],22).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ action(toolbar,"Loja de cartas",show_shop,not profile.readable)
+ action(toolbar,"Campeoes",show_champion_shop,not profile.readable)
  if not profile.error_message.is_empty():
   line(root,profile.error_message)
+ var slots = HBoxContainer.new()
+ slots.add_theme_constant_override("separation",16)
+ root.add_child(slots)
  for slot in range(2):
   var entry: Dictionary = profile.data.slots[slot]
-  line(root,"CAMPEAO %d" % (slot+1),24)
+  var body: VBoxContainer = menu_panel(slots,Color("9e865f"))
+  line(body,"ESPACO %d" % (slot+1),18)
   if entry.is_empty():
-   action(root,"Criar campeao",show_create.bind(slot),not profile.readable)
+   line(body,"Campeao vazio",28)
+   line(body,"Crie um personagem para desenvolver sua propria estrategia.",20)
+   action(body,"Criar campeao",show_create.bind(slot),not profile.readable)
   else:
+   var id: String = entry["class"]
    var lv: int = Champions.level_for(int(entry.xp))
-   line(root,"%s | Nivel %d | %d XP | %d pontos livres" % [Champions.CLASS_NAMES[entry["class"]],lv,entry.xp,Champions.available(entry)])
+   add_champion_preview(body,id,154)
+   line(body,"%s | Nivel %d/25" % [Champions.CLASS_NAMES[id],lv],26)
+   line(body,CLASS_HINTS[id],18)
+   var xp = ProgressBar.new()
+   xp.min_value = float(Champions.threshold(lv))
+   xp.max_value = float(Champions.threshold(lv+1)) if lv<25 else xp.min_value+1.0
+   xp.value = float(entry.xp) if lv<25 else xp.max_value
+   xp.custom_minimum_size.y = 18
+   xp.show_percentage = false
+   body.add_child(xp)
+   line(body,"%d XP | %d pontos livres" % [entry.xp,Champions.available(entry)],18)
    var row = HBoxContainer.new()
-   root.add_child(row)
+   body.add_child(row)
    action(row,"Duelo",start_duel.bind(slot),not profile.readable)
    action(row,"Torres",show_towers.bind(slot),not profile.readable)
+   row = HBoxContainer.new()
+   body.add_child(row)
    action(row,"Evoluir",show_attributes.bind(slot),not profile.readable)
    action(row,"Baralho",open_deck_editor.bind(slot),not profile.readable)
-   action(row,"Apagar",confirm_delete.bind(slot),not profile.readable)
- action(root,"Creditos dos recursos",show_asset_credits)
- action(root,"Voltar ao jogo",leave)
+   action(body,"Apagar campeao",confirm_delete.bind(slot),not profile.readable)
+ var footer = HBoxContainer.new()
+ root.add_child(footer)
+ action(footer,"Creditos",show_asset_credits)
+ action(footer,"Voltar ao jogo",leave)
 
 func show_create(slot: int) -> void:
  clear()
  line(root,"Criar campeao %d" % (slot+1),32)
- for id in Catalog.DECKS:
+ line(root,"Todos comecam no nivel 1. Escolha uma classe desbloqueada.",18)
+ var grid = HBoxContainer.new()
+ root.add_child(grid)
+ for id in ["warrior","mage","hunter","samurai","renegade"]:
   var unlocked: bool = profile.data.unlocked.has(id)
-  var text_value: String = Champions.CLASS_NAMES[id]
-  if not unlocked:
-   text_value += " | "+("%d ouro na loja" % Champions.CLASS_PRICES[id] if Champions.CLASS_PRICES.has(id) else "Recompensa da torre 3")
-  action(root,text_value,create_champion.bind(slot,id),not unlocked)
- action(root,"Loja de campeoes",show_champion_shop)
- action(root,"Cancelar",show_selection)
+  var body: VBoxContainer = menu_panel(grid,Color("b69a65") if unlocked else Color("596473"))
+  add_champion_preview(body,id,130)
+  line(body,Champions.CLASS_NAMES[id],22)
+  line(body,CLASS_HINTS[id],16)
+  line(body,"%d HP base" % Champions.BASE_HP[id],17)
+  line(body,unlock_status(id),16)
+  action(body,"Escolher" if unlocked else "Bloqueado",create_champion.bind(slot,id),not unlocked or not profile.readable)
+ var footer = HBoxContainer.new()
+ root.add_child(footer)
+ action(footer,"Loja de campeoes",show_champion_shop)
+ action(footer,"Cancelar",show_selection)
 
 func create_champion(slot: int,id: String) -> void:
  profile.create_champion(slot,id)
@@ -706,25 +742,32 @@ func card_summary(id: String) -> String:
 func show_shop() -> void:
  clear()
  line(root,"LOJA DE CARTAS | %d ouro" % profile.data.gold,32)
- line(root,"Compre copias com ouro ganho em duelos. Colecao compartilhada; sem sorteios.",18)
+ line(root,"Colecao compartilhada. Compra direta, sem sorteios.",18)
  if not profile.error_message.is_empty():
   line(root,profile.error_message)
- action(root,"Voltar aos campeoes",show_selection)
- for id in Catalog.DATA:
+ add_filters(root,shop_filter,false)
+ var ids: Array[String] = filtered_cards(shop_filter)
+ shop_page = clampi(shop_page,0,page_limit(ids.size()))
+ var grid = GridContainer.new()
+ grid.columns = 3
+ grid.add_theme_constant_override("h_separation",10)
+ grid.add_theme_constant_override("v_separation",10)
+ root.add_child(grid)
+ for i in range(shop_page*PAGE_SIZE,mini(ids.size(),(shop_page+1)*PAGE_SIZE)):
+  var id: String = ids[i]
   var owned: int = int(profile.data.collection.get(id,0))
-  var row = VBoxContainer.new()
-  root.add_child(row)
-  add_icon(row,id,40)
-  line(row,card_summary(id),20)
-  line(row,base_description(id),16)
-  action(row,"Comprar por %d ouro | %d/%d copias" % [Catalog.price(id),owned,Catalog.copy_limit(id)],purchase_card.bind(id),owned>=Catalog.copy_limit(id) or int(profile.data.gold)<Catalog.price(id))
+  var body: VBoxContainer = market_card(grid,id)
+  line(body,"Colecao %d/%d | %d ouro" % [owned,Catalog.copy_limit(id),Catalog.price(id)],17)
+  var label_value: String = "Limite atingido" if owned>=Catalog.copy_limit(id) else ("Ouro insuficiente" if int(profile.data.gold)<Catalog.price(id) else "Comprar")
+  action(body,label_value,purchase_card.bind(id),not profile.readable or owned>=Catalog.copy_limit(id) or int(profile.data.gold)<Catalog.price(id))
+ add_pages(root,shop_page,ids.size(),false)
  action(root,"Voltar aos campeoes",show_selection)
 
 func purchase_card(id: String) -> void:
  clear()
- line(root,"Comprar "+str(Catalog.DATA[id].name)+"?",30)
- line(root,"%d ouro | Saldo: %d" % [Catalog.price(id),profile.data.gold])
- line(root,base_description(id))
+ line(root,"Confirmar compra",30)
+ var body: VBoxContainer = market_card(root,id)
+ line(body,"%d ouro | Saldo: %d | Apos compra: %d" % [Catalog.price(id),profile.data.gold,int(profile.data.gold)-Catalog.price(id)])
  action(root,"Confirmar compra",finish_purchase.bind(id))
  action(root,"Cancelar",show_shop)
 
@@ -740,6 +783,8 @@ func open_deck_editor(slot: int) -> void:
  var entry: Dictionary = profile.data.slots[slot]
  editor_identity = entry.id
  draft_deck = entry.deck.duplicate()
+ deck_filter = "all"
+ deck_page = 0
  show_deck_editor()
 
 func show_deck_editor() -> void:
@@ -753,33 +798,55 @@ func show_deck_editor() -> void:
  clear()
  line(root,"BARALHO | "+str(Champions.CLASS_NAMES[entry["class"]]),30)
  var attacks: int = 0
+ var total_energy: int = 0
  for id in draft_deck:
+  total_energy += int(Catalog.DATA[id].cost)
   if Catalog.DATA[id].type!="reaction":
    attacks += 1
- line(root,"%d/20 cartas | %d ataques (min. 6)" % [draft_deck.size(),attacks],22)
- line(root,"Remova e adicione copias. O baralho anterior permanece ate salvar.",18)
+ line(root,"%d/20 cartas | %d ataques (min. 6) | %d reacoes | Custo medio %.1f" % [draft_deck.size(),attacks,draft_deck.size()-attacks,float(total_energy)/maxi(1,draft_deck.size())],20)
  if not profile.error_message.is_empty():
   line(root,profile.error_message)
  var controls = HBoxContainer.new()
  root.add_child(controls)
  action(controls,"Salvar baralho",commit_deck,not Catalog.valid_deck(draft_deck,entry["class"],profile.data.collection))
  action(controls,"Descartar alteracoes",show_selection)
- line(root,"CARTAS DO BARALHO",24)
+ var split = HBoxContainer.new()
+ split.add_theme_constant_override("separation",12)
+ root.add_child(split)
+ var deck_body: VBoxContainer = menu_panel(split,Color("b69a65"))
+ deck_body.custom_minimum_size.x = 380
+ deck_body.size_flags_stretch_ratio = 0.8
+ line(deck_body,"CARTAS DO BARALHO",22)
  for id in Catalog.DATA:
   var count: int = draft_deck.count(id)
   if count==0:
    continue
-  action(root,"Remover 1 | %s x%d" % [Catalog.DATA[id].name,count],remove_draft.bind(id))
- line(root,"COLECAO DISPONIVEL",24)
- for id in Catalog.DATA:
-  if not Catalog.allowed(id,entry["class"]) or not profile.data.collection.has(id):
-   continue
+  var row = HBoxContainer.new()
+  deck_body.add_child(row)
+  add_icon(row,id,24)
+  var name_label: Label = line(row,"%s x%d" % [Catalog.DATA[id].name,count],17)
+  name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  var remove_button: Button = action(row,"−",remove_draft.bind(id))
+  remove_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+  remove_button.custom_minimum_size.x = 48
+ var collection: VBoxContainer = menu_panel(split,Color("637f9f"))
+ collection.size_flags_stretch_ratio = 1.5
+ line(collection,"COLECAO DISPONIVEL",22)
+ add_filters(collection,deck_filter,true)
+ var ids: Array[String] = filtered_cards(deck_filter,entry["class"],true)
+ deck_page = clampi(deck_page,0,page_limit(ids.size()))
+ var grid = GridContainer.new()
+ grid.columns = 2
+ collection.add_child(grid)
+ for i in range(deck_page*PAGE_SIZE,mini(ids.size(),(deck_page+1)*PAGE_SIZE)):
+  var id: String = ids[i]
   var owned: int = int(profile.data.collection[id])
   var used: int = draft_deck.count(id)
-  line(root,card_summary(id),18)
-  line(root,base_description(id),16)
-  action(root,"Adicionar | %d/%d em uso" % [used,owned],add_draft.bind(id),draft_deck.size()>=Catalog.DECK_SIZE or used>=mini(owned,Catalog.copy_limit(id)))
- action(root,"Voltar sem salvar",show_selection)
+  var body: VBoxContainer = market_card(grid,id)
+  line(body,"%d/%d copias em uso" % [used,owned],16)
+  action(body,"Adicionar",add_draft.bind(id),draft_deck.size()>=Catalog.DECK_SIZE or used>=mini(owned,Catalog.copy_limit(id)))
+ add_pages(collection,deck_page,ids.size(),true)
+ line(root,"O baralho anterior permanece intacto ate salvar.",18)
 
 func remove_draft(id: String) -> void:
  draft_deck.erase(id)
@@ -805,17 +872,21 @@ func commit_deck() -> void:
 func show_champion_shop() -> void:
  clear()
  line(root,"LOJA DE CAMPEOES | %d ouro" % profile.data.gold,32)
- line(root,"Desbloqueios permanentes. Todos os campeoes comecam no nivel 1.",18)
+ line(root,"Desbloqueios permanentes, compartilhados entre os dois espacos.",18)
  if not profile.error_message.is_empty():
   line(root,profile.error_message)
- for id in Champions.CLASS_NAMES:
-  line(root,Champions.CLASS_NAMES[id],24)
-  if profile.data.unlocked.has(id):
-   line(root,"Desbloqueado",18)
-  elif Champions.CLASS_PRICES.has(id):
-   action(root,"Comprar por %d ouro" % Champions.CLASS_PRICES[id],confirm_champion_purchase.bind(id),int(profile.data.gold)<int(Champions.CLASS_PRICES[id]))
+ var grid = HBoxContainer.new()
+ root.add_child(grid)
+ for id in ["warrior","mage","hunter","samurai","renegade"]:
+  var body: VBoxContainer = menu_panel(grid,Color("b69a65") if profile.data.unlocked.has(id) else Color("596473"))
+  add_champion_preview(body,id,140)
+  line(body,Champions.CLASS_NAMES[id],22)
+  line(body,CLASS_HINTS[id],16)
+  line(body,unlock_status(id),17)
+  if not profile.data.unlocked.has(id) and Champions.CLASS_PRICES.has(id):
+   action(body,"Comprar",confirm_champion_purchase.bind(id),not profile.readable or int(profile.data.gold)<int(Champions.CLASS_PRICES[id]))
   else:
-   line(root,"Derrote o chefe da terceira torre.",18)
+   line(body,"Disponivel para criar" if profile.data.unlocked.has(id) else "Recompensa especial",16)
  action(root,"Voltar aos campeoes",show_selection)
 
 func confirm_champion_purchase(id: String) -> void:
@@ -946,3 +1017,105 @@ func show_asset_credits() -> void:
  line(root,"Chequered Ink: 400 Sounds Pack. Uso comercial autorizado; nao revender como assets proprios.")
  line(root,"https://ci.itch.io/400-sounds-pack",16)
  action(root,"Voltar",show_selection)
+
+func menu_panel(parent: Node,edge: Color) -> VBoxContainer:
+ var panel = PanelContainer.new()
+ panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ panel.add_theme_stylebox_override("panel",card_style(Color("222b39"),edge))
+ parent.add_child(panel)
+ var body = VBoxContainer.new()
+ body.add_theme_constant_override("separation",5)
+ panel.add_child(body)
+ return body
+
+func unlock_status(id: String) -> String:
+ if profile.data.unlocked.has(id):
+  return "Desbloqueado"
+ if Champions.CLASS_PRICES.has(id):
+  return "%d ouro" % Champions.CLASS_PRICES[id]
+ return "Venca a torre 3"
+
+func add_champion_preview(parent: Node,id: String,height_value: int) -> void:
+ var stage = Control.new()
+ stage.custom_minimum_size.y = height_value
+ stage.clip_contents = true
+ parent.add_child(stage)
+ var bg = ColorRect.new()
+ bg.color = Color("171f2a")
+ bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ stage.add_child(bg)
+ var actor = Actor.new()
+ stage.add_child(actor)
+ var asset_id: String = str({"warrior":"warrior","mage":"wizard","renegade":"demon","hunter":"hunter","samurai":"samurai"}[id])
+ actor.configure(available_actor(asset_id),false)
+ actor.scale *= 0.40
+ stage.resized.connect(position_preview.bind(stage,actor))
+ position_preview(stage,actor)
+
+func position_preview(stage: Control,actor: AnimatedSprite2D) -> void:
+ actor.position = Vector2(stage.size.x*0.5,stage.size.y-14.0)
+
+func market_card(parent: Node,id: String) -> VBoxContainer:
+ var c: Dictionary = Catalog.DATA[id]
+ var body: VBoxContainer = menu_panel(parent,Color(RARITY_COLORS[Catalog.RARITY[id]]))
+ var heading: Label = line(body,str(c.name),20)
+ heading.modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
+ add_card_art(body,id,42)
+ line(body,"%s | Nv.%d | %d EN" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost],16)
+ line(body,Champions.CLASS_NAMES[Catalog.EXCLUSIVE[id]] if Catalog.EXCLUSIVE.has(id) else "Universal",15)
+ line(body,base_description(id),16)
+ return body
+
+func filtered_cards(filter: String,hero: String = "",owned_only: bool = false) -> Array[String]:
+ var result: Array[String] = []
+ for id in Catalog.DATA:
+  var card: Dictionary = Catalog.DATA[id]
+  if not hero.is_empty() and not Catalog.allowed(id,hero):
+   continue
+  if owned_only and not profile.data.collection.has(id):
+   continue
+  if filter=="attack" and card.type=="reaction":
+   continue
+  if filter=="reaction" and card.type!="reaction":
+   continue
+  if filter=="exclusive" and not Catalog.EXCLUSIVE.has(id):
+   continue
+  result.append(id)
+ return result
+
+func add_filters(parent: Node,current: String,editor: bool) -> void:
+ var row = HBoxContainer.new()
+ parent.add_child(row)
+ for id in ["all","attack","reaction","exclusive"]:
+  var names: Dictionary = {"all":"Todas","attack":"Ataques","reaction":"Reacoes","exclusive":"Exclusivas"}
+  var b: Button = action(row,names[id],set_filter.bind(id,editor),current==id)
+  b.add_theme_font_size_override("font_size",15)
+
+func set_filter(value: String,editor: bool) -> void:
+ if editor:
+  deck_filter = value
+  deck_page = 0
+  show_deck_editor()
+ else:
+  shop_filter = value
+  shop_page = 0
+  show_shop()
+
+func page_limit(count: int) -> int:
+ return maxi(0,ceili(float(count)/float(PAGE_SIZE))-1)
+
+func add_pages(parent: Node,page: int,count: int,editor: bool) -> void:
+ var row = HBoxContainer.new()
+ parent.add_child(row)
+ action(row,"Anterior",move_page.bind(-1,editor),page<=0)
+ line(row,"%d/%d | %d cartas" % [page+1,page_limit(count)+1,count],16)
+ action(row,"Proxima",move_page.bind(1,editor),page>=page_limit(count))
+
+func move_page(delta: int,editor: bool) -> void:
+ if editor:
+  deck_page += delta
+  show_deck_editor()
+ else:
+  shop_page += delta
+  show_shop()
