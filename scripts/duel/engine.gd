@@ -12,8 +12,10 @@ var round_number: int = 1
 var winner: int = -1
 var events: Array[Dictionary] = []
 var rng = RandomNumberGenerator.new()
+var enemy_power: Dictionary = {}
+var enemy_power_used: bool = false
 
-func setup(first_deck: Array, second_deck: Array, seed_value: int, first_hp: int = 72, second_hp: int = 72, first_attrs: Dictionary = {}, second_attrs: Dictionary = {}) -> bool:
+func setup(first_deck: Array, second_deck: Array, seed_value: int, first_hp: int = 72, second_hp: int = 72, first_attrs: Dictionary = {}, second_attrs: Dictionary = {}, power: Dictionary = {}) -> bool:
  if first_hp<=0 or second_hp<=0:
   return false
  for deck in [first_deck,second_deck]:
@@ -22,6 +24,8 @@ func setup(first_deck: Array, second_deck: Array, seed_value: int, first_hp: int
   for id in deck:
    if not Catalog.DATA.has(id):
     return false
+ enemy_power = power.duplicate(true)
+ enemy_power_used = false
  rng.seed = seed_value
  sides.clear()
  events.clear()
@@ -253,6 +257,8 @@ func end_turn(side: int) -> bool:
  else:
   s.started = true
  events.append({"type":"turn","side":active,"round":round_number,"energy_after":s.energy})
+ if winner==-1 and active==1:
+  activate_enemy_power()
  return true
 
 # A IA recebe somente a mao propria e informacoes publicas do adversario.
@@ -292,3 +298,31 @@ func tick_statuses(side: int) -> void:
   events.append({"type":"status_tick","side":side,"status":id,"amount":dealt,"hp_after":state.hp,"remaining":effect.remaining})
   if effect.remaining<=0:
    state.statuses.erase(id)
+
+# O chefe nao recebe uma jogada extra: o poder modifica apenas recursos publicos.
+func activate_enemy_power() -> void:
+ if enemy_power_used or enemy_power.is_empty() or winner!=-1 or active!=1:
+  return
+ var state: Dictionary = sides[1]
+ if int(state.hp)*2>int(state.max_hp):
+  return
+ var value: int = int(enemy_power.value)
+ # Purificacao espera um efeito real, sem consumir a ativacao em vao.
+ if enemy_power.effect=="cleanse" and state.statuses.is_empty():
+  return
+ enemy_power_used = true
+ events.append({"type":"boss_power","side":1,"name":enemy_power.name,"effect":enemy_power.effect,"value":value})
+ match enemy_power.effect:
+  "focus":
+   state.focus = maxi(int(state.focus),value)
+  "energy":
+   change_energy(1,value)
+  "heal":
+   var recovered: int = mini(value,int(state.max_hp)-int(state.hp))
+   state.hp += recovered
+   events.append({"type":"heal","side":1,"amount":recovered,"hp_after":state.hp})
+  "cleanse":
+   var removed: Array = Catalog.cleanse_order(state.statuses,value)
+   for effect in removed:
+    state.statuses.erase(effect)
+   events.append({"type":"cleanse","side":1,"removed":removed})
