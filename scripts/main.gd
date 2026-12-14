@@ -1387,13 +1387,13 @@ func show_reward() -> void:
   var x: float = 410.0+i*230.0
   var slot = Panel.new()
   slot.position = Vector2(x-91,280)
-  slot.size = Vector2(182,295)
+  slot.size = Vector2(182,298)
   slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
   slot.add_theme_stylebox_override("panel",style(Color("222935"),rarity_color(id).darkened(0.45)))
   modal.add_child(slot)
   var reward_card: Button = make_card(modal,id,Vector2(x-79.2,287),take_reward.bind(id))
   reward_card.scale = Vector2(1.2,1.2)
-  centered(modal,"%d no baralho" % deck.count(id),Vector2(x-85,552),Vector2(170,22),14,INK)
+  centered(modal,"%d no baralho" % deck.count(id),Vector2(x-85,555),Vector2(170,22),14,INK)
  if not reward_potion.is_empty():
   centered(modal,"Pocao obtida: " + str(POTIONS[reward_potion]["name"]),Vector2(100,580),Vector2(1080,30),19,Color(POTIONS[reward_potion]["color"]))
  button(modal,"Pular recompensa",Vector2(145,630),Vector2(300,55),skip_reward)
