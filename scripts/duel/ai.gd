@@ -24,6 +24,22 @@ static func choose(view: Dictionary, style: String = "balanced") -> int:
  var plan: Dictionary = search(own.hand.duplicate(),int(own.energy),bool(own.attacked),own.field.duplicate(true),own,opponent,0)
  return int(plan.index)
 
+static func choose_partner(view: Dictionary,index: int,style: String = "balanced") -> int:
+ var own: Dictionary = view.own.duplicate(true)
+ own["weights"] = STYLES.get(style,STYLES.balanced)
+ return pick_partner(own.hand,int(own.energy),index,own,view.opponent)
+
+static func pick_partner(hand: Array,energy: int,index: int,own: Dictionary,enemy: Dictionary) -> int:
+ var best: int = -1
+ var best_score: float = -INF
+ for partner in Catalog.combo_partners(hand,index,energy):
+  var fused: Dictionary = Catalog.fuse_cards(str(hand[index]),str(hand[partner]))
+  var score: float = attack_score(fused,own,enemy)-float(fused.cost)*1.6
+  if score>best_score:
+   best_score = score
+   best = int(partner)
+ return best
+
 static func search(hand: Array, energy: int, attacked: bool, field: Array, own: Dictionary, enemy: Dictionary, depth: int) -> Dictionary:
  var best: Dictionary = {"index":-1,"score":reserve_value(energy,own,enemy)}
  if depth>=MAX_DEPTH:
@@ -35,19 +51,30 @@ static func search(hand: Array, energy: int, attacked: bool, field: Array, own: 
    continue
   seen.append(id)
   var card: Dictionary = Catalog.DATA[id]
-  var linked: bool = Catalog.is_combo_link(own,id)
+  var partner: int = -1
+  if card.type=="combo":
+   if attacked:
+    continue
+   partner = pick_partner(hand,energy,i,own,enemy)
+   if partner<0:
+    continue
+   card = Catalog.fuse_cards(id,str(hand[partner]))
   var cost: int = int(card.cost)
   if cost>energy:
    continue
   var reaction: bool = card.type=="reaction"
   var is_action: bool = card.type=="action"
-  if (reaction and field.size()>=3) or (Catalog.is_offensive(card) and attacked and not linked) or (is_action and bool(own.get("action_used",false))):
+  if (reaction and field.size()>=3) or (Catalog.is_offensive(card) and attacked) or (is_action and bool(own.get("action_used",false))):
    continue
-  var score: float = reaction_score(card,id,field,own,enemy) if reaction else (action_score(card,own,enemy,hand,attacked) if is_action else attack_score(card,own,enemy,linked))
+  var score: float = reaction_score(card,id,field,own,enemy) if reaction else (action_score(card,own,enemy,hand,attacked) if is_action else attack_score(card,own,enemy))
   if score<=0.0:
    continue
   var remaining: Array = hand.duplicate()
-  remaining.remove_at(i)
+  if partner>=0:
+   remaining.remove_at(maxi(i,partner))
+   remaining.remove_at(mini(i,partner))
+  else:
+   remaining.remove_at(i)
   var next_field: Array = field.duplicate()
   if reaction:
    next_field.append({"id":id,"remaining":card.duration})
@@ -75,14 +102,6 @@ static func search(hand: Array, energy: int, attacked: bool, field: Array, own: 
   elif Catalog.is_offensive(card):
    next_own.focus = 0
    next_own.attacked = true
-   if card.type=="combo":
-    next_own.combo_id = id
-    next_own.combo_step = 0
-   elif linked:
-    next_own.combo_step = int(own.combo_step)+1
-    if Catalog.combo_options(next_own).is_empty():
-     next_own.combo_id = ""
-     next_own.combo_step = 0
   next_own.energy = next_energy
   var follow: Dictionary = search(remaining,next_energy,attacked or Catalog.is_offensive(card),next_field,next_own,next_enemy,depth+1)
   var total: float = score+float(follow.score)*0.90
@@ -95,7 +114,7 @@ static func reserve_value(energy: int, own: Dictionary, enemy: Dictionary) -> fl
  var usable: int = mini(energy,maxi(0,int(own.cap)-3))
  return float(usable)*(1.6 if int(own.hp)>20 else 0.8)*weight(own,"reserve")
 
-static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary, linked: bool = false) -> float:
+static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -> float:
  var bonus: Dictionary = own.get("bonuses",{})
  var damage: float = 0.0
  for hit in card.hits:
@@ -103,8 +122,6 @@ static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary, l
  damage += float(bonus.get("magic" if card.school=="magic" else "physical",0))+float(own.get("focus",0))
  if card.type=="combo":
   damage += float(bonus.get("combo",0))
- elif linked:
-  damage += float(Catalog.COMBO_LINK_BONUS)
  damage += float(card.hits[0])*0.5*float(bonus.get("critical",0))/100.0
  if int(enemy.hp)*3<=int(enemy.max_hp):
   damage += float(card.get("execute_bonus",0))
@@ -113,16 +130,17 @@ static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary, l
  var hidden: int = int(enemy.field_count)
  # Estimativa conservadora: nenhuma identidade de armadilha e consultada.
  var risk: float = float(hidden)*(2.5+float(card.level)*0.9)
- if card.type=="combo" or linked:
+ if card.type=="combo":
   risk += float(hidden)*1.5
  risk = maxf(0.0,risk-minf(float(card.get("pierce",0)),float(hidden)*2.0))
  var expected: float = maxf(0.0,damage-risk)
  var score: float = minf(expected,float(enemy.hp))*0.9*weight(own,"attack")
- if card.has("status") and expected>0.0:
-  var previous: Dictionary = enemy.get("statuses",{}).get(card.status,{})
-  var old_damage: int = int(previous.get("damage",0))*int(previous.get("remaining",0))
-  var future_damage: int = maxi(int(card.tick_damage),int(previous.get("damage",0)))*maxi(int(card.ticks),int(previous.get("remaining",0)))
-  score += float(future_damage-old_damage)*0.48/(1.0+float(hidden)*0.35)
+ if expected>0.0:
+  for effect in Catalog.attack_statuses(card):
+   var previous: Dictionary = enemy.get("statuses",{}).get(effect.id,{})
+   var old_damage: int = int(previous.get("damage",0))*int(previous.get("remaining",0))
+   var future_damage: int = maxi(int(effect.damage),int(previous.get("damage",0)))*maxi(int(effect.ticks),int(previous.get("remaining",0)))
+   score += float(future_damage-old_damage)*0.48/(1.0+float(hidden)*0.35)
  var heal: float = minf(float(own.max_hp)-float(own.hp),minf(expected,float(enemy.hp))*float(card.get("lifesteal",0))/100.0)
  score += heal*0.85*weight(own,"heal")
  if expected>0.0:
@@ -185,7 +203,7 @@ static func weight(own: Dictionary,key: String) -> float:
 # Finalizacao garantida usa apenas HP publico e ausencia de reacoes.
 # Nao depende de critico, nem consulta a mao/monte adversario.
 static func guaranteed_lethal(own: Dictionary,enemy: Dictionary) -> int:
- if int(enemy.field_count)>0:
+ if own.attacked or int(enemy.field_count)>0:
   return -1
  var best: int = -1
  var cheapest: int = 999
@@ -193,9 +211,13 @@ static func guaranteed_lethal(own: Dictionary,enemy: Dictionary) -> int:
  for i in range(own.hand.size()):
   var id: String = str(own.hand[i])
   var card: Dictionary = Catalog.DATA[id]
-  var linked: bool = Catalog.is_combo_link(own,id)
+  if card.type=="combo":
+   var partner: int = pick_partner(own.hand,int(own.energy),i,own,enemy)
+   if partner<0:
+    continue
+   card = Catalog.fuse_cards(id,str(own.hand[partner]))
   var cost: int = int(card.cost)
-  if not Catalog.is_offensive(card) or (own.attacked and not linked) or cost>int(own.energy) or cost>=cheapest:
+  if not Catalog.is_offensive(card) or cost>int(own.energy) or cost>=cheapest:
    continue
   var amount: int = 0
   for hit in card.hits:
@@ -203,8 +225,6 @@ static func guaranteed_lethal(own: Dictionary,enemy: Dictionary) -> int:
   amount += int(bonus.get("magic" if card.school=="magic" else "physical",0))+int(own.get("focus",0))
   if card.type=="combo":
    amount += int(bonus.get("combo",0))
-  elif linked:
-   amount += Catalog.COMBO_LINK_BONUS
   if int(enemy.hp)*3<=int(enemy.max_hp):
    amount += int(card.get("execute_bonus",0))
   if not enemy.get("statuses",{}).is_empty():

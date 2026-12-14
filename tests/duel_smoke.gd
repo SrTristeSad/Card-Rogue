@@ -71,9 +71,9 @@ func run() -> void:
  game = fixture()
  game.sides[0].hand = ["double_cut","heavy","arcane"]
  game.sides[0].energy = 4
- check(game.play(0,0) and game.sides[1].hp==62 and game.sides[0].attacked and game.sides[0].combo_id=="double_cut","abertura causa apenas o primeiro golpe")
- check(not game.play(0,1),"ataque fora da receita bloqueado")
- check(game.play(0,0) and game.sides[1].hp==47 and game.sides[0].energy==0 and game.sides[0].combo_id=="","elo usa carta energia e dano proprios")
+ check(not game.play(0,0) and not game.play(0,0,2),"fusao exige material valido")
+ check(game.play(0,0,1) and game.sides[1].hp==47 and game.sides[0].energy==0 and game.sides[0].hand==["arcane"] and game.sides[0].attacked,"duas cartas uma jogada")
+ check(not game.play(0,0),"sem ataque adicional")
  game = fixture()
  game.sides[0].hand = ["heavy"]
  game.sides[1].field = [{"id":"dodge","remaining":1}]
@@ -98,7 +98,7 @@ func run() -> void:
     var choice: int = AI.choose(game.view_for(actor))
     if choice<0:
      break
-    if not game.play(actor,choice):
+    if not game.play(actor,choice,AI.choose_partner(game.view_for(actor),choice)):
      check(false,"IA retornou jogada ilegal")
      break
     if game.winner!=-1:
@@ -291,15 +291,12 @@ func test_playback_events() -> void:
  game.sides[0].hand = ["double_cut","heavy"]
  game.sides[0].energy = 4
  game.sides[1].field = [{"id":"guard","remaining":1}]
- check(game.play(0,0),"abertura com reacao para reproducao")
- check(game.events.size()==4,"declaracao, reacao, impacto e abertura")
- if game.events.size()==4:
-  var first: Dictionary = game.events[2]
-  check(game.events[0].type=="attack" and game.events[1].type=="reaction","ordem de revelacao")
-  check(first.type=="damage" and first.hit==1 and first.hit_count==1 and first.blocked==8 and first.amount==2 and first.hp_after==70,"primeiro impacto e bloqueio")
-  check(game.events[3].type=="combo_start","evento abertura explicita")
- check(game.play(0,0) and game.sides[1].hp==55,"segundo impacto so apos usar elo")
- check(game.events[-1].type=="combo_end","evento final do combo")
+ check(game.play(0,0,1),"fusao com reacao")
+ check(game.events.size()==3,"uma declaracao, uma reacao, um impacto")
+ if game.events.size()==3:
+  var impact: Dictionary = game.events[2]
+  check(game.events[0].type=="attack" and game.events[0].material=="heavy" and game.events[1].type=="reaction","revela duas cartas juntas")
+  check(impact.type=="damage" and impact.hit_count==1 and impact.blocked==8 and impact.amount==17 and impact.hp_after==55,"bloqueio resolve uma vez")
  game = fixture()
  game.sides[0].hand = ["heavy"]
  game.sides[1].field = [{"id":"dodge","remaining":1}]
@@ -355,6 +352,7 @@ func test_lab_ui() -> void:
   if child is Control:
    print("CARD_ROGUE_LAYOUT: ",child.get_class()," min=",child.get_combined_minimum_size()," size=",child.size)
  check(minimum.y<=704,"combate cabe na altura logica de 720")
+ check(lab.hand_scroll.get_global_rect().end.y<=lab.size.y,"mao permanece visivel")
  for label in lab.hp_labels+lab.energy_labels+lab.status_labels:
   check(label.autowrap_mode==TextServer.AUTOWRAP_OFF,"HUD nao quebra palavras em colunas estreitas")
   check(label.size.x>=100,"HUD tem largura legivel")
@@ -388,6 +386,13 @@ func test_lab_ui() -> void:
  check(lab.game.sides[0].hand==before and lab.game.sides[0].energy==1,"cancelar nao consome carta")
  lab.show_card_preview(0,"heavy")
  check(not is_instance_valid(lab.card_preview),"nao inspeciona ID obsoleto")
+ lab.game.sides[0].energy = 4
+ lab.show_card_preview(2,"double_cut")
+ check(is_instance_valid(lab.fusion_confirm) and lab.fusion_confirm.disabled,"fusao exige segunda carta")
+ lab.select_fusion_material(1)
+ check(lab.preview_partner==1 and not lab.fusion_confirm.disabled,"material habilita confirmacao")
+ lab.close_preview()
+ check(lab.game.sides[0].hand==before and lab.game.sides[0].energy==4,"cancelar preserva cartas e energia")
  check(lab.cached_vfx("__missing_test_asset__")==null and lab.vfx_cache.has("__missing_test_asset__"),"efeito ausente usa fallback seguro")
  lab.show_selection()
  check(lab.screen_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_AUTO,"menus continuam rolaveis")
@@ -470,10 +475,10 @@ func test_new_cards() -> void:
  expanded.sides[0].energy = 0
  check(expanded.play(0,0) and expanded.sides[0].energy==0 and expanded.sides[0].hand.has("guard") and expanded.sides[0].action_used,"estudo rapido gratuito usa acao")
  expanded = fixture()
- expanded.sides[0].hand = ["double_cut"]
+ expanded.sides[0].hand = ["double_cut","heavy"]
  expanded.sides[0].energy = 4
  expanded.sides[1].field = [{"id":"mage_frost_seal","remaining":3}]
- check(expanded.play(0,0) and expanded.sides[1].hp==72,"selo de gelo cancela combo")
+ check(expanded.play(0,0,1) and expanded.sides[1].hp==72 and expanded.sides[0].hand.is_empty(),"selo cancela fusao")
  expanded = fixture()
  expanded.sides[0].hand = ["hunter_crippling_shot"]
  expanded.sides[0].energy = 3
@@ -526,10 +531,10 @@ func test_new_cards() -> void:
  final_cards.sides[1].field = [{"id":"guard","remaining":1}]
  check(final_cards.play(0,0) and final_cards.sides[1].hp==61 and final_cards.sides[0].energy==1,"marcha perfura e recupera energia")
  final_cards = fixture()
- final_cards.sides[0].hand = ["mage_shattered_prism"]
+ final_cards.sides[0].hand = ["mage_shattered_prism","arcane"]
  final_cards.sides[0].energy = 5
  final_cards.sides[1].field = [{"id":"physical_ward","remaining":2},{"id":"physical_ward","remaining":2}]
- check(final_cards.play(0,0) and final_cards.sides[1].field.is_empty() and final_cards.sides[1].hp==62,"abertura prisma remove duas reacoes restantes")
+ check(final_cards.play(0,0,1) and final_cards.sides[1].field.is_empty() and final_cards.sides[1].hp==53,"fusao prisma remove duas reacoes")
  final_cards = fixture()
  final_cards.sides[0].hand = ["hunter_dawn_arrow"]
  final_cards.sides[1].hp = 24
@@ -538,11 +543,11 @@ func test_new_cards() -> void:
  final_cards.sides[0].hand = ["samurai_steel_discipline","strike"]
  check(final_cards.play(0,0) and final_cards.play(0,0) and final_cards.sides[1].hp==59,"disciplina fortalece ataque")
  final_cards = fixture()
- final_cards.sides[0].hand = ["renegade_void_reap"]
+ final_cards.sides[0].hand = ["renegade_void_reap","arcane"]
  final_cards.sides[0].energy = 5
  final_cards.sides[0].hp = 40
  final_cards.sides[1].statuses = {"burn":{"damage":1,"remaining":1,"source":0}}
- check(final_cards.play(0,0) and final_cards.sides[0].hp==47 and final_cards.sides[1].hp==58,"abertura ceifa aproveita condicao e cura")
+ check(final_cards.play(0,0,1) and final_cards.sides[0].hp==51 and final_cards.sides[1].hp==49,"fusao ceifa aproveita condicao e cura")
  final_cards = fixture()
  final_cards.sides[0].hand = ["restoring_ritual"]
  final_cards.sides[0].hp = 40
@@ -925,10 +930,7 @@ func test_tactical_expansion() -> void:
  game = fixture()
  game.sides[0].hand = ["samurai_tri_cut","strike","heavy"]
  game.sides[0].energy = 5
- check(game.play(0,0) and game.sides[1].hp==64 and game.sides[0].combo_id=="samurai_tri_cut","abertura tres cortes")
- check(not game.play(0,1),"etapa dois nao pode ser pulada")
- check(game.play(0,0) and game.sides[1].hp==55 and game.sides[0].combo_step==1,"segundo corte exige elo")
- check(game.play(0,0) and game.sides[1].hp==40 and game.sides[0].combo_id=="","terceiro corte exige finalizador")
+ check(game.play(0,0,2) and game.sides[1].hp==49 and game.sides[0].hand==["strike"] and game.sides[0].energy==1,"tres cortes usa duas cartas")
  game = fixture()
  game.sides[0].hand = ["renegade_reap"]
  game.sides[0].hp = 40
@@ -997,10 +999,10 @@ func test_boss_powers() -> void:
 
 func test_defensive_expansion() -> void:
  var game = fixture()
- game.sides[0].hand = ["double_cut"]
+ game.sides[0].hand = ["double_cut","heavy"]
  game.sides[0].energy = 4
  game.sides[1].field = [{"id":"combo_breaker","remaining":2},{"id":"guard","remaining":1}]
- check(game.play(0,0) and game.sides[1].hp==72,"reducao protege contra o golpe de abertura")
+ check(game.play(0,0,1) and game.sides[1].hp==67,"reducao e bloqueio na fusao")
  check(game.sides[1].field.is_empty(),"reacoes consumidas uma vez")
  game = fixture()
  game.sides[0].hand = ["warrior_breaker"]
@@ -1049,6 +1051,10 @@ func test_full_catalog_legality() -> void:
   var game = fixture()
   var card: Dictionary = Catalog.DATA[id]
   game.sides[0].hand = [id]
+  var partner: int = -1
+  if card.type=="combo":
+   game.sides[0].hand.append(card.combo_parts[0])
+   partner = 1
   game.sides[0].energy = int(game.sides[0].cap)
   game.sides[0].hp = 40
   game.sides[0].statuses = {"burn":{"damage":1,"remaining":2,"source":1}}
@@ -1058,7 +1064,7 @@ func test_full_catalog_legality() -> void:
    game.sides[1].field = [{"id":"guard","remaining":2}]
   var owned_before: int = game.sides[0].hand.size()+game.sides[0].draw.size()+game.sides[0].discard.size()+game.sides[0].field.size()
   check(game.invalid_reason(0,0).is_empty(),"carta legal "+id)
-  check(game.play(0,0),"carta executavel "+id)
+  check(game.play(0,0,partner),"carta executavel "+id)
   var own: Dictionary = game.sides[0]
   var enemy: Dictionary = game.sides[1]
   check(own.hand.size()+own.draw.size()+own.discard.size()+own.field.size()==owned_before,"conservacao das cartas "+id)
@@ -1090,36 +1096,31 @@ func test_explicit_combos() -> void:
   if card.type!="combo":
    continue
   count += 1
-  check(card.hits.size()==1 and card.combo_steps.size()>=1,"abertura unica "+id)
-  for step in card.combo_steps:
-   check(not step.is_empty(),"etapa possui cartas "+id)
-   for part in step:
-    check(Catalog.DATA[part].type=="attack" and id in Catalog.DATA[part].combo_part_of,"elo definido "+str(part))
- check(count==16,"dezesseis receitas de combo")
+  check(card.hits.size()==1 and not card.combo_parts.is_empty(),"receita de duas cartas "+id)
+  for part in card.combo_parts:
+   var result: Dictionary = Catalog.fuse_cards(id,part)
+   check(Catalog.DATA[part].type=="attack" and id in Catalog.DATA[part].combo_part_of and result.hits.size()==1,"material valido "+str(part))
+   check(int(result.cost)==int(card.cost)+int(Catalog.DATA[part].cost),"custo total "+id)
+ check(count==16,"dezesseis receitas")
  var game = fixture()
  game.sides[0].hand = ["arcane_combo","burning_bolt","guard"]
  game.sides[0].energy = 5
- check(game.play(0,0) and game.sides[1].hp==63,"magia inicia sem hits extras")
- check(game.play(0,0) and game.sides[1].statuses.has("burn"),"elo mantem queimadura da propria carta")
- check(game.sides[0].energy==0 and game.sides[0].combo_id=="","elo paga energia e finaliza")
+ var before: Dictionary = game.sides[0].duplicate(true)
+ check(not game.play(0,0) and not game.play(0,0,0) and not game.play(0,0,2) and game.sides[0]==before,"tentativa invalida nao consome nada")
+ check(game.play(0,0,1) and game.sides[1].hp==49 and game.sides[1].statuses.has("burn") and game.sides[0].energy==0 and game.sides[0].hand==["guard"],"fusao preserva queimadura")
+ check(game.sides[0].attack_history.total==1 and game.sides[0].attack_history.combo==1,"um unico ataque")
  game = fixture()
- game.sides[0].hand = ["double_cut","heavy"]
+ game.sides[0].hand = ["heavy","double_cut"]
  game.sides[0].energy = 4
  game.sides[1].field = [{"id":"dodge","remaining":1}]
- check(game.play(0,0) and game.sides[0].combo_id=="" and not game.play(0,0),"esquiva impede abertura")
- game = fixture()
- game.sides[0].hand = ["double_cut","heavy"]
- game.sides[0].energy = 4
- check(game.play(0,0),"combo aberto para testar turno")
- game.end_turn(0)
- check(game.sides[0].combo_id=="","combo nao atravessa turnos")
- game = fixture()
- game.sides[0].hand = ["double_cut","heavy","arcane"]
- game.sides[0].energy = 4
- check(game.play(0,0),"abertura IA")
- check(AI.choose(game.view_for(0))==0,"IA seleciona elo permitido")
- check(game.view_for(1).opponent.get("combo_id","")=="" and not game.view_for(1).opponent.has("hand"),"IA nao consulta cartas ocultas")
+ check(game.play(0,1,0) and game.sides[1].hp==72 and game.sides[0].hand.is_empty() and game.sides[0].energy==0,"esquiva cancela fusao inteira")
  game = fixture()
  game.sides[0].hand = ["double_cut","heavy"]
  game.sides[0].energy = 2
- check(game.play(0,0) and not game.play(0,0),"elo sem energia nao executa")
+ check(not game.play(0,0,1) and game.sides[0].hand.size()==2 and game.sides[0].energy==2,"sem energia nao consome cartas")
+ game.sides[0].energy = 4
+ game.sides[1].hp = 20
+ check(AI.choose(game.view_for(0))==0 and AI.choose_partner(game.view_for(0),0)==1,"IA escolhe fusao letal")
+ check(not game.view_for(1).opponent.has("hand"),"IA sem mao inimiga")
+ var toxic: Dictionary = Catalog.fuse_cards("toxic_combo","bleeding_cut")
+ check(Catalog.attack_statuses(toxic).size()==2,"dois efeitos negativos distintos")

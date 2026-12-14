@@ -63,6 +63,10 @@ var card_preview: Control
 var hand_scroll: ScrollContainer
 var preview_index: int = -1
 var preview_id: String = ""
+var preview_partner: int = -1
+var preview_partner_id: String = ""
+var fusion_summary: Label
+var fusion_confirm: Button
 var hand_position: int = 0
 var preview_buttons: Array[Button] = []
 var abandon_dialog: ConfirmationDialog
@@ -421,47 +425,36 @@ func render() -> void:
   heading = "CAPITULO %d | Duelo %d/%d | Rodada %d" % [tower_number,tower_floor+1,Campaign.chapter_size(tower_number),game.round_number]
   if challenge_active:
    heading += " | Desafio "+("ativo" if challenge_valid else "falhou")
- var title_label: Label = inline_line(header,heading,21,true)
+ var title_label: Label = inline_line(header,heading,16,true)
  title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  if challenge_active:
   title_label.tooltip_text = str(Champions.CHALLENGE_RULES[tower_number])
   title_label.text += " | "+("Meta ativa" if challenge_valid else "Meta falhou")
- inline_line(header,"Mao %d/7  |  Monte %d" % [own.hand.size(),own.draw_count],17)
- var stats = HBoxContainer.new()
- root.add_child(stats)
- var player_stats: Label = inline_line(stats,"%s  %d/%d HP" % [Champions.CLASS_NAMES[champion],own.hp,own.max_hp],19,true)
- player_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- player_stats.modulate = Color("f0d39b")
- var enemy_stats: Label = inline_line(stats,"%s  %d/%d HP | Mao %d" % [rival_name,enemy.hp,enemy.max_hp,enemy.hand_count],19,true)
- enemy_stats.tooltip_text = rival_hint+"\n"+Campaign.power_description(game.enemy_power)
- if not game.enemy_power.is_empty():
-  enemy_stats.text += " | Poder "+("usado" if game.enemy_power_used else "pronto")
- enemy_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
- enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- hp_labels.assign([player_stats,enemy_stats])
- add_energy_row(own,enemy)
+ inline_line(header,"Mao %d/7  |  Monte %d" % [own.hand.size(),own.draw_count],14)
+ add_combat_hud(own,enemy)
  add_arena(own,enemy)
- combat_caption = inline_line(root,status,17,true)
+ combat_caption = inline_line(root,status,14,true)
  combat_caption.custom_minimum_size.y = 23
  combat_caption.max_lines_visible = 1
  add_reaction_fields(own,enemy)
  var hand_header = HBoxContainer.new()
  root.add_child(hand_header)
- var options: Array = Catalog.combo_options(own)
- var combo_text: String = "CARTAS %d/7 | Combo inativo" % own.hand.size()
- if not options.is_empty():
-  var combo_name: String = str(Catalog.DATA[own.combo_id].name)
-  combo_text = "%s | Etapa %d: %s" % [combo_name,int(own.combo_step)+2,Catalog.combo_names(options)]
- var hand_label: Label = inline_line(hand_header,combo_text,16,true)
- hand_label.modulate = Color("f0d39b") if not options.is_empty() else Color("b3bacb")
- var attack_label: Label = inline_line(hand_header,("COMBO ABERTO" if not options.is_empty() else "ATAQUE %d/1" % int(own.attacked))+" | ACAO %d/1" % int(own.action_used),14)
+ var available: int = 0
+ for i in range(own.hand.size()):
+  if not own.attacked and not Catalog.combo_partners(own.hand,i,int(own.energy)).is_empty():
+   available += 1
+ var hand_label: Label = inline_line(hand_header,"CARTAS %d/7 | %d fusao(oes) disponivel(is)" % [own.hand.size(),available],14,true)
+ hand_label.modulate = Color("f0d39b") if available>0 else Color("b3bacb")
+ var attack_label: Label = inline_line(hand_header,"ATAQUE %d/1 | ACAO %d/1" % [int(own.attacked),int(own.action_used)],13)
  attack_label.modulate = Color("a0a8b8") if own.attacked else Color("f0d39b")
  var back_card: Button = action(hand_header,"<",scroll_hand.bind(-1))
  back_card.custom_minimum_size = Vector2(36,28)
  back_card.size_flags_horizontal = Control.SIZE_SHRINK_END
+ back_card.add_theme_font_size_override("font_size",12)
  var next_card: Button = action(hand_header,">",scroll_hand.bind(1))
  next_card.custom_minimum_size = Vector2(36,28)
  next_card.size_flags_horizontal = Control.SIZE_SHRINK_END
+ next_card.add_theme_font_size_override("font_size",12)
  hand_scroll = ScrollContainer.new()
  hand_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
  hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -510,6 +503,9 @@ func render() -> void:
   elif not challenge_active:
    action(controls,"Tentar novamente",retry_campaign_scene)
  action(controls,"Sair do duelo" if game.winner==-1 else "Voltar aos campeoes",leave,playback_busy or (game.winner!=-1 and not result_saved))
+ for button in controls.get_children():
+  if button is Button:
+   button.add_theme_font_size_override("font_size",14)
 
 func card_style(bg: Color,edge: Color) -> StyleBoxFlat:
  var style = StyleBoxFlat.new()
@@ -528,13 +524,10 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
  fields.add_theme_constant_override("separation",12)
  root.add_child(fields)
  for side in range(2):
-  var group = VBoxContainer.new()
-  group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-  group.add_theme_constant_override("separation",3)
-  fields.add_child(group)
-  inline_line(group,"SUAS REACOES" if side==0 else "REACOES INIMIGAS (%d/3)" % int(enemy.field_count),14,true)
   var slots = HBoxContainer.new()
-  group.add_child(slots)
+  slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  fields.add_child(slots)
+  inline_line(slots,"VOCE" if side==0 else "INIM. %d/3" % int(enemy.field_count),12)
   for i in range(3):
    var occupied: bool = i<own.field.size() if side==0 else i<int(enemy.field_count)
    var slot = PanelContainer.new()
@@ -549,7 +542,7 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
      value = "%s | %s" % [Catalog.DATA[entry.id].name,"Ate ativar" if int(entry.remaining)==0 else "%d turno(s)" % int(entry.remaining)]
     else:
      value = "? | Oculta"
-   var slot_label: Label = inline_line(slot,value,13,true)
+   var slot_label: Label = inline_line(slot,value,12,true)
    slot_label.tooltip_text = value
    slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
    slot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -578,7 +571,7 @@ func compact_effect(id: String) -> String:
  var c: Dictionary = game.effective_card(0,id)
  var value: String = Catalog.effect_text(c)
  if c.type=="combo":
-  value += "\n%d elo(s)" % c.combo_steps.size()
+  value += "\nEscolha 1 material"
  if c.has("status"):
   value += "\n%s %dx%d" % [Catalog.STATUS_NAMES[c.status],c.tick_damage,c.ticks]
  if c.has("pierce"):
@@ -596,7 +589,7 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
  tile.disabled = playback_busy
  tile.tooltip_text = Catalog.describe(c) if why.is_empty() else why
- var edge: Color = Color("f0d39b") if c.get("combo_link",false) else card_type_color(c)
+ var edge: Color = Color("f0d39b") if c.type=="combo" and why.is_empty() else card_type_color(c)
  tile.add_theme_stylebox_override("normal",card_style(Color("252e3d") if why.is_empty() else Color("1c222d"),edge))
  tile.add_theme_stylebox_override("hover",card_style(Color("344456"),edge.lightened(0.25)))
  tile.add_theme_stylebox_override("pressed",card_style(Color("18212c"),edge))
@@ -611,7 +604,7 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  var content = VBoxContainer.new()
  content.add_theme_constant_override("separation",2)
  inset.add_child(content)
- var meta: Label = inline_line(content,"%d. %s | %d EN" % [index+1,"ELO ATIVO" if c.get("combo_link",false) else type_name(c),c.cost],12,true)
+ var meta: Label = inline_line(content,"%d. %s | %d EN" % [index+1,type_name(c),c.cost],12,true)
  meta.modulate = edge
  var name_label: Label = line(content,str(c.name),16)
  name_label.custom_minimum_size.y = 38
@@ -625,7 +618,7 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  effect.max_lines_visible = 3
  effect.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
  effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
- var footer: Label = inline_line(content,("CONTINUAR COMBO" if c.get("combo_link",false) else ("INICIAR COMBO" if c.type=="combo" else "TOQUE PARA USAR")) if why.is_empty() else "BLOQUEADA | VER",11,true)
+ var footer: Label = inline_line(content,("COMBINAR 2 CARTAS" if c.type=="combo" else "TOQUE PARA USAR") if why.is_empty() else "BLOQUEADA | VER",11,true)
  footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
  footer.modulate = Color("8fd7b3") if why.is_empty() else Color("aab1bf")
  ignore_card_children(inset)
@@ -647,6 +640,10 @@ func close_preview() -> void:
  card_preview = null
  preview_index = -1
  preview_id = ""
+ preview_partner = -1
+ preview_partner_id = ""
+ fusion_summary = null
+ fusion_confirm = null
 
 func lock_preview_buttons(node: Node) -> void:
  if node is Button and not node.disabled:
@@ -700,25 +697,54 @@ func show_card_preview(index: int,id: String) -> void:
  elif c.type=="action":
   line(content,"Acao imediata: nao consome o ataque. Uma acao por turno.",18)
  elif c.type=="combo":
-  line(content,"Inicie o combo e depois use os elos indicados na ordem. Cada carta paga sua propria energia.",18)
- elif c.get("combo_link",false):
-  line(content,"Elo ativo: continua o combo sem gastar outro ataque normal.",18)
+  line(content,"Escolha a segunda carta da mao. Nada e gasto ate confirmar.",18)
+  var partners: Array = Catalog.combo_partners(game.sides[0].hand,index)
+  if partners.is_empty():
+   line(content,"Nenhum material compativel na mao.",18)
+  for partner in partners:
+   var material: Dictionary = Catalog.DATA[game.sides[0].hand[partner]]
+   var combined: Dictionary = game.fusion_card(0,index,int(partner))
+   var choice: Button = action(content,"%s | Fusao: %d EN, %d dano" % [material.name,combined.cost,combined.hits[0]],select_fusion_material.bind(int(partner)),not game.fusion_reason(0,index,int(partner)).is_empty())
+   choice.tooltip_text = Catalog.describe(material)
+  fusion_summary = line(content,"Resultado: selecione um material.",18)
+  fusion_summary.modulate = Color("f0d39b")
  else:
-  line(content,"Usa o ataque do turno. Dano antes de reacoes ocultas e criticos.",18)
+  line(content,"Usa o ataque do turno.",18)
  var why: String = game.invalid_reason(0,index)
- line(content,"Energia atual: %d | Apos jogar: %d" % [game.sides[0].energy,maxi(0,int(game.sides[0].energy)-int(c.cost))] if why.is_empty() else why,20)
+ if not why.is_empty():
+  line(content,why,18)
  var buttons = HBoxContainer.new()
  shell.add_child(buttons)
- action(buttons,"Preparar reacao" if c.type=="reaction" else ("Usar acao" if c.type=="action" else ("Iniciar combo" if c.type=="combo" else ("Continuar combo" if c.get("combo_link",false) else "Confirmar ataque"))),confirm_preview.bind(index,id),not why.is_empty()).custom_minimum_size.y = 60
+ if c.type=="combo":
+  fusion_confirm = action(buttons,"Confirmar fusao",confirm_preview.bind(index,id),true)
+  fusion_confirm.custom_minimum_size.y = 60
+ else:
+  action(buttons,"Preparar reacao" if c.type=="reaction" else ("Usar acao" if c.type=="action" else "Confirmar ataque"),confirm_preview.bind(index,id),not why.is_empty()).custom_minimum_size.y = 60
  var cancel_button: Button = action(buttons,"Cancelar",close_preview)
  cancel_button.custom_minimum_size.y = 60
  cancel_button.grab_focus()
 
+func select_fusion_material(partner: int) -> void:
+ if not is_instance_valid(card_preview) or not is_instance_valid(fusion_confirm) or not game.fusion_reason(0,preview_index,partner).is_empty():
+  return
+ preview_partner = partner
+ preview_partner_id = str(game.sides[0].hand[partner])
+ var card: Dictionary = game.fusion_card(0,preview_index,partner)
+ fusion_summary.text = "%s\nEnergia total: %d | %s" % [card.name,card.cost,Catalog.describe(card)]
+ fusion_confirm.text = "Fundir | %d EN" % int(card.cost)
+ fusion_confirm.disabled = false
+
 func confirm_preview(index: int,id: String) -> void:
  if screen_mode!="combat" or not is_instance_valid(card_preview) or preview_index!=index or preview_id!=id or playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id or not game.invalid_reason(0,index).is_empty():
   return
+ var partner: int = preview_partner
+ if Catalog.DATA[id].type=="combo":
+  if not game.fusion_reason(0,index,partner).is_empty() or str(game.sides[0].hand[partner])!=preview_partner_id:
+   return
+ else:
+  partner = -1
  close_preview()
- play_card(index)
+ play_card(index,partner)
 
 # O motor resolve a jogada imediatamente. A interface reproduz seus eventos
 # em ordem sem recalcular dano, energia, RNG ou resultados.
@@ -866,16 +892,6 @@ func playback_events() -> void:
   if event.has("energy_after") and side<energy_labels.size():
    update_energy(side,int(event.energy_after))
   match event.type:
-   "combo_start":
-    show_message(who+" iniciou "+str(Catalog.DATA[event.id].name)+".")
-    show_impact(side,"COMBO ABERTO",Color("f0d39b"))
-    await pause_visual(0.18)
-   "combo_step":
-    show_message(who+" avancou para o proximo elo.")
-    await pause_visual(0.12)
-   "combo_end":
-    show_message(who+(" concluiu o combo." if event.reason=="finished" else " encerrou o combo."))
-    await pause_visual(0.12)
    "prepared":
     show_message(who+" preparou uma reacao oculta.")
     play_sfx("prepare")
@@ -910,8 +926,9 @@ func playback_events() -> void:
     await pause_visual(0.15)
    "attack":
     var card: Dictionary = Catalog.DATA[event.id]
-    show_message(who+" declarou "+str(card.name))
-    await reveal_public_card(str(event.id),side)
+    var material: String = str(event.get("material",""))
+    show_message(who+" fundiu "+str(card.name)+" + "+str(Catalog.DATA[material].name) if not material.is_empty() else who+" declarou "+str(card.name))
+    await reveal_public_card(str(event.id),side,material)
     actor_act(side,"special" if card.type=="combo" or card.school=="magic" else "attack")
     play_sfx("combo" if card.type=="combo" else "attack")
     await pause_visual(0.28)
@@ -1019,8 +1036,8 @@ func finish_playback() -> void:
  playback_busy = false
  render()
 
-func play_card(index: int) -> void:
- if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or is_instance_valid(card_preview) or not game.play(0,index):
+func play_card(index: int,partner: int = -1) -> void:
+ if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or is_instance_valid(card_preview) or not game.play(0,index,partner):
   return
  playback_busy = true
  lock_buttons(root)
@@ -1041,7 +1058,7 @@ func enemy_turn() -> void:
   if game.winner!=-1:
    break
   var choice: int = AI.choose(game.view_for(1),rival_style)
-  if choice<0 or not game.play(1,choice):
+  if choice<0 or not game.play(1,choice,AI.choose_partner(game.view_for(1),choice,rival_style)):
    break
   if game.winner!=-1:
    save_result()
@@ -1529,9 +1546,9 @@ func claim_mission_reward(id: String) -> void:
 
 func type_name(card: Dictionary) -> String:
  if card.type=="combo":
-  return "ABERTURA"
+  return "COMBO"
  if card.type=="attack" and card.has("combo_part_of"):
-  return "ELO/ATQ"
+  return "MAT/ATQ"
  return str({"attack":"ATAQUE","action":"ACAO","reaction":"REACAO"}[card.type])
 
 func card_type_color(card: Dictionary) -> Color:
@@ -1546,37 +1563,40 @@ func restore_starter_draft() -> void:
  draft_deck = Catalog.DECKS[entry["class"]].duplicate()
  show_deck_editor()
 
-func add_energy_row(own: Dictionary,enemy: Dictionary) -> void:
+func add_combat_hud(own: Dictionary,enemy: Dictionary) -> void:
  var row = HBoxContainer.new()
+ row.add_theme_constant_override("separation",12)
  root.add_child(row)
  for side in range(2):
   var state: Dictionary = own if side==0 else enemy
-  var column = VBoxContainer.new()
-  column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-  column.add_theme_constant_override("separation",0)
-  row.add_child(column)
-  var badge: Label = inline_line(column,"",17,true)
+  var group = HBoxContainer.new()
+  group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  group.add_theme_constant_override("separation",6)
+  row.add_child(group)
+  var title: String = Champions.CLASS_NAMES[champion] if side==0 else rival_name
+  var hp: Label = inline_line(group,"%s %d/%d HP" % [title,state.hp,state.max_hp],15,true)
+  hp.size_flags_stretch_ratio = 2.0
+  hp.modulate = Color("f0d39b") if side==0 else Color("dce2ef")
+  hp.tooltip_text = title if side==0 else rival_hint+"\n"+Campaign.power_description(game.enemy_power)
+  hp_labels.append(hp)
+  var badge: Label = inline_line(group,"",14,true)
   badge.modulate = Color("83d7ff")
-  badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if side==0 else HORIZONTAL_ALIGNMENT_RIGHT
   energy_labels.append(badge)
   update_energy(side,int(state.energy))
-  var status_label: Label = inline_line(column,"",13,true)
-  status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if side==0 else HORIZONTAL_ALIGNMENT_RIGHT
-  status_labels.append(status_label)
   var labels: Array[String] = []
   for id in state.get("statuses",{}):
    labels.append("%s %d" % [Catalog.STATUS_NAMES[id],state.statuses[id].remaining])
   if int(state.get("regen_ticks",0))>0:
    labels.append("Regeneracao %d" % int(state.regen_ticks))
-  status_label.text = " | ".join(labels) if not labels.is_empty() else "Sem efeitos"
+  var status_label: Label = inline_line(group," | ".join(labels) if not labels.is_empty() else "Sem efeitos",12,true)
   status_label.tooltip_text = status_label.text
-  status_label.modulate = Color("b8c3d5") if not labels.is_empty() else Color("758194")
+  status_labels.append(status_label)
 
 func update_energy(side: int,value: int) -> void:
  if side>=energy_labels.size() or not is_instance_valid(energy_labels[side]):
   return
  var cap: int = int(game.sides[side].cap)
- energy_labels[side].text = "%s: %d/%d EN | +%d/turno" % ["Sua energia" if side==0 else "Inimigo",value,cap,DuelEngine.ENERGY_GAIN]
+ energy_labels[side].text = "EN %d/%d (+%d)" % [value,cap,DuelEngine.ENERGY_GAIN]
 
 func status_vfx(id: String) -> String:
  return "fire" if id=="burn" else id
@@ -1606,7 +1626,7 @@ func play_vfx(id: String,side: int,flipped: bool = false) -> void:
  if is_instance_valid(fx):
   fx.queue_free()
 
-func reveal_public_card(id: String,side: int) -> void:
+func reveal_public_card(id: String,side: int,material: String = "") -> void:
  if not animate_motion or DisplayServer.get_name()=="headless" or not is_instance_valid(arena_layer):
   return
  var c: Dictionary = Catalog.DATA[id]
@@ -1620,8 +1640,19 @@ func reveal_public_card(id: String,side: int) -> void:
  panel.add_child(content)
  var label_value: Label = line(content,("VOCE" if side==0 else "INIMIGO")+" | "+type_name(c),14)
  label_value.modulate = card_type_color(c)
- add_card_art(content,id,32)
- line(content,"%s | %d EN" % [c.name,c.cost],15)
+ if material.is_empty():
+  add_card_art(content,id,32)
+  line(content,"%s | %d EN" % [c.name,c.cost],15)
+ else:
+  var pair = HBoxContainer.new()
+  content.add_child(pair)
+  for part in [id,material]:
+   var column = VBoxContainer.new()
+   column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+   pair.add_child(column)
+   add_card_art(column,part,30)
+   inline_line(column,str(Catalog.DATA[part].name),12,true)
+  inline_line(content,"FUSAO | %d EN" % (int(c.cost)+int(Catalog.DATA[material].cost)),14,true).modulate = Color("f0d39b")
  await pause_visual(0.40)
  panel.queue_free()
 
