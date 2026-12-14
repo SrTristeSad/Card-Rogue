@@ -50,6 +50,7 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
  if scene.is_empty():
   return {}
  var floor_value: int = Campaign.floor_index(step)
+ var legacy: int = Campaign.legacy_index(step)
  if step<Campaign.PROLOGUE_TOTAL:
   var chapter_value: int = Campaign.chapter(step)
   var original: Dictionary = encounter(chapter_value,Campaign.route(chapter_value)[floor_value],floor_value,level_value)
@@ -60,7 +61,7 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
   return {}
  result.name = scene.name
  result.hint = scene.hint
- result.hp += mini(20,4+(step-Campaign.PROLOGUE_TOTAL)*2)
+ result.hp += mini(20,4+(maxi(step,Campaign.PROLOGUE_TOTAL)-Campaign.PROLOGUE_TOTAL)*2)
  result["power"] = Campaign.power(step)
  # Cada adversario novo recebe duas especialidades adequadas a sua classe.
  var additions: Array = [
@@ -74,9 +75,9 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
   ["mage_emberstorm","mage_purify"]
  ]
  var specials: Array = scene.get("specialties",[])
- if step-Campaign.PROLOGUE_TOTAL<additions.size():
-  specials = additions[step-Campaign.PROLOGUE_TOTAL]
- if step>=28:
+ if legacy>=Campaign.PROLOGUE_TOTAL and legacy-Campaign.PROLOGUE_TOTAL<additions.size():
+  specials = additions[legacy-Campaign.PROLOGUE_TOTAL]
+ if legacy<0 or legacy>=28:
   result.style = str(scene.get("style",result.style))
   for id in specials:
    if Catalog.is_offensive(Catalog.DATA[id]):
@@ -86,9 +87,9 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
  else:
   for id in specials:
    replace_specialty(result,str(id))
- if step>=20 and step<28:
+ if legacy>=20 and legacy<28:
   var defensive: Array = ["samurai_flow","hunter_tripwire","mage_nullify","mage_unbind","hunter_discover","renegade_reflex","warrior_deflect","renegade_resolve"]
-  replace_defensive(result,str(defensive[step-20]),specials)
+  replace_defensive(result,str(defensive[legacy-20]),specials)
  return result
 
 static func replace_specialty(result: Dictionary,new_id: String) -> void:
