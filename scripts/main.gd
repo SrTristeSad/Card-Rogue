@@ -295,12 +295,14 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.22  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.23  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
   button(modal,"Continuar expedicao",Vector2(460,330),Vector2(360,65),resume_run)
   button(modal,"Nova expedicao",Vector2(460,410),Vector2(360,65),confirm_new_run)
+ elif FileAccess.file_exists(SAVE_PATH):
+  button(modal,"Nova expedicao",Vector2(460,350),Vector2(360,70),confirm_new_run)
  else:
   button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),show_hero_selection)
  if not save_error.is_empty():
@@ -312,7 +314,10 @@ func show_menu() -> void:
 
 func confirm_new_run() -> void:
  phase = "confirm_new"
- panel("Nova expedicao", "O progresso salvo sera substituido ao escolher outro heroi.")
+ var warning: String = "O progresso salvo sera substituido ao escolher outro heroi."
+ if not save_error.is_empty():
+  warning = "Existe um salvamento ilegivel. Iniciar outra expedicao ira substitui-lo."
+ panel("Nova expedicao", warning)
  button(modal,"Escolher novo heroi",Vector2(420,330),Vector2(440,65),show_hero_selection)
  button(modal,"Cancelar",Vector2(420,415),Vector2(440,65),show_menu)
 
@@ -437,7 +442,7 @@ func route_available(column: int, index: int) -> bool:
  return route_connected(column - 1, route_history[column - 1], index)
 
 func select_room(index: int) -> void:
- if phase != "route" or not route_available(stage, index):
+ if phase != "route" or inspector.get_child_count()>0 or not route_available(stage, index):
   return
  var room: String = route_rows[stage][index]
  route_history.append(index)
@@ -549,7 +554,7 @@ func can_upgrade_card(id: String) -> bool:
  return base_card_id(id) != "curse" and not id.ends_with("+")
 
 func open_shop() -> void:
- if phase != "route" or stage < 1 or stage >= route_rows.size():
+ if phase != "route" or inspector.get_child_count()>0 or stage < 1 or stage >= route_rows.size():
   return
  if shop_stage != stage:
   shop_stage = stage
@@ -618,11 +623,11 @@ func show_shop() -> void:
  queue_redraw()
 
 func leave_shop() -> void:
- if phase == "shop":
+ if phase == "shop" and inspector.get_child_count()==0:
   show_route()
 
 func buy_shop_card(index: int) -> void:
- if phase != "shop" or shop_stage != stage or index < 0 or index >= shop_stock.size():
+ if phase != "shop" or inspector.get_child_count()>0 or shop_stage != stage or index < 0 or index >= shop_stock.size():
   return
  var id: String = shop_stock[index]
  if id.is_empty() or gold < SHOP_CARD_PRICE:
@@ -634,7 +639,9 @@ func buy_shop_card(index: int) -> void:
  show_shop()
 
 func shop_service(selection: OptionButton, upgrade: bool) -> void:
- if phase != "shop" or shop_stage != stage or not is_instance_valid(selection):
+ if phase != "shop" or inspector.get_child_count()>0 or shop_stage != stage or not is_instance_valid(selection):
+  return
+ if selection.get_parent() != modal or selection.is_queued_for_deletion():
   return
  var index: int = selection.selected
  if index < 0 or index >= deck.size():
@@ -1338,14 +1345,14 @@ func show_reward() -> void:
  show_save_warning(modal,Vector2(100,691))
 
 func skip_reward() -> void:
- if phase == "reward":
+ if phase == "reward" and inspector.get_child_count()==0:
   reward_options.clear()
   reward_relic = ""
   reward_potion = ""
   show_route()
 
 func take_reward(id: String) -> void:
- if phase != "reward" or not reward_options.has(id):
+ if phase != "reward" or inspector.get_child_count()>0 or not reward_options.has(id):
   return
  deck.append(id)
  skip_reward()
@@ -1703,6 +1710,8 @@ func resume_run() -> void:
 # Consulta somente leitura. A pilha de compra e ordenada por ID, nunca
 # pela ordem real de compra. Nenhum estado de jogo ou RNG e modificado.
 func open_inspection(source: String) -> void:
+ if inspector.get_child_count()>0:
+  return
  if busy and phase == "combat":
   return
  if phase not in ["route","combat","shop","reward"]:
@@ -1827,11 +1836,14 @@ func can_use_potion(id: String) -> bool:
 func open_potion_inventory() -> void:
  if phase not in ["route","shop","combat"] or (phase == "combat" and busy):
   return
+ if inspector.get_child_count()>0:
+  return
  clear_ui(inspector)
  hud.hide()
  hand_ui.hide()
  modal.hide()
  var cover = ColorRect.new()
+ cover.name = "PotionInventory"
  cover.size = Vector2(1280,720)
  cover.color = Color(0.035,0.045,0.07,0.98)
  cover.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1867,7 +1879,7 @@ func open_potion_inventory() -> void:
  close_button.grab_focus()
 
 func use_potion(index: int) -> void:
- if phase != "combat" or busy or inspector.get_child_count() == 0:
+ if phase != "combat" or busy or inspector.get_child_count() == 0 or inspector.get_child(0).name != "PotionInventory":
   return
  if index < 0 or index >= potions.size():
   return
