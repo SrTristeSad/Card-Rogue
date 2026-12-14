@@ -24,6 +24,7 @@ var card_motion: bool = true
 var confirm_cards: bool = OS.get_name() == "Android" or OS.get_name() == "iOS"
 var preview_index: int = -1
 var preview_card_id: String = ""
+var guide_page: int = 0
 var settings_return: String = "menu"
 var settings_notice: String = ""
 const GOLD = Color("dfbb77")
@@ -301,7 +302,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Alfa 0.0.25  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Alfa 0.0.26  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -315,7 +316,7 @@ func show_menu() -> void:
   centered(modal,save_error,Vector2(100,500),Vector2(1080,40),18,Color("f2a58c"))
  button(modal,"Perfil | Nivel %d" % progress.level(),Vector2(260,545),Vector2(360,52),open_progress.bind("menu"))
  button(modal,"Configuracoes",Vector2(660,545),Vector2(360,52),open_settings.bind("menu"))
- centered(modal,"PC / Android  -  toque ou clique nas cartas",Vector2(100,635),Vector2(1080,40),18)
+ button(modal,"Como jogar",Vector2(460,610),Vector2(360,55),open_guide)
  queue_redraw()
 
 func confirm_new_run() -> void:
@@ -965,6 +966,8 @@ func refresh() -> void:
  label(hud,"EXPEDICAO  %d/%d" % [stage+1,route_rows.size()],Vector2(25,15),Vector2(280,34),22,GOLD)
  centered(hud,"TURNO %d" % turn,Vector2(480,15),Vector2(320,35),22,GOLD)
  relic_strip(hud,Vector2(25,52))
+ var help_button: Button = button(hud,"Como jogar",Vector2(25,95),Vector2(155,44),open_guide)
+ help_button.disabled = busy
  label(hud,"OURO %d" % gold,Vector2(1080,15),Vector2(180,35),22,GOLD)
  centered(hud,"%s  %d/%d" % [HEROES[hero_id]["name"],hp,max_hp],Vector2(185,366),Vector2(230,28),19)
  bar(hud,Vector2(185,397),hp,max_hp,Color("73ad83"))
@@ -974,6 +977,8 @@ func refresh() -> void:
  centered(hud,"Sangramento: %d  |  Escudo: %d" % [bleed,enemy_block],Vector2(785,414),Vector2(370,30),17,Color("e79991"))
  var intent_color: Color = Color("91c7ef") if intent_kind == "guard" else (Color("96d7a5") if intent_kind == "heal" else Color("f2a58c"))
  centered(hud,intent_text(),Vector2(755,82),Vector2(480,36),22,intent_color)
+ if not busy:
+  centered(hud,incoming_forecast(),Vector2(765,184),Vector2(460,32),17,Color("f2a58c"))
  if enemy_room(enemy_id) == "wizard":
   centered(hud,"FASE %d / 2" % boss_phase,Vector2(855,119),Vector2(230,30),18,GOLD)
  centered(hud,combat_log,Vector2(360,110),Vector2(560,50),20)
@@ -1144,14 +1149,11 @@ func play_card(index: int) -> void:
     float_feedback("+%d sangramento" % d.value, Vector2(970, 185), Color("e396ac"))
     impact(Vector2(970, 265), Color("e396ac"), 1.0)
    else:
-    var raw_damage: int = int(d.value) + focus_bonus
+    var raw_damage: int = direct_damage_value(d)
     focus_bonus = 0
     if d.kind == "rupture":
-     var consumed: int = mini(4,bleed)
-     bleed -= consumed
-     raw_damage += consumed*2
+     bleed -= mini(4,bleed)
     if relics.has("fang") and not first_damage_used:
-     raw_damage += 4
      first_damage_used = true
     var dealt: int
     if d.kind == "pierce":
@@ -2204,7 +2206,7 @@ func show_card_preview() -> void:
  var heading: Label = centered(cover,data.name,Vector2(475,140),Vector2(650,64),36,GOLD)
  heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  centered(cover,card_rarity(preview_card_id),Vector2(475,210),Vector2(650,36),22,rarity_color(preview_card_id))
- var details: Label = centered(cover,data.desc,Vector2(485,258),Vector2(630,150),30)
+ var details: Label = centered(cover,data.desc,Vector2(485,250),Vector2(630,105),26)
  details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  details.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  var allowed: bool = data.kind!="curse" and int(data.cost)<=energy
@@ -2213,7 +2215,10 @@ func show_card_preview() -> void:
   explanation = "Esta carta nao pode ser jogada."
  elif not allowed:
   explanation = "Energia insuficiente: faltam %d." % (int(data.cost)-energy)
- centered(cover,explanation,Vector2(475,420),Vector2(650,48),23,Color("96d7a5") if allowed else Color("f2a58c"))
+ var prediction: Label = centered(cover,card_forecast(data),Vector2(475,354),Vector2(650,72),21,GOLD)
+ prediction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ prediction.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ centered(cover,explanation,Vector2(475,430),Vector2(650,48),23,Color("96d7a5") if allowed else Color("f2a58c"))
  var use: Button = button(cover,"Jogar carta",Vector2(550,490),Vector2(500,72),confirm_card_preview)
  use.disabled = not allowed
  var previous: Button = button(cover,"Anterior",Vector2(145,624),Vector2(220,58),change_card_preview.bind(-1))
@@ -2245,3 +2250,96 @@ func confirm_card_preview() -> void:
  var index: int = preview_index
  close_inspection()
  await play_card(index)
+
+
+# A mesma formula alimenta a previa e o combate, sem consumir modificadores.
+func direct_damage_value(data: Dictionary) -> int:
+ var total: int = int(data.value)+focus_bonus
+ if data.kind=="rupture":
+  total += mini(4,bleed)*2
+ if relics.has("fang") and not first_damage_used:
+  total += 4
+ return total
+
+func card_forecast(data: Dictionary) -> String:
+ var kind: String = str(data.kind)
+ var value: int = int(data.value)
+ if kind in ["attack","combo","pierce","attack_draw","drain","rupture"]:
+  var raw: int = direct_damage_value(data)
+  var absorbed: int = 0 if kind=="pierce" else mini(enemy_block,raw)
+  var damage: int = mini(enemy_hp,maxi(0,raw-absorbed))
+  var result: String = "Previsao: %d dano real" % damage
+  if absorbed>0:
+   result += " | %d absorvido" % absorbed
+  if kind=="drain":
+   result += "\nCura: %d HP" % mini(max_hp-hp,floori(float(damage)/2.0))
+  elif kind=="rupture":
+   result += "\nConsome %d sangramentos" % mini(4,bleed)
+  elif kind=="combo":
+   result += " | +%d bloqueio" % value
+  elif kind=="attack_draw" and damage<enemy_hp:
+   result += " | Compra 1 carta se houver espaco e cartas"
+  return result
+ match kind:
+  "heal": return "Cura efetiva: %d HP" % mini(max_hp-hp,value)
+  "block","block_draw","blood_guard": return "Bloqueio apos jogar: %d" % (block+value)
+  "poison": return "Sangramento apos jogar: %d" % (bleed+value)
+  "focus": return "Foco apos jogar: +%d dano" % (focus_bonus+value)
+  "weak": return "Fraqueza apos jogar: -%d por golpe" % (enemy_weak+value)
+  "draw":
+   var available: int = draw_pile.size()+discard.size()
+   return "Compra prevista: %d cartas" % mini(value,mini(8-hand.size(),available))
+ return ""
+
+func incoming_forecast() -> String:
+ if bleed>=enemy_hp and enemy_hp>0:
+  return "Sangramento pode derrotar o inimigo antes da acao."
+ if intent_kind not in ["attack","heavy","double"]:
+  return "Sem ataque anunciado neste turno."
+ var hits: int = 2 if intent_kind=="double" else 1
+ var total: int = hits*maxi(0,intent-enemy_weak)
+ var damage: int = mini(hp,maxi(0,total-block))
+ return "Se encerrar agora: %d dano recebido" % damage
+
+const GUIDE = [
+ ["1. O turno",["Voce inicia cada turno com energia e compra cartas. Cada carta indica seu custo.","Escolha as cartas que deseja usar. No modo de confirmacao, toque para ampliar e confirme para jogar.","Ao encerrar o turno, sua mao vai para o descarte. O inimigo age e voce compra uma nova mao."]],
+ ["2. Ataque e defesa",["A intencao do inimigo mostra o que ele fara ao encerrar seu turno. Use bloqueio para reduzir o dano.","Sangramento causa dano antes da acao inimiga, ignora escudo e diminui em 1 por turno.","Foco aumenta o proximo dano direto. Fraqueza reduz cada golpe da proxima acao ofensiva do inimigo."]],
+ ["3. A expedicao",["Escolha uma sala conectada no mapa. Combates rendem ouro e cartas; elites tambem concedem reliquias.","Descanse para recuperar vida. Eventos oferecem escolhas e o mercador vende cartas, pocoes e melhorias.","Derrote o chefe final. Vitorias e derrotas registram XP permanente e desbloqueiam pocoes iniciais. O jogo salva nos estados estaveis."]]
+]
+
+func open_guide() -> void:
+ if phase not in ["menu","combat"] or inspector.get_child_count()>0 or (phase=="combat" and busy):
+  return
+ guide_page = 0
+ hud.hide()
+ hand_ui.hide()
+ modal.hide()
+ show_guide()
+
+func show_guide() -> void:
+ clear_ui(inspector)
+ var cover = ColorRect.new()
+ cover.name = "Guide"
+ cover.size = Vector2(1280,720)
+ cover.color = Color(0.035,0.045,0.07,0.98)
+ cover.mouse_filter = Control.MOUSE_FILTER_STOP
+ inspector.add_child(cover)
+ var page: Array = GUIDE[guide_page]
+ centered(cover,"COMO JOGAR",Vector2(100,40),Vector2(1080,55),36,GOLD)
+ centered(cover,page[0],Vector2(100,108),Vector2(1080,48),28,GOLD)
+ for i in range(page[1].size()):
+  var body: Label = centered(cover,page[1][i],Vector2(185,178+i*123),Vector2(910,108),24)
+  body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+  body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ var back: Button = button(cover,"Anterior",Vector2(145,620),Vector2(220,60),change_guide_page.bind(-1))
+ back.disabled = guide_page==0
+ var next: Button = button(cover,"Proxima",Vector2(915,620),Vector2(220,60),change_guide_page.bind(1))
+ next.disabled = guide_page==GUIDE.size()-1
+ centered(cover,"%d / %d" % [guide_page+1,GUIDE.size()],Vector2(540,566),Vector2(200,40),20)
+ button(cover,"Fechar",Vector2(490,620),Vector2(300,60),close_inspection).grab_focus()
+
+func change_guide_page(direction: int) -> void:
+ if inspector.get_child_count()==0 or inspector.get_child(0).name!="Guide":
+  return
+ guide_page = clampi(guide_page+direction,0,GUIDE.size()-1)
+ show_guide()
