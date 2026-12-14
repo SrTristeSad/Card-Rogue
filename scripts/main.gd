@@ -1,6 +1,11 @@
 extends Control
 const Cards = preload("res://scripts/cards.gd")
 const Actor = preload("res://scripts/actor.gd")
+const ARENA_CRYPT = preload("res://assets/arenas/crypt.svg")
+const ARENA_FORGE = preload("res://assets/arenas/forge.svg")
+const ARENA_SANCTUM = preload("res://assets/arenas/sanctum.svg")
+var atmosphere_time: float = 0.0
+var atmosphere_refresh: float = 0.0
 const GOLD = Color("dfbb77")
 const INK = Color("eae3d5")
 # Reliquias unicas, validas somente durante a expedicao.
@@ -88,6 +93,7 @@ var rng = RandomNumberGenerator.new()
 
 func _ready() -> void:
  rng.randomize()
+ texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
  mouse_filter = Control.MOUSE_FILTER_IGNORE
  hud = Control.new()
  hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -103,32 +109,59 @@ func _ready() -> void:
  add_child(effects)
  show_menu()
 
+# Atmosfera puramente visual: nunca consome o RNG da expedicao.
+func _process(delta: float) -> void:
+ if phase != "combat":
+  return
+ atmosphere_time = fposmod(atmosphere_time + delta, 60.0)
+ atmosphere_refresh += delta
+ if atmosphere_refresh >= 0.08:
+  atmosphere_refresh = 0.0
+  queue_redraw()
+
+func arena_name() -> String:
+ match enemy_id:
+  "demon": return "FORJA ABISSAL"
+  "wizard": return "SANTUARIO ARCANO"
+ return "RUINAS DO CREPUSCULO"
+
 func _draw() -> void:
- draw_rect(Rect2(0,0,1280,720),Color("171b28"))
- draw_rect(Rect2(0,0,1280,430),Color("202b38"))
- # Cenario original provisório: silhuetas de ruinas e piso, sem assets externos.
- for i in range(12):
-  var x = i * 121 - 35
-  var h = 130 + (i * 37 % 105)
-  draw_rect(Rect2(x,325-h,78,h),Color("2a3542"))
-  draw_rect(Rect2(x-6,325-h,90,12),Color("39434d"))
-  for j in range(3):
-   draw_rect(Rect2(x+15+j*19,335-h,9,60),Color("26313e"))
- draw_rect(Rect2(0,325,1280,130),Color("343a42"))
- for row in range(4):
-  var y = 330 + row * 33
-  draw_line(Vector2(0,y),Vector2(1280,y),Color("252c35"),2)
-  for col in range(12):
-   var x = col*118 + (row%2)*59
-   draw_line(Vector2(x,y),Vector2(x,y+33),Color("252c35"),2)
- draw_rect(Rect2(0,455,1280,265),Color("151923"))
- draw_line(Vector2(0,455),Vector2(1280,455),Color("8b704c"),2)
+ var texture: Texture2D = ARENA_CRYPT
+ var accent: Color = Color("739a91")
  if phase == "combat":
-  draw_set_transform(Vector2(300,350),0,Vector2(1,0.25))
-  draw_circle(Vector2.ZERO,70,Color(0,0,0,0.24))
-  draw_set_transform(Vector2(970,350),0,Vector2(1,0.25))
-  draw_circle(Vector2.ZERO,70,Color(0,0,0,0.24))
+  match enemy_id:
+   "demon":
+    texture = ARENA_FORGE
+    accent = Color("de9657")
+   "wizard":
+    texture = ARENA_SANCTUM
+    accent = Color("a39ad9") if boss_phase == 1 else Color("e18388")
+ draw_rect(Rect2(0,0,1280,720),Color("171b28"))
+ draw_texture_rect(texture,Rect2(0,0,1280,456),false)
+ if phase == "combat":
+  if enemy_id == "wizard" and boss_phase == 2:
+   draw_rect(Rect2(0,0,1280,456),Color(0.55,0.10,0.19,0.12))
+  # Particulas pequenas e discretas atras dos combatentes.
+  for i in range(28):
+   var speed: float = 8.0 + float(i%5)*2.0
+   var x: float = fposmod(float(i*173)+sin(atmosphere_time*0.7+float(i))*20.0,1280.0)
+   var y: float = 55.0+fposmod(float(i*59)-atmosphere_time*speed,260.0)
+   var alpha: float = 0.16+0.14*(0.5+0.5*sin(atmosphere_time*1.3+float(i)))
+   draw_rect(Rect2(floorf(x/4.0)*4.0,floorf(y/4.0)*4.0,4,4),Color(accent.r,accent.g,accent.b,alpha))
+  # Sombras acompanham a posicao dos sprites durante investidas.
+  for actor in [player_actor,enemy_actor]:
+   if is_instance_valid(actor):
+    draw_set_transform(Vector2(actor.position.x,350),0.0,Vector2(1.0,0.21))
+    draw_circle(Vector2.ZERO,72.0,Color(0,0,0,0.36))
+    draw_circle(Vector2.ZERO,48.0,Color(0,0,0,0.18))
   draw_set_transform(Vector2.ZERO)
+ # Faixa de interface escura, mantendo o contraste das cartas.
+ draw_rect(Rect2(0,456,1280,264),Color("171923"))
+ draw_rect(Rect2(0,456,1280,3),Color("0c1019"))
+ draw_rect(Rect2(0,459,1280,2),accent.darkened(0.32))
+ draw_rect(Rect2(0,461,1280,10),Color("202532"))
+ draw_line(Vector2(175,476),Vector2(175,700),Color("313847"),2)
+ draw_line(Vector2(1105,476),Vector2(1105,700),Color("313847"),2)
 
 func clear_ui(node: Node) -> void:
  for child in node.get_children():
@@ -175,7 +208,7 @@ func button(parent: Node, content: String, pos: Vector2, dimensions: Vector2, ca
 func panel(title_text: String, subtitle: String) -> void:
  clear_ui(modal)
  var shade = ColorRect.new()
- shade.color = Color(0.06,0.08,0.12,0.94)
+ shade.color = Color(0.06,0.08,0.12,0.90)
  shade.size = Vector2(1280,720)
  modal.add_child(shade)
  centered(modal,title_text,Vector2(100,96),Vector2(1080,60),44,GOLD)
@@ -186,7 +219,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Prototipo 0.0.11  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.12  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -650,6 +683,8 @@ func start_battle(id: String) -> void:
  remove_actors()
  phase = "combat"
  busy = false
+ atmosphere_time = 0.0
+ atmosphere_refresh = 0.0
  enemy_id = id
  enemy_name = {"blood":"Monstro de sangue","demon":"Demonio","wizard":"Mago maligno"}[id]
  enemy_max = {"blood":32,"demon":48,"wizard":78}[id] + stage*3
@@ -738,6 +773,7 @@ func enemy_direct_damage(raw: int) -> int:
 func update_boss_appearance() -> void:
  if enemy_id == "wizard" and is_instance_valid(enemy_actor):
   enemy_actor.modulate = Color("ff9999") if boss_phase == 2 else Color.WHITE
+  queue_redraw()
 
 func draw_cards(count: int) -> void:
  for i in range(count):
@@ -783,6 +819,7 @@ func refresh() -> void:
  if enemy_id == "wizard":
   centered(hud,"FASE %d / 2" % boss_phase,Vector2(855,119),Vector2(230,30),18,GOLD)
  centered(hud,combat_log,Vector2(360,110),Vector2(560,50),20)
+ centered(hud,arena_name(),Vector2(460,173),Vector2(360,26),15,GOLD)
  if focus_bonus > 0:
   centered(hud,"Foco: +%d dano" % focus_bonus,Vector2(185,152),Vector2(230,30),17,GOLD)
  if enemy_weak > 0:
@@ -811,6 +848,7 @@ func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disab
  parent.add_child(b)
  var tex = TextureRect.new()
  tex.texture = load("res://assets/cards/%s.png" % data.frame)
+ tex.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
  tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
  tex.stretch_mode = TextureRect.STRETCH_SCALE
  tex.size = Vector2(132,222)
