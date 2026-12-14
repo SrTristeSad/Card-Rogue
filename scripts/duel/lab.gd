@@ -20,6 +20,9 @@ var tower_number: int = 0
 var tower_floor: int = 0
 var tower_route: Array = []
 var tower_level: int = 1
+var challenge_active: bool = false
+var challenge_valid: bool = false
+var reward_messages: Array[String] = []
 var rival_name: String = ""
 var rival_style: String = "balanced"
 var rival_hint: String = ""
@@ -116,7 +119,7 @@ func show_selection() -> void:
  line(root,"CARD ROGUE | Seus campeoes",32)
  var toolbar = HBoxContainer.new()
  root.add_child(toolbar)
- line(toolbar,"Ouro: %d  |  Torres %d/3" % [profile.data.gold,profile.data.tower_cleared],22).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ line(toolbar,"Ouro: %d  |  Torres %d/3  |  Desafios %d/3" % [profile.data.gold,profile.data.tower_cleared,profile.data.challenges.size()],20).size_flags_horizontal = Control.SIZE_EXPAND_FILL
  action(toolbar,"Loja de cartas",show_shop,not profile.readable)
  action(toolbar,"Campeoes",show_champion_shop,not profile.readable)
  if not profile.error_message.is_empty():
@@ -239,6 +242,8 @@ func start_duel(slot: int) -> void:
  tower_number = 0
  tower_floor = 0
  tower_route.clear()
+ challenge_active = false
+ challenge_valid = false
  begin_encounter(slot)
 
 func begin_encounter(slot: int) -> void:
@@ -271,6 +276,7 @@ func begin_encounter(slot: int) -> void:
  earned_xp = 0
  earned_gold = 0
  unlocked_reward = false
+ reward_messages.clear()
  status = "Estilo inimigo: "+rival_hint+". Escolha sua jogada."
  event_cursor = 0
  anim_state = ["idle","idle"]
@@ -282,8 +288,17 @@ func save_result() -> void:
  var eligible_loss: bool = game.round_number>=3 and int(game.sides[0].damage_dealt)>=15
  var old_gold: int = int(profile.data.gold)
  var already_unlocked: bool = profile.data.unlocked.has("renegade")
- var result: int = profile.record_duel(selected_slot,selected_identity,duel_id,game.winner==0,eligible_loss,tower_number,tower_floor if tower_number>0 else -1)
+ var meets: bool = challenge_valid
+ if challenge_active:
+  var prepared: int = 0
+  for event in game.events:
+   if event.type=="prepared" and int(event.side)==0:
+    prepared += 1
+  meets = challenge_valid and game.winner==0 and Champions.challenge_met(tower_number,game.round_number,int(game.sides[0].hp),int(game.sides[0].max_hp),prepared)
+ var result: int = profile.record_duel(selected_slot,selected_identity,duel_id,game.winner==0,eligible_loss,tower_number,tower_floor if tower_number>0 else -1,challenge_active and meets and tower_floor==3)
  if result>=0:
+  challenge_valid = meets
+  reward_messages.assign(profile.last_awards)
   unlocked_reward = not already_unlocked and profile.data.unlocked.has("renegade")
   earned_xp = result
   earned_gold = int(profile.data.gold)-old_gold
@@ -304,8 +319,12 @@ func render() -> void:
  var heading: String = "DUELO | Rodada %d" % game.round_number
  if tower_number>0:
   heading = "TORRE %d | Encontro %d/4 | Rodada %d" % [tower_number,tower_floor+1,game.round_number]
+  if challenge_active:
+   heading += " | Desafio "+("ativo" if challenge_valid else "falhou")
  var title_label: Label = line(header,heading,23)
  title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ if challenge_active:
+  title_label.tooltip_text = str(Champions.CHALLENGE_RULES[tower_number])
  line(header,"Mao %d/7  |  Monte %d" % [own.hand.size(),own.draw_count],19)
  var stats = HBoxContainer.new()
  root.add_child(stats)
@@ -356,7 +375,12 @@ func render() -> void:
    result_text += " | Renegado desbloqueado!"
   if tower_number>0 and tower_floor==3 and game.winner==0:
    result_text += " | Torre concluida!"
+  if challenge_active and not challenge_valid:
+   result_text += " | Desafio nao cumprido."
+  if not reward_messages.is_empty():
+   result_text += " | "+"; ".join(reward_messages)
   combat_caption.text = status+" | "+result_text
+  combat_caption.tooltip_text = combat_caption.text
   if not result_saved:
    action(controls,"Tentar salvar novamente",render)
   elif tower_number>0 and tower_floor<3 and game.winner==0:
@@ -897,17 +921,35 @@ func finish_champion_purchase(id: String) -> void:
 func show_towers(slot: int) -> void:
  clear()
  line(root,"TORRES | Escolha seu desafio",32)
- line(root,"Tres monstros aleatorios e um chefe. Cada duelo inicia com vida completa. Derrota ou saida encerra a tentativa; premios ja ganhos ficam.",18)
+ line(root,"Tres monstros aleatorios e um chefe. Vida completa a cada duelo. Sair encerra a tentativa; premios ja ganhos ficam.",18)
+ var grid = HBoxContainer.new()
+ root.add_child(grid)
  for i in range(1,Tower.COUNT+1):
   var unlocked: bool = i<=int(profile.data.tower_cleared)+1
   var completed: bool = i<=int(profile.data.tower_cleared)
-  line(root,"Torre %d | Chefe: %s" % [i,Tower.BOSSES[i-1].name],24)
-  line(root,str(Tower.PROFILES["boss_%d" % i].hint),18)
-  action(root,"Repetir torre" if completed else ("Iniciar torre" if unlocked else "Conclua a anterior"),start_tower.bind(slot,i),not unlocked)
+  var body: VBoxContainer = menu_panel(grid,Color("b69a65") if unlocked else Color("596473"))
+  line(body,"TORRE %d | %s" % [i,"Concluida" if completed else ("Disponivel" if unlocked else "Bloqueada")],22)
+  line(body,Tower.BOSSES[i-1].name,23)
+  line(body,str(Tower.PROFILES["boss_%d" % i].hint),17)
+  var reward_id: String = str(Champions.TOWER_REWARDS[i])
+  add_card_art(body,reward_id,40)
+  line(body,"Premio: "+str(Catalog.DATA[reward_id].name),18)
+  line(body,"Recebido" if profile.data.tower_rewards.has(i) else "Receba na proxima conclusao",16)
+  if i==3:
+   line(body,"Renegado: "+("desbloqueado" if profile.data.unlocked.has("renegade") else "recompensa do chefe"),16)
+  action(body,"Repetir torre" if completed else ("Iniciar torre" if unlocked else "Conclua a anterior"),start_tower.bind(slot,i,false),not unlocked or not profile.readable)
+  line(body,str(Champions.CHALLENGE_NAMES[i]),20)
+  line(body,str(Champions.CHALLENGE_RULES[i]),16)
+  var challenge_id: String = str(Champions.CHALLENGE_REWARDS[i])
+  line(body,"Premio: %s + %d ouro" % [Catalog.DATA[challenge_id].name,100*i],16)
+  var done: bool = profile.data.challenges.has(i)
+  action(body,"Desafio concluido" if done else ("Iniciar desafio" if completed else "Venca a torre primeiro"),start_tower.bind(slot,i,true),not completed or done or not profile.readable)
  action(root,"Voltar",show_selection)
 
-func start_tower(slot: int,number: int) -> void:
+func start_tower(slot: int,number: int,special: bool = false) -> void:
  if slot<0 or slot>=2 or number<1 or number>Tower.COUNT or number>int(profile.data.tower_cleared)+1:
+  return
+ if special and (number>int(profile.data.tower_cleared) or profile.data.challenges.has(number)):
   return
  var entry: Dictionary = profile.data.slots[slot]
  if entry.is_empty():
@@ -916,6 +958,8 @@ func start_tower(slot: int,number: int) -> void:
  tower_floor = 0
  tower_level = Champions.level_for(int(entry.xp))
  tower_route = Tower.route(number,randi())
+ challenge_active = special
+ challenge_valid = special
  begin_encounter(slot)
 
 func next_tower_floor() -> void:
