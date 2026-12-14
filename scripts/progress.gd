@@ -50,7 +50,7 @@ func valid_profile(candidate: Variant) -> bool:
   for key in ["stage","total","gold","relics","xp"]:
    if not entry.get(key) is int or entry[key]<0:
     return false
-  if not entry.get("won") is bool or entry.hero not in ["warrior","mage"]:
+  if not entry.get("won") is bool or entry.hero not in ["warrior","mage","renegade"]:
    return false
   if entry.id.is_empty() or seen.has(entry.id) or entry.total not in [4,7] or entry.stage>entry.total:
    return false
