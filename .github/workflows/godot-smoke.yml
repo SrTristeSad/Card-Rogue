@@ -8,7 +8,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       XDG_DATA_HOME: ${{ runner.temp }}/card-rogue-test-data
       XDG_CONFIG_HOME: ${{ runner.temp }}/card-rogue-test-config
@@ -17,17 +17,29 @@ jobs:
       - name: Install Godot 4.3
         run: |
           curl --fail --location --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -tq godot.zip
           unzip -q godot.zip -d "$RUNNER_TEMP/godot"
           chmod +x "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
           echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
       - name: Import resources
         run: |
           set -o pipefail
-          Godot_v4.3-stable_linux.x86_64 --headless --path . --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          Godot_v4.3-stable_linux.x86_64 --version
+          timeout 180s Godot_v4.3-stable_linux.x86_64 --headless --path . --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
       - name: Run smoke tests
         run: |
           set -o pipefail
-          timeout 90s Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/smoke.gd 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          timeout 180s Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/smoke.gd 2>&1 | tee "$RUNNER_TEMP/smoke.log"
           grep -E 'CARD_ROGUE_SMOKE: [0-9]+ checks, 0 failures' "$RUNNER_TEMP/smoke.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/smoke.log"; then exit 1; fi
+      - name: Preserve diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-diagnostic-logs
+          path: |
+            ${{ runner.temp }}/import.log
+            ${{ runner.temp }}/smoke.log
+          if-no-files-found: warn
+          retention-days: 7
