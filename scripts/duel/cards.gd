@@ -43,14 +43,29 @@ const DATA = {
  "action_focus":{"name":"Concentracao","type":"action","level":1,"cost":1,"effect":"focus","value":4},
  "burning_bolt":{"name":"Chama persistente","type":"attack","level":2,"cost":3,"hits":[12],"school":"magic","status":"burn","tick_damage":3,"ticks":2},
  "venom_dart":{"name":"Dardo venenoso","type":"attack","level":2,"cost":3,"hits":[9],"school":"physical","status":"poison","tick_damage":4,"ticks":2},
- "bleeding_cut":{"name":"Corte sangrento","type":"attack","level":2,"cost":3,"hits":[11],"school":"physical","status":"bleed","tick_damage":3,"ticks":2}
+ "bleeding_cut":{"name":"Corte sangrento","type":"attack","level":2,"cost":3,"hits":[11],"school":"physical","status":"bleed","tick_damage":3,"ticks":2},
+ "action_cleanse":{"name":"Purificacao","type":"action","level":1,"cost":1,"effect":"cleanse","value":1},
+ "action_mana":{"name":"Reserva de mana","type":"action","level":1,"cost":1,"effect":"energy","value":2},
+ "action_mend":{"name":"Tratamento","type":"action","level":2,"cost":2,"effect":"heal","value":11},
+ "ember_cut":{"name":"Lamina em brasa","type":"attack","level":2,"cost":3,"hits":[10],"school":"physical","status":"burn","tick_damage":4,"ticks":2},
+ "toxic_combo":{"name":"Duplo ferrao","type":"combo","level":2,"cost":4,"hits":[7,10],"school":"physical","status":"poison","tick_damage":3,"ticks":2},
+ "warrior_rally":{"name":"Grito de batalha","type":"action","level":2,"cost":2,"effect":"focus","value":9},
+ "warrior_breaker":{"name":"Ruptura de armadura","type":"attack","level":3,"cost":4,"hits":[18],"school":"physical","pierce":14},
+ "mage_purify":{"name":"Circulo purificador","type":"action","level":2,"cost":2,"effect":"cleanse","value":3},
+ "mage_emberstorm":{"name":"Tempestade de brasas","type":"combo","level":3,"cost":5,"hits":[10,13],"school":"magic","status":"burn","tick_damage":5,"ticks":2},
+ "renegade_ritual":{"name":"Rito de recuperacao","type":"action","level":2,"cost":2,"effect":"heal","value":14},
+ "renegade_reap":{"name":"Ceifa rubra","type":"attack","level":3,"cost":4,"hits":[16],"school":"physical","lifesteal":50,"status":"bleed","tick_damage":3,"ticks":2},
+ "hunter_antidote":{"name":"Antidoto de campo","type":"action","level":1,"cost":1,"effect":"cleanse","value":2},
+ "hunter_venom":{"name":"Flecha de peconha","type":"attack","level":2,"cost":3,"hits":[8],"school":"physical","pierce":5,"status":"poison","tick_damage":5,"ticks":2},
+ "samurai_meditation":{"name":"Meditacao da lamina","type":"action","level":2,"cost":2,"effect":"focus","value":8},
+ "samurai_tri_cut":{"name":"Tres cortes","type":"combo","level":3,"cost":5,"hits":[8,9,12],"school":"physical","pierce":6}
 }
 
 
 const STATUS_NAMES = {"burn":"Queimadura","poison":"Veneno","bleed":"Sangramento"}
 const DECK_SIZE = 20
-const RARITY = {"strike":"common","heavy":"common","arcane":"common","fire":"common","guard":"common","double_cut":"rare","arcane_combo":"rare","riposte":"uncommon","dodge":"uncommon","ward":"uncommon","ambush":"rare","renewal":"uncommon","vengeance":"legendary","precision_cut":"uncommon","arcane_barrage":"epic","iron_guard":"rare","hunter_snare":"rare","blood_oath":"epic","samurai_flurry":"epic","warrior_bastion":"epic","last_stand":"legendary","shield_break":"rare","mana_echo":"uncommon","light_trap":"uncommon","physical_ward":"uncommon","siphon":"rare","warrior_crush":"rare","warrior_parry":"rare","mage_surge":"rare","mage_seal":"rare","renegade_fangs":"rare","renegade_hunger":"epic","hunter_arrow":"uncommon","hunter_disarm":"rare","samurai_edge":"rare","samurai_patience":"rare","action_heal":"common","action_draw":"common","action_focus":"common","burning_bolt":"uncommon","venom_dart":"uncommon","bleeding_cut":"uncommon"}
-const EXCLUSIVE = {"arcane_barrage":"mage","hunter_snare":"hunter","blood_oath":"renegade","samurai_flurry":"samurai","warrior_bastion":"warrior","warrior_crush":"warrior","warrior_parry":"warrior","mage_surge":"mage","mage_seal":"mage","renegade_fangs":"renegade","renegade_hunger":"renegade","hunter_arrow":"hunter","hunter_disarm":"hunter","samurai_edge":"samurai","samurai_patience":"samurai"}
+const RARITY = {"strike":"common","heavy":"common","arcane":"common","fire":"common","guard":"common","double_cut":"rare","arcane_combo":"rare","riposte":"uncommon","dodge":"uncommon","ward":"uncommon","ambush":"rare","renewal":"uncommon","vengeance":"legendary","precision_cut":"uncommon","arcane_barrage":"epic","iron_guard":"rare","hunter_snare":"rare","blood_oath":"epic","samurai_flurry":"epic","warrior_bastion":"epic","last_stand":"legendary","shield_break":"rare","mana_echo":"uncommon","light_trap":"uncommon","physical_ward":"uncommon","siphon":"rare","warrior_crush":"rare","warrior_parry":"rare","mage_surge":"rare","mage_seal":"rare","renegade_fangs":"rare","renegade_hunger":"epic","hunter_arrow":"uncommon","hunter_disarm":"rare","samurai_edge":"rare","samurai_patience":"rare","action_heal":"common","action_draw":"common","action_focus":"common","burning_bolt":"uncommon","venom_dart":"uncommon","bleeding_cut":"uncommon","action_cleanse":"uncommon","action_mana":"uncommon","action_mend":"uncommon","ember_cut":"rare","toxic_combo":"rare","warrior_rally":"rare","warrior_breaker":"epic","mage_purify":"rare","mage_emberstorm":"epic","renegade_ritual":"rare","renegade_reap":"epic","hunter_antidote":"rare","hunter_venom":"rare","samurai_meditation":"rare","samurai_tri_cut":"epic"}
+const EXCLUSIVE = {"arcane_barrage":"mage","hunter_snare":"hunter","blood_oath":"renegade","samurai_flurry":"samurai","warrior_bastion":"warrior","warrior_crush":"warrior","warrior_parry":"warrior","mage_surge":"mage","mage_seal":"mage","renegade_fangs":"renegade","renegade_hunger":"renegade","hunter_arrow":"hunter","hunter_disarm":"hunter","samurai_edge":"samurai","samurai_patience":"samurai","warrior_rally":"warrior","warrior_breaker":"warrior","mage_purify":"mage","mage_emberstorm":"mage","renegade_ritual":"renegade","renegade_reap":"renegade","hunter_antidote":"hunter","hunter_venom":"hunter","samurai_meditation":"samurai","samurai_tri_cut":"samurai"}
 const PRICES = {"common":100,"uncommon":250,"rare":500,"epic":1000,"legendary":2500}
 const COPY_LIMITS = {"common":3,"uncommon":3,"rare":2,"epic":2,"legendary":1}
 const RARITY_NAMES = {"common":"Comum","uncommon":"Incomum","rare":"Rara","epic":"Epica","legendary":"Lendaria"}
@@ -93,7 +108,7 @@ static func is_offensive(card: Dictionary) -> bool:
 
 static func effect_text(card: Dictionary) -> String:
  if card.type=="action":
-  var action_labels: Dictionary = {"heal":"Cura","draw":"Compra cartas","focus":"Proximo ataque +"}
+  var action_labels: Dictionary = {"heal":"Cura","draw":"Compra cartas","focus":"Proximo ataque +","cleanse":"Remove efeitos negativos","energy":"Recupera energia"}
   return str(action_labels[card.effect])+" "+str(card.value)
  if card.type=="reaction":
   var labels: Dictionary = {"shield":"Bloqueio","counter":"Contra-ataque","heal":"Cura","cancel":"Esquiva","energy":"Recupera energia","drain_energy":"Retira energia inimiga"}
@@ -106,6 +121,8 @@ static func effect_text(card: Dictionary) -> String:
 static func describe(card: Dictionary) -> String:
  var result: String = effect_text(card)
  if card.type=="action":
+  if card.effect=="cleanse":
+   result += " (maior dano restante primeiro)"
   return result+" | Imediata, nao gasta ataque. Limite 1 acao por turno."
  if card.type=="reaction":
   var triggers: Dictionary = {"attack":"qualquer ataque","heavy":"ataque nivel 2+","light":"ataque nivel 1","physical":"ataque fisico","magic":"ataque magico","combo":"combo","low_hp":"ataque com HP <= 1/3"}
