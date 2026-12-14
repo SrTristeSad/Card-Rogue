@@ -107,3 +107,7 @@ Quarenta confrontos em dez capitulos. O capitulo X encerra o arco da primeira co
 
 ## 0.0.55 — Campanha com capitulos de duracao variavel
 46 confrontos, 10 capitulos, 10 chefes e 14 minichefes. Capitulos IV, V e VI passam de quatro a seis duelos, com seis cenas intermediarias e tres minichefes. Mantem os 40 encontros anteriores em ordem, com especialidades e premios remapeados. Interface, contagem de encontros, transicoes e determinacao do chefe usam os limites de cada capitulo. Perfil v8 migra atomicamente todos os checkpoints v7 (0 a 40), preservando personagens, ouro, cartas e conquistas; retoma imediatamente apos a ultima vitoria antiga. Novos encontros anteriores ao ponto migrado podem ser vistos ao rejogar a campanha, sem duplicar premios de primeira conclusao. As tres torres iniciais e os desafios mantem quatro duelos e regras originais. Conferencia estrutural por simulacao de 138 baralhos e 41 mapeamentos de checkpoints. Testes GDScript atualizados; execucao no Godot e Android ainda pendente. Arte reutilizada; meta de 100 confrontos ainda aberta.
+
+## 0.0.56 — Expansão dos capítulos VII–X
+
+Oito confrontos novos, quatro minichefes e 54 duelos na campanha. Os capítulos IV–X possuem seis duelos cada. Perfil v9 migra checkpoints v7/v8, preservando economia e personagens. Novas cenas reutilizam arte e habilidades existentes. Testes de Godot e Android pendentes.
