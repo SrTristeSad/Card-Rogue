@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.14
+# Card Rogue — 0.0.15
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -47,3 +47,6 @@ Raridades visuais: 5 comuns, 8 incomuns, 6 raras e a Maldição. As raridades s�
 
 ## 0.0.14
 Bolsa de três consumíveis; novas expedições começam com uma poção de cura. Cura: até 12 HP; Energia: +2 energia (limite 6); Proteção: +12 bloqueio; Poder: +8 de foco para a próxima carta de dano direto. Uso sem custo de energia, somente durante o turno do jogador, com consumo imediato e checkpoint. Mercador oferece uma poção por etapa por 15 ouro, sem renovar ao sair. Vitória comum tem 40% de chance de conceder uma poção; elites concedem uma se houver espaço. Recompensas são adicionadas automaticamente, sem substituir cartas ou relíquias. Bolsa consultável no mapa, loja e combate. Formato 4 preserva bolsa e oferta, migrando formatos 1–3 com bolsa vazia. Valores e ícones provisórios; quatro simulações isoladas de limites de cura e energia passaram, além das conferências estáticas. Execução e apresentação no Godot ainda pendentes.
+
+## 0.0.15
+Perfil permanente separado em `user://profile.save`. Vitórias e derrotas concluídas registram histórico (últimas 30), melhor etapa e XP: 10 por etapa concluída, mais 60 pela vitória ou 10 pela derrota. Nível aumenta a cada 100 XP. Desbloqueios de poção inicial: Cura (padrão), Proteção (100 XP), Energia (200 XP), Poder (350 XP). O jogador escolhe somente uma poção inicial; heróis, baralhos e atributos básicos permanecem disponíveis. Partidas abandonadas não pontuam. Identificador persistente da expedição evita duplicar resultados recentes; formato 5 migra versões 1–4 e rejeita checkpoints de partidas já registradas. Perfil gravado via arquivo temporário com validação; arquivos inválidos são preservados. Conferências estáticas e cinco simulações independentes de XP/desbloqueios passaram; execução, gravação real e UI no Godot ainda pendentes.
