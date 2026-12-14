@@ -48,7 +48,7 @@ var reward_options: Array = []
 var reward_relic: String = ""
 const SAVE_PATH = "user://expedition.save"
 const SAVE_TEMP = "user://expedition.tmp"
-const SAVE_VERSION = 1
+const SAVE_VERSION = 2
 var save_error: String = ""
 const EVENTS = {
  "chest": {"name":"Bau aprisionado", "story":"Um bau antigo repousa sobre uma placa de espinhos.", "choice":"Abrir o bau: perca 8 HP e receba 30 ouro"},
@@ -68,6 +68,9 @@ var shop_message: String = ""
 var phase = "menu"
 var busy = false
 var intent = 0
+var intent_kind: String = "attack"
+var enemy_block: int = 0
+var boss_phase: int = 1
 var player_actor
 var enemy_actor
 var hud: Control
@@ -180,7 +183,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Prototipo 0.0.8  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.9  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -634,6 +637,8 @@ func start_battle(id: String) -> void:
  enemy_name = {"blood":"Monstro de sangue","demon":"Demonio","wizard":"Mago maligno"}[id]
  enemy_max = {"blood":32,"demon":48,"wizard":78}[id] + stage*3
  enemy_hp = enemy_max
+ enemy_block = 0
+ boss_phase = 1
  block = 8 if relics.has("aegis") else 0
  bleed = 0
  first_damage_used = false
@@ -664,10 +669,51 @@ func spawn_combat_actors() -> void:
  move_child(enemy_actor,0)
  enemy_actor.position = Vector2(970,350)
  enemy_actor.configure(enemy_id,true)
+ update_boss_appearance()
 
+# A intencao anunciada permanece fixa durante o turno do jogador.
+# A segunda fase do chefe inicia no proximo turno apos atingir metade da vida.
 func next_intent() -> int:
- var base = {"blood":7,"demon":10,"wizard":13}[enemy_id]
- return base + (4 if turn % 3 == 0 else 0)
+ if enemy_id == "wizard" and enemy_hp * 2 <= enemy_max:
+  boss_phase = 2
+ var pattern: Array
+ match enemy_id:
+  "blood":
+   pattern = [["attack",7],["attack",9],["heal",6]]
+  "demon":
+   pattern = [["attack",10],["guard",12],["heavy",18]]
+  "wizard":
+   if boss_phase == 2:
+    pattern = [["attack",15],["double",8],["heavy",21]]
+   else:
+    pattern = [["attack",13],["guard",10],["heavy",16]]
+  _:
+   pattern = [["attack",7]]
+ var entry: Array = pattern[(turn-1) % pattern.size()]
+ intent_kind = entry[0]
+ return int(entry[1])
+
+func intent_text() -> String:
+ match intent_kind:
+  "guard": return "PROXIMO: ESCUDO +%d" % intent
+  "heal": return "PROXIMO: CURA +%d" % intent
+  "heavy": return "GOLPE PESADO: %d" % intent
+  "double": return "ATAQUE DUPLO: 2 x %d" % intent
+ return "PROXIMO ATAQUE: %d" % intent
+
+func enemy_direct_damage(raw: int) -> int:
+ var absorbed: int = mini(enemy_block, raw)
+ enemy_block -= absorbed
+ var dealt: int = mini(enemy_hp, raw - absorbed)
+ enemy_hp -= dealt
+ if absorbed > 0:
+  status_ring(Vector2(970,350),Color("91c7ef"))
+  float_feedback("%d absorvido" % absorbed,Vector2(970,235),Color("91c7ef"))
+ return dealt
+
+func update_boss_appearance() -> void:
+ if enemy_id == "wizard" and is_instance_valid(enemy_actor):
+  enemy_actor.modulate = Color("ff9999") if boss_phase == 2 else Color.WHITE
 
 func draw_cards(count: int) -> void:
  for i in range(count):
@@ -707,8 +753,11 @@ func refresh() -> void:
  centered(hud,"Bloqueio: %d" % block,Vector2(185,414),Vector2(230,30),18,Color("a8cde3"))
  centered(hud,"%s  %d/%d" % [enemy_name,enemy_hp,enemy_max],Vector2(830,366),Vector2(280,28),19)
  bar(hud,Vector2(855,397),enemy_hp,enemy_max,Color("d47a70"))
- centered(hud,"Sangramento: %d" % bleed,Vector2(855,414),Vector2(230,30),18,Color("e79991"))
- centered(hud,"PROXIMO ATAQUE: %d" % intent,Vector2(795,76),Vector2(350,36),23,Color("f2a58c"))
+ centered(hud,"Sangramento: %d  |  Escudo: %d" % [bleed,enemy_block],Vector2(785,414),Vector2(370,30),17,Color("e79991"))
+ var intent_color: Color = Color("91c7ef") if intent_kind == "guard" else (Color("96d7a5") if intent_kind == "heal" else Color("f2a58c"))
+ centered(hud,intent_text(),Vector2(755,82),Vector2(480,36),22,intent_color)
+ if enemy_id == "wizard":
+  centered(hud,"FASE %d / 2" % boss_phase,Vector2(855,119),Vector2(230,30),18,GOLD)
  centered(hud,combat_log,Vector2(360,110),Vector2(560,50),20)
  label(hud,"ENERGIA",Vector2(25,487),Vector2(140,30),20,GOLD)
  label(hud,"%d / %d" % [energy,turn_energy()],Vector2(25,518),Vector2(140,55),36)
@@ -841,8 +890,7 @@ func play_card(index: int) -> void:
     if relics.has("fang") and not first_damage_used:
      raw_damage += 4
      first_damage_used = true
-    var dealt: int = mini(enemy_hp, raw_damage)
-    enemy_hp = maxi(0,enemy_hp-raw_damage)
+    var dealt: int = enemy_direct_damage(raw_damage)
     float_feedback("-%d" % dealt, Vector2(970, 185), Color("ffbd9c"))
     impact(Vector2(970, 265), Color("f6d298"), 1.0)
     if d.kind == "combo":
@@ -894,30 +942,59 @@ func end_turn() -> void:
    return
   enemy_actor.act("hurt")
   await get_tree().create_timer(0.35).timeout
- enemy_actor.act("special" if turn%3==0 else "attack")
- var tween = create_tween()
- tween.tween_property(enemy_actor,"position:x",455.0,0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
- tween.tween_property(enemy_actor,"position:x",970.0,0.27).set_delay(0.17)
- await get_tree().create_timer(0.24).timeout
- var absorbed: int = mini(block, intent)
- var damage: int = mini(hp, maxi(0,intent-block))
- hp = maxi(0,hp-damage)
- if hp == 0:
-  clear_checkpoint()
- block = 0
- combat_log = "Voce recebeu %d de dano." % damage
- if absorbed > 0:
-  status_ring(Vector2(300, 350), Color("91c7ef"))
-  float_feedback("%d absorvido" % absorbed, Vector2(300, 235), Color("91c7ef"))
- if damage > 0:
-  impact(Vector2(300, 265), Color("ffbd9c"), -1.0)
-  float_feedback("-%d" % damage, Vector2(300, 185), Color("ffbd9c"))
-  if hp > 0:
-   player_actor.act("hurt")
+ # O escudo dura ate o fim do turno do jogador; sangramento ignora escudo.
+ enemy_block = 0
+ if intent_kind == "guard" or intent_kind == "heal":
+  enemy_actor.act("special")
+  await get_tree().create_timer(0.24).timeout
+  if intent_kind == "guard":
+   enemy_block = intent
+   combat_log = "O inimigo ganhou %d de escudo." % intent
+   status_ring(Vector2(970,350),Color("91c7ef"))
+   float_feedback("+%d escudo" % intent,Vector2(970,185),Color("91c7ef"))
+  else:
+   var healed: int = mini(intent,enemy_max-enemy_hp)
+   enemy_hp += healed
+   combat_log = "O inimigo recuperou %d HP." % healed
+   status_ring(Vector2(970,350),Color("96d7a5"))
+   float_feedback("+%d vida" % healed,Vector2(970,185),Color("96d7a5"))
+  block = 0
+  refresh()
+  await get_tree().create_timer(0.35).timeout
  else:
-  combat_log = "Ataque bloqueado!"
- refresh()
- await tween.finished
+  enemy_actor.act("special" if intent_kind == "heavy" or intent_kind == "double" else "attack")
+  var tween: Tween = create_tween()
+  tween.tween_property(enemy_actor,"position:x",925.0 if enemy_id == "wizard" else 455.0,0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+  tween.tween_property(enemy_actor,"position:x",970.0,0.27).set_delay(0.17)
+  await get_tree().create_timer(0.24).timeout
+  var hits: int = 2 if intent_kind == "double" else 1
+  var absorbed: int = 0
+  var damage: int = 0
+  for hit in range(hits):
+   if hp <= 0:
+    break
+   var blocked: int = mini(block,intent)
+   block -= blocked
+   absorbed += blocked
+   var dealt: int = mini(hp,maxi(0,intent-blocked))
+   hp -= dealt
+   damage += dealt
+  if hp == 0:
+   clear_checkpoint()
+  block = 0
+  combat_log = "Voce recebeu %d de dano." % damage
+  if absorbed > 0:
+   status_ring(Vector2(300,350),Color("91c7ef"))
+   float_feedback("%d absorvido" % absorbed,Vector2(300,235),Color("91c7ef"))
+  if damage > 0:
+   impact(Vector2(300,265),Color("ffbd9c"),-1.0)
+   float_feedback("-%d" % damage,Vector2(300,185),Color("ffbd9c"))
+   if hp > 0:
+    player_actor.act("hurt")
+  else:
+   combat_log = "Ataque bloqueado!"
+  refresh()
+  await tween.finished
  if hp <= 0:
   player_actor.act("death")
   await get_tree().create_timer(0.7).timeout
@@ -925,7 +1002,12 @@ func end_turn() -> void:
   return
  turn += 1
  energy = turn_energy()
+ var previous_phase: int = boss_phase
  intent = next_intent()
+ if boss_phase != previous_phase:
+  combat_log = "O mago entrou na segunda fase!"
+  update_boss_appearance()
+  status_ring(Vector2(970,350),Color("f2a58c"))
  draw_cards(5)
  busy = false
  save_checkpoint()
@@ -1018,6 +1100,7 @@ func save_checkpoint() -> bool:
   "rng_seed":rng.seed, "rng_state":rng.state, "enemy_id":enemy_id, "enemy_hp":enemy_hp,
   "enemy_max":enemy_max, "turn":turn, "energy":energy, "block":block,
   "bleed":bleed, "first_damage_used":first_damage_used, "intent":intent,
+  "intent_kind":intent_kind, "enemy_block":enemy_block, "boss_phase":boss_phase,
   "hand":hand, "draw_pile":draw_pile, "discard":discard, "combat_log":combat_log
  }
  var file: FileAccess = FileAccess.open(SAVE_TEMP, FileAccess.WRITE)
@@ -1055,14 +1138,14 @@ func valid_card_list(items: Variant) -> bool:
 func valid_checkpoint(d: Dictionary) -> bool:
  if d.get("version",-1) != SAVE_VERSION:
   return false
- var keys: Array = ["phase","hero","hp","max_hp","gold","stage","deck","relics","route_rows","route_history","shop_stage","shop_stock","shop_removed","shop_upgraded","shop_message","active_event","event_outcome","reward_options","reward_relic","rng_seed","rng_state","enemy_id","enemy_hp","enemy_max","turn","energy","block","bleed","first_damage_used","intent","hand","draw_pile","discard","combat_log"]
+ var keys: Array = ["phase","hero","hp","max_hp","gold","stage","deck","relics","route_rows","route_history","shop_stage","shop_stock","shop_removed","shop_upgraded","shop_message","active_event","event_outcome","reward_options","reward_relic","rng_seed","rng_state","enemy_id","enemy_hp","enemy_max","turn","energy","block","bleed","first_damage_used","intent","intent_kind","enemy_block","boss_phase","hand","draw_pile","discard","combat_log"]
  for key in keys:
   if not d.has(key):
    return false
- for key in ["phase","hero","shop_message","active_event","event_outcome","reward_relic","enemy_id","combat_log"]:
+ for key in ["phase","hero","shop_message","active_event","event_outcome","reward_relic","enemy_id","combat_log","intent_kind"]:
   if not d[key] is String:
    return false
- for key in ["hp","max_hp","gold","stage","shop_stage","rng_seed","rng_state","enemy_hp","enemy_max","turn","energy","block","bleed","intent"]:
+ for key in ["hp","max_hp","gold","stage","shop_stage","rng_seed","rng_state","enemy_hp","enemy_max","turn","energy","block","bleed","intent","enemy_block","boss_phase"]:
   if not d[key] is int:
    return false
  for key in ["shop_removed","shop_upgraded","first_damage_used"]:
@@ -1127,6 +1210,10 @@ func valid_checkpoint(d: Dictionary) -> bool:
   if d.reward_relic != "" and not d.relics.has(d.reward_relic):
    return false
  if d.phase == "combat":
+  if d.intent_kind not in ["attack","heavy","double","guard","heal"] or d.enemy_block < 0 or d.boss_phase not in [1,2]:
+   return false
+  if d.enemy_id != "wizard" and d.boss_phase != 1:
+   return false
   if d.enemy_id not in ["blood","demon","wizard"] or d.route_rows[d.stage][d.route_history[d.stage]] != d.enemy_id:
    return false
   if d.enemy_hp <= 0 or d.enemy_hp > d.enemy_max or d.turn < 1 or d.energy < 0 or d.energy > 4 or d.block < 0 or d.bleed < 0 or d.intent < 0:
@@ -1153,6 +1240,12 @@ func read_checkpoint() -> Dictionary:
   return {}
  var raw: Variant = file.get_var(false)
  file.close()
+ if raw is Dictionary and raw.get("version",-1) == 1:
+  # Mantem o ataque previamente anunciado no checkpoint antigo.
+  raw["version"] = SAVE_VERSION
+  raw["intent_kind"] = "attack"
+  raw["enemy_block"] = 0
+  raw["boss_phase"] = 1
  if not raw is Dictionary or not valid_checkpoint(raw):
   save_error = "Salvamento invalido ou incompativel."
   return {}
@@ -1222,6 +1315,9 @@ func resume_run() -> void:
    bleed = d.bleed
    first_damage_used = d.first_damage_used
    intent = d.intent
+   intent_kind = d.intent_kind
+   enemy_block = d.enemy_block
+   boss_phase = d.boss_phase
    hand = d.hand.duplicate()
    draw_pile = d.draw_pile.duplicate()
    discard = d.discard.duplicate()
