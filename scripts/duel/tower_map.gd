@@ -133,26 +133,26 @@ func _draw() -> void:
  if cells.is_empty():
   return
  var base: Vector2 = origin()
- draw_rect(Rect2(base,Vector2(WIDTH*CELL,HEIGHT*CELL)),Color(palette.void))
+ draw_rect(Rect2(base,Vector2(WIDTH*CELL,HEIGHT*CELL)),Color(palette["void"]))
  for y in range(HEIGHT):
   for x in range(WIDTH):
    var p = Vector2i(x,y)
    var rect = Rect2(base+Vector2(p)*CELL,Vector2(CELL,CELL))
    if cells.has(p):
-    draw_rect(rect.grow(-1),Color(palette.floor).lightened(0.07 if (x+y)%2==0 else 0.0))
-    draw_rect(rect.grow(-3),Color(Color(palette.trim),0.18),false,1)
+    draw_rect(rect.grow(-1),Color(palette["floor"]).lightened(0.07 if (x+y)%2==0 else 0.0))
+    draw_rect(rect.grow(-3),Color(Color(palette["trim"]),0.18),false,1)
     if visited.has(p):
      draw_circle(rect.get_center()+Vector2(0,15),3,Color("b9a989"))
     if p==goal:
      draw_rect(rect.grow(-3),Color("ae554c") if boss else Color("d2ad62"),false,3)
      draw_circle(rect.get_center()+Vector2(0,12),15,Color(0.8,0.25,0.12,0.35))
    else:
-    draw_rect(rect.grow(-1),Color(palette.wall))
-    draw_rect(Rect2(rect.position+Vector2(2,2),Vector2(CELL-4,7)),Color(palette.wall).lightened(0.17))
-    draw_line(rect.position+Vector2(0,24),rect.position+Vector2(CELL,24),Color(palette.void),2)
+    draw_rect(rect.grow(-1),Color(palette["wall"]))
+    draw_rect(Rect2(rect.position+Vector2(2,2),Vector2(CELL-4,7)),Color(palette["wall"]).lightened(0.17))
+    draw_line(rect.position+Vector2(0,24),rect.position+Vector2(CELL,24),Color(palette["void"]),2)
     var offset: float = 12.0 if y%2==0 else 32.0
-    draw_line(rect.position+Vector2(offset,0),rect.position+Vector2(offset,24),Color(palette.void),2)
- draw_rect(Rect2(base,Vector2(WIDTH*CELL,HEIGHT*CELL)),Color(palette.trim),false,2)
+    draw_line(rect.position+Vector2(offset,0),rect.position+Vector2(offset,24),Color(palette["void"]),2)
+ draw_rect(Rect2(base,Vector2(WIDTH*CELL,HEIGHT*CELL)),Color(palette["trim"]),false,2)
 
 func move_by(direction: Vector2i) -> void:
  if moving or finished or direction not in DIRECTIONS:
@@ -201,7 +201,10 @@ func travel(path: Array) -> void:
   visited[next] = true
   if motion:
    var tween = create_tween()
-   tween.tween_property(hero,"position",feet(next),0.13)
+   var landing: Vector2 = feet(next)
+   var midpoint: Vector2 = (hero.position+landing)*0.5-Vector2(0,4)
+   tween.tween_property(hero,"position",midpoint,0.07)
+   tween.tween_property(hero,"position",landing,0.07)
    await tween.finished
   else:
    hero.position = feet(next)
