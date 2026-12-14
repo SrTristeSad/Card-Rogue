@@ -18,6 +18,8 @@ var bleed = 0
 var energy = 3
 var turn = 1
 var stage = 0
+var route_rows: Array = []
+var route_history: Array[int] = []
 var gold = 0
 var phase = "menu"
 var busy = false
@@ -129,7 +131,7 @@ func show_menu() -> void:
  phase = "menu"
  clear_ui(hud)
  clear_ui(hand_ui)
- panel("CARD ROGUE", "Prototipo 0.0.1  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.2  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),new_run)
  centered(modal,"PC / Android  -  toque ou clique nas cartas",Vector2(100,590),Vector2(1080,40),18)
@@ -140,23 +142,86 @@ func new_run() -> void:
  hp = max_hp
  gold = 0
  stage = 0
+ generate_route()
  show_route()
+
+# Mapa da expedicao: tres colunas ramificadas e um chefe.
+func generate_route() -> void:
+ route_rows.clear()
+ route_history.clear()
+ for step in range(3):
+  var rooms: Array = ["blood", "demon", "rest"]
+  # Fisher-Yates com o RNG da expedicao.
+  for i in range(rooms.size() - 1, 0, -1):
+   var j: int = rng.randi_range(0, i)
+   var tmp: String = rooms[i]
+   rooms[i] = rooms[j]
+   rooms[j] = tmp
+  route_rows.append(rooms)
+ route_rows.append(["wizard"])
+
+func route_lane(column: int, index: int) -> int:
+ return 1 if column == 3 else index
+
+func route_center(column: int, index: int) -> Vector2:
+ return Vector2(205 + column * 290, 290 + route_lane(column, index) * 105)
+
+func route_connected(column: int, from_index: int, to_index: int) -> bool:
+ return column == 2 or absi(from_index - to_index) <= 1
+
+func route_available(column: int, index: int) -> bool:
+ if column != stage or index < 0 or index >= route_rows[column].size():
+  return false
+ if column == 0:
+  return true
+ if route_history.size() != column:
+  return false
+ return route_connected(column - 1, route_history[column - 1], index)
+
+func select_room(index: int) -> void:
+ if phase != "route" or not route_available(stage, index):
+  return
+ var room: String = route_rows[stage][index]
+ route_history.append(index)
+ if room == "rest":
+  rest()
+ else:
+  start_battle(room)
 
 func show_route() -> void:
  phase = "route"
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("Escolha seu caminho", "Vida %d/%d   |   Ouro %d   |   Baralho: %d cartas" % [hp,max_hp,gold,deck.size()])
- centered(modal,"Etapa %d de 4" % (stage+1),Vector2(100,230),Vector2(1080,40),26)
- if stage >= 3:
-  button(modal,"CHEFE - Mago maligno",Vector2(420,340),Vector2(440,85),start_battle.bind("wizard"))
- else:
-  button(modal,"Combate\nMonstro de sangue",Vector2(140,330),Vector2(300,95),start_battle.bind("blood"))
-  button(modal,"Elite\nDemonio",Vector2(490,330),Vector2(300,95),start_battle.bind("demon"))
-  button(modal,"Descanso\nRecupere 12 de vida",Vector2(840,330),Vector2(300,95),rest)
- if stage < 3:
-  centered(modal,"O descanso consome uma etapa. Elites concedem mais ouro.",Vector2(100,520),Vector2(1080,40),18)
+ panel("Mapa da expedicao", "Vida %d/%d   |   Ouro %d   |   Baralho: %d cartas" % [hp,max_hp,gold,deck.size()])
+ for column in range(4):
+  centered(modal, "ETAPA %d" % (column + 1), Vector2(115 + column * 290, 225), Vector2(180, 30), 18, GOLD)
+ for column in range(3):
+  for source in range(route_rows[column].size()):
+   for target in range(route_rows[column + 1].size()):
+    if not route_connected(column, source, target):
+     continue
+    var line = Line2D.new()
+    var traversed: bool = route_history.size() > column + 1 and route_history[column] == source and route_history[column + 1] == target
+    var next_edge: bool = stage == column + 1 and route_history.size() > column and route_history[column] == source
+    line.default_color = GOLD if traversed or next_edge else Color("424954")
+    line.width = 4.0 if traversed or next_edge else 2.0
+    line.add_point(route_center(column, source))
+    line.add_point(route_center(column + 1, target))
+    modal.add_child(line)
+ var names: Dictionary = {"blood":"Combate\nMonstro de sangue", "demon":"Elite\nDemonio", "rest":"Descanso\n+12 vida", "wizard":"CHEFE\nMago maligno"}
+ for column in range(4):
+  for index in range(route_rows[column].size()):
+   var id: String = route_rows[column][index]
+   var visited: bool = column < route_history.size() and route_history[column] == index
+   var available: bool = route_available(column, index)
+   var b: Button = button(modal, names[id], route_center(column, index) - Vector2(105, 38), Vector2(210, 76), select_room.bind(index))
+   b.disabled = not available
+   var tint: Color = Color("7b4446") if id == "demon" or id == "wizard" else (Color("365b50") if id == "rest" else Color("39465c"))
+   b.add_theme_stylebox_override("normal", style(tint, GOLD))
+   b.add_theme_stylebox_override("disabled", style(Color("363e47") if visited else Color("202632"), GOLD if visited else Color("424954")))
+   b.add_theme_color_override("font_disabled_color", GOLD if visited else Color("87909e"))
+ centered(modal,"Siga as conexoes douradas. Descansar consome uma etapa; elites rendem mais ouro.",Vector2(100,570),Vector2(1080,55),18)
  queue_redraw()
 
 func rest() -> void:
