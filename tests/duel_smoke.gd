@@ -3,6 +3,7 @@ const DuelEngine = preload("res://scripts/duel/engine.gd")
 const Catalog = preload("res://scripts/duel/cards.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
+const Tower = preload("res://scripts/duel/tower.gd")
 var checks: int = 0
 var failures: int = 0
 
@@ -23,6 +24,7 @@ func fixture() -> RefCounted:
 func run() -> void:
  test_champions()
  test_collection()
+ test_towers()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
  var second = fixture()
@@ -121,7 +123,7 @@ func test_champions() -> void:
  check(game.effective_card(0,"dodge").duration==3 and game.effective_card(0,"riposte").value==15,"agilidade e astucia")
  check(game.effective_card(0,"double_cut").hits[0]==19 and game.sides[0].bonuses.critical==12,"tecnica e precisao")
  check(loaded.delete_champion(0,identity) and loaded.data.slots[0].is_empty() and loaded.data.slots[1].id==other,"apagar somente um campeao")
- check(loaded.create_champion(0,"samurai") and loaded.data.slots[0].xp==0 and loaded.data.slots[0].id!=identity,"recriar do zero")
+ check(loaded.create_champion(0,"mage") and loaded.data.slots[0].xp==0 and loaded.data.slots[0].id!=identity,"recriar do zero")
  DirAccess.remove_absolute(profile.path)
  if FileAccess.file_exists(profile.path+".tmp"):
   DirAccess.remove_absolute(profile.path+".tmp")
@@ -175,6 +177,48 @@ func test_collection() -> void:
   legacy.slots[0].attributes.strength = 15
   legacy.slots[0].attributes.intelligence = 10
   check(profile.migrate_v1(legacy)==null,"nao apaga pontos antigos acima do teto")
+ DirAccess.remove_absolute(profile.path)
+ if FileAccess.file_exists(profile.path+".tmp"):
+  DirAccess.remove_absolute(profile.path+".tmp")
+
+func test_towers() -> void:
+ var profile = Champions.new()
+ profile.path = "user://tower-test-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
+ check(profile.data.unlocked==["warrior","mage"],"duas classes gratuitas")
+ check(not profile.create_champion(0,"hunter") and not profile.buy_champion("renegade") and not profile.buy_champion("hunter"),"classes bloqueadas")
+ if not profile.create_champion(0,"warrior"):
+  check(false,"criar campeao para torre")
+  return
+ var identity: String = profile.data.slots[0].id
+ check(profile.record_duel(0,identity,"skip",true,false,3,3)==-1,"torre bloqueada")
+ for number in range(1,4):
+  var route: Array = Tower.route(number,123+number)
+  check(route.size()==4 and route[3]=="boss" and route[0]!=route[1] and route[1]!=route[2] and route[0]!=route[2],"rota distinta "+str(number))
+  check(route==Tower.route(number,123+number),"rota deterministica")
+  for floor_index in range(4):
+   var encounter: Dictionary = Tower.encounter(number,route[floor_index],floor_index,10)
+   var game = DuelEngine.new()
+   check(game.setup(Catalog.DECKS.warrior,encounter.deck,42,72,encounter.hp,{},encounter.attributes),"encontro valido")
+   var id: String = "tower-%d-%d" % [number,floor_index]
+   check(profile.record_duel(0,identity,id,true,false,number,floor_index)>0,"premio do encontro")
+  check(profile.data.tower_cleared==number,"progresso da torre")
+ check(profile.data.unlocked.has("renegade"),"premio da terceira torre")
+ var balance: int = profile.data.gold
+ check(profile.record_duel(0,identity,"tower-3-3",true,false,3,3)==0 and profile.data.gold==balance,"chefe nao duplica premio")
+ check(profile.buy_champion("hunter") and profile.data.gold==balance-1500,"compra campeao")
+ check(not profile.buy_champion("hunter"),"nao compra duas vezes")
+ check(profile.create_champion(1,"hunter"),"cria classe desbloqueada")
+ var hunter_id: String = profile.data.slots[1].id
+ check(profile.delete_champion(1,hunter_id) and profile.create_champion(1,"hunter"),"recria sem pagar novamente")
+ var loaded = Champions.new()
+ loaded.path = profile.path
+ check(loaded.load_profile() and loaded.data.tower_cleared==3 and loaded.data.unlocked.has("renegade") and loaded.data.unlocked.has("hunter"),"desbloqueios persistidos")
+ var legacy: Dictionary = profile.data.duplicate(true)
+ legacy.version = 2
+ legacy.erase("unlocked")
+ legacy.erase("tower_cleared")
+ var migrated: Variant = profile.migrate_v2(legacy)
+ check(migrated!=null and migrated.unlocked.has("hunter") and migrated.tower_cleared==0,"migra classe antiga sem apagar")
  DirAccess.remove_absolute(profile.path)
  if FileAccess.file_exists(profile.path+".tmp"):
   DirAccess.remove_absolute(profile.path+".tmp")
