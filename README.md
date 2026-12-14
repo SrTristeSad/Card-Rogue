@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.19
+# Card Rogue — 0.0.20
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -65,3 +65,6 @@ Configurações locais de limite de 30/60 FPS, partículas ambientais e animaç�
 
 ### Teste automatizado
 `tests/smoke.gd` verifica inicialização, modo econômico, os três heróis, poções, cartas, turnos, inspeção, recuperação de checkpoints, fases dos três chefes e registro de XP. O workflow privado `.github/workflows/godot-smoke.yml` importa os recursos no Godot 4.3 e executa o teste em Linux com dados isolados em XDG_DATA_HOME. Nenhum asset privado é publicado como artefato. O teste recusa executar se detectar dados preexistentes. Consulte a aba Actions para o resultado; a execução do motor não foi confirmada neste ambiente. APK e testes físicos no Android ainda pendentes.
+
+## 0.0.20
+Áudio original sintetizado em `scripts/game_audio.gd`: três temas de quatro compassos (exploração 96 BPM/10 s, combate 120 BPM/8 s, chefe 132 BPM/aprox. 7,27 s) e seis efeitos curtos (carta, impacto, defesa, poção, vitória, derrota). Os eventos de notas são editáveis e os loops PCM mono de 16 kHz são sintetizados e armazenados em cache sob demanda, sem arquivos externos, sem consumo do RNG da expedição. Volume de música e efeitos independente, de 0 a 100%, salvo em `user://settings.cfg`. A lógica de combate e o formato do salvamento permanecem intactos. Teste automatizado ampliado para conferir duração, loop, pico, efeitos e persistência dos volumes. O workflow anterior (run 49225008432) reportou falha, porém a lista de jobs retornou vazia; causa não confirmada. Godot não está disponível no ambiente de desenvolvimento atual, e ainda não houve validação auditiva ou execução confirmada da nova versão. APK permanece pendente.
