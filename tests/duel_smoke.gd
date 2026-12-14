@@ -34,6 +34,7 @@ func run() -> void:
  test_tower_rewards()
  test_missions()
  test_actions_and_status()
+ test_tactical_expansion()
  test_campaign_data()
  await test_campaign_flow()
  await test_lab_ui()
@@ -377,7 +378,7 @@ func test_lab_ui() -> void:
   DirAccess.remove_absolute(path+".tmp")
 
 func test_new_cards() -> void:
- check(Catalog.DATA.size()==42 and Catalog.EXCLUSIVE.size()==15,"catalogo expandido")
+ check(Catalog.DATA.size()==57 and Catalog.EXCLUSIVE.size()==25,"catalogo expandido")
  for id in Catalog.DATA:
   check(Catalog.RARITY.has(id) and not Catalog.describe(Catalog.DATA[id]).is_empty(),"metadados e descricao "+id)
  var game = fixture()
@@ -661,3 +662,41 @@ func test_campaign_flow() -> void:
  DirAccess.remove_absolute(save_path)
  if FileAccess.file_exists(save_path+".tmp"):
   DirAccess.remove_absolute(save_path+".tmp")
+
+func test_tactical_expansion() -> void:
+ var game = fixture()
+ game.sides[0].hand = ["action_cleanse","strike"]
+ game.sides[0].statuses = {"burn":{"damage":3,"remaining":1,"source":1},"poison":{"damage":4,"remaining":2,"source":1}}
+ check(game.play(0,0) and game.sides[0].statuses.has("burn") and not game.sides[0].statuses.has("poison"),"purificacao remove maior dano futuro")
+ check(game.sides[0].energy==2 and not game.sides[0].attacked and game.play(0,0),"purificacao nao consome ataque")
+ game = fixture()
+ game.sides[0].hand = ["action_cleanse"]
+ check(not game.play(0,0) and game.sides[0].energy==3,"purificacao vazia nao gasta energia")
+ game = fixture()
+ game.sides[0].hand = ["hunter_antidote"]
+ game.sides[0].statuses = {"burn":{"damage":3,"remaining":1,"source":1},"poison":{"damage":4,"remaining":2,"source":1}}
+ check(game.play(0,0) and game.sides[0].statuses.is_empty(),"antidoto remove dois efeitos")
+ game = fixture()
+ game.sides[0].hand = ["action_mana","heavy"]
+ game.sides[0].energy = 1
+ check(game.play(0,0) and game.sides[0].energy==2 and game.play(0,0),"recarga permite ataque no mesmo turno")
+ game = fixture()
+ game.sides[0].hand = ["action_mana"]
+ game.sides[0].energy = 9
+ check(game.play(0,0) and game.sides[0].energy==9,"recarga limitada pela capacidade")
+ game = fixture()
+ game.sides[0].hand = ["samurai_tri_cut"]
+ game.sides[0].energy = 5
+ check(game.play(0,0) and game.sides[1].hp==43 and game.sides[0].attacked,"tres golpes em um ataque")
+ game = fixture()
+ game.sides[0].hand = ["renegade_reap"]
+ game.sides[0].hp = 40
+ game.sides[0].energy = 4
+ check(game.play(0,0) and game.sides[0].hp==48 and game.sides[1].hp==56 and game.sides[1].statuses.has("bleed"),"ceifa cura e aplica sangramento")
+ game = fixture()
+ game.sides[0].hand = ["action_cleanse"]
+ game.sides[0].statuses = {"poison":{"damage":5,"remaining":2,"source":1}}
+ check(AI.choose(game.view_for(0))==0,"IA usa purificacao util")
+ game.sides[0].statuses.clear()
+ check(AI.choose(game.view_for(0))==-1,"IA nao gasta purificacao vazia")
+ check(not Catalog.allowed("mage_emberstorm","warrior") and Catalog.allowed("mage_emberstorm","mage"),"especializacao preservada")
