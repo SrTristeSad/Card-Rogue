@@ -34,6 +34,8 @@ var editor_identity: String = ""
 var draft_deck: Array = []
 var game = DuelEngine.new()
 var root: VBoxContainer
+var screen_scroll: ScrollContainer
+var card_preview: Control
 var champion: String = "warrior"
 var rival: String = "mage"
 var status: String = ""
@@ -60,6 +62,7 @@ func _ready() -> void:
   margin.add_theme_constant_override("margin_"+edge,24)
  add_child(margin)
  var scroll = ScrollContainer.new()
+ screen_scroll = scroll
  scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
  margin.add_child(scroll)
  root = VBoxContainer.new()
@@ -70,7 +73,11 @@ func _ready() -> void:
  profile.load_profile()
  show_selection()
 
-func clear() -> void:
+func clear(combat: bool = false) -> void:
+ close_preview()
+ screen_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if combat else ScrollContainer.SCROLL_MODE_AUTO
+ screen_scroll.scroll_vertical = 0
+ root.add_theme_constant_override("separation",6 if combat else 9)
  for child in root.get_children():
   root.remove_child(child)
   child.queue_free()
@@ -252,98 +259,222 @@ func description(id: String) -> String:
  return "Dano "+ " + ".join(hits) + (" | magico" if c.school=="magic" else " | fisico")
 
 func render() -> void:
- clear()
+ clear(true)
  arena_actors.clear()
  arena_bars.clear()
  var view: Dictionary = game.view_for(0)
  var own: Dictionary = view.own
  var enemy: Dictionary = view.opponent
- line(root,"%s | Rodada %d" % [Champions.CLASS_NAMES[champion],game.round_number],28)
- line(root,"Voce: %d/%d HP | Energia %d/%d | Ataque %s" % [own.hp,own.max_hp,own.energy,own.cap,"usado" if own.attacked else "disponivel"],24)
+ var header = HBoxContainer.new()
+ root.add_child(header)
+ var heading: String = "DUELO | Rodada %d" % game.round_number
  if tower_number>0:
-  line(root,"TORRE %d | %s %d/4" % [tower_number,"Chefe" if tower_floor==3 else "Encontro",tower_floor+1],20)
- line(root,"%s: %d/%d HP | Energia %d | Mao %d | Reacoes ocultas %d/3" % [rival_name,enemy.hp,enemy.max_hp,enemy.energy,enemy.hand_count,enemy.field_count],22)
+  heading = "TORRE %d | Encontro %d/4 | Rodada %d" % [tower_number,tower_floor+1,game.round_number]
+ var title_label: Label = line(header,heading,23)
+ title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ line(header,"Mao %d/7  |  Monte %d" % [own.hand.size(),own.draw_count],19)
+ var stats = HBoxContainer.new()
+ root.add_child(stats)
+ var player_stats: Label = line(stats,"%s  %d/%d HP   |   ENERGIA %d/%d" % [Champions.CLASS_NAMES[champion],own.hp,own.max_hp,own.energy,own.cap],21)
+ player_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ player_stats.modulate = Color("f0d39b")
+ var enemy_stats: Label = line(stats,"%s  %d/%d HP  |  Energia %d  |  Mao %d" % [rival_name,enemy.hp,enemy.max_hp,enemy.energy,enemy.hand_count],19)
+ enemy_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+ enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  add_arena(own,enemy)
  combat_caption = line(root,status,19)
- combat_caption.custom_minimum_size.y = 46
- var hidden_row = HBoxContainer.new()
- root.add_child(hidden_row)
- line(hidden_row,"Reacoes inimigas",17)
- for i in range(3):
-  var hidden: Label = line(hidden_row,"[ ? ]" if i<int(enemy.field_count) else "[ - ]",21)
-  hidden.modulate = Color("b7a0df") if i<int(enemy.field_count) else Color("727b8b")
- var field = HBoxContainer.new()
- root.add_child(field)
- for i in range(3):
-  var slot: String = "Espaco vazio"
-  if i<own.field.size():
-   var entry: Dictionary = own.field[i]
-   slot = "%s | %s" % [Catalog.DATA[entry.id].name,"ate ativar" if int(entry.remaining)==0 else "%d turno(s)" % int(entry.remaining)]
-  var box: Label = line(field,slot,17)
-  box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- line(root,"Mao %d/7 | Monte %d | 1 compra por turno" % [own.hand.size(),own.draw_count],18)
+ combat_caption.custom_minimum_size.y = 42
+ combat_caption.max_lines_visible = 2
+ add_reaction_fields(own,enemy)
+ var hand_header = HBoxContainer.new()
+ root.add_child(hand_header)
+ var hand_label: Label = line(hand_header,"SUAS CARTAS  |  Toque para inspecionar",18)
+ hand_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ var attack_label: Label = line(hand_header,"ATAQUE "+("UTILIZADO" if own.attacked else "DISPONIVEL"),18)
+ attack_label.modulate = Color("a0a8b8") if own.attacked else Color("f0d39b")
+ var hand = HBoxContainer.new()
+ hand.add_theme_constant_override("separation",5)
+ hand.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ root.add_child(hand)
+ for i in range(7):
+  if i<own.hand.size():
+   add_hand_card(hand,i,str(own.hand[i]))
+  else:
+   var empty = PanelContainer.new()
+   empty.custom_minimum_size = Vector2(0,190)
+   empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+   empty.add_theme_stylebox_override("panel",card_style(Color("19202a"),Color("34404f")))
+   hand.add_child(empty)
+   var empty_label: Label = line(empty,"—",21)
+   empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+   empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+   empty_label.modulate = Color("596473")
  if game.winner!=-1:
   save_result()
  var controls = HBoxContainer.new()
  root.add_child(controls)
  if game.winner==-1:
-  action(controls,"Encerrar turno",enemy_turn)
+  action(controls,"Encerrar turno",enemy_turn,playback_busy)
  else:
-  if result_saved and tower_number>0 and tower_floor<3 and game.winner==0:
+  var result_text: String = "+%d XP | +%d ouro" % [earned_xp,earned_gold] if result_saved else "Falha ao salvar recompensa."
+  if unlocked_reward:
+   result_text += " | Renegado desbloqueado!"
+  if tower_number>0 and tower_floor==3 and game.winner==0:
+   result_text += " | Torre concluida!"
+  combat_caption.text = status+" | "+result_text
+  if not result_saved:
+   action(controls,"Tentar salvar novamente",render)
+  elif tower_number>0 and tower_floor<3 and game.winner==0:
    action(controls,"Proximo encontro",next_tower_floor)
   action(controls,"Voltar aos campeoes",show_selection,not result_saved)
- action(controls,"Voltar ao menu",leave)
- var hand = GridContainer.new()
- hand.columns = 4
- hand.size_flags_vertical = Control.SIZE_EXPAND_FILL
- root.add_child(hand)
- for i in range(own.hand.size()):
-  var id: String = own.hand[i]
-  var c: Dictionary = Catalog.DATA[id]
-  var why: String = game.invalid_reason(0,i)
-  var panel = PanelContainer.new()
-  panel.custom_minimum_size = Vector2(260,135)
-  panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-  var border = StyleBoxFlat.new()
-  border.bg_color = Color("232c3a") if why.is_empty() else Color("1c222d")
-  border.border_color = Color("bb9155") if c.type!="reaction" else Color("658fbd")
-  border.set_border_width_all(2)
-  border.set_corner_radius_all(6)
-  border.content_margin_left = 8
-  border.content_margin_right = 8
-  border.content_margin_top = 6
-  border.content_margin_bottom = 6
-  panel.add_theme_stylebox_override("panel",border)
-  hand.add_child(panel)
-  var card_box = VBoxContainer.new()
-  panel.add_child(card_box)
-  var icon_key: String = c.effect if c.type=="reaction" else c.type
-  var icon_path: String = "res://assets/duel/icons/"+id+".png"
-  if not ResourceLoader.exists(icon_path):
-   icon_path = "res://assets/cards/"+str(PORTRAITS[icon_key])+".png"
-  if ResourceLoader.exists(icon_path):
-   var portrait = TextureRect.new()
-   portrait.texture = load(icon_path) as Texture2D
-   portrait.custom_minimum_size = Vector2(0,52)
-   portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-   portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-   portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-   card_box.add_child(portrait)
-  line(card_box,"%s | Nv.%d | %d energia" % [c.name,c.level,c.cost],19)
-  line(card_box,description(id),16)
-  action(card_box,("Preparar" if c.type=="reaction" else "Atacar") if why.is_empty() else why,play_card.bind(i),not why.is_empty())
- if game.winner!=-1:
-  save_result()
-  if result_saved:
-   line(root,"Resultado salvo: +%d XP | +%d ouro" % [earned_xp,earned_gold],20)
-   if unlocked_reward:
-    line(root,"RENEGADO DESBLOQUEADO!",24)
-   if tower_number>0 and tower_floor==3 and game.winner==0:
-    line(root,"Torre concluida! Progresso salvo.",24)
-  else:
-   line(root,"Falha ao salvar XP. "+profile.error_message,18)
-   action(root,"Tentar salvar novamente",render)
+ action(controls,"Voltar ao menu",leave,playback_busy)
 
+func card_style(bg: Color,edge: Color) -> StyleBoxFlat:
+ var style = StyleBoxFlat.new()
+ style.bg_color = bg
+ style.border_color = edge
+ style.set_border_width_all(2)
+ style.set_corner_radius_all(6)
+ style.content_margin_left = 6
+ style.content_margin_right = 6
+ style.content_margin_top = 5
+ style.content_margin_bottom = 5
+ return style
+
+func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
+ var fields = HBoxContainer.new()
+ fields.add_theme_constant_override("separation",12)
+ root.add_child(fields)
+ for side in range(2):
+  var group = VBoxContainer.new()
+  group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  group.add_theme_constant_override("separation",3)
+  fields.add_child(group)
+  line(group,"SUAS REACOES" if side==0 else "REACOES INIMIGAS",15)
+  var slots = HBoxContainer.new()
+  group.add_child(slots)
+  for i in range(3):
+   var occupied: bool = i<own.field.size() if side==0 else i<int(enemy.field_count)
+   var slot = PanelContainer.new()
+   slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+   slot.custom_minimum_size = Vector2(0,46)
+   slot.add_theme_stylebox_override("panel",card_style(Color("30243e") if occupied else Color("1a212b"),Color("9076bc") if occupied else Color("394252")))
+   slots.add_child(slot)
+   var value: String = "Vazio"
+   if occupied:
+    if side==0:
+     var entry: Dictionary = own.field[i]
+     value = "%s | %s" % [Catalog.DATA[entry.id].name,"Ate ativar" if int(entry.remaining)==0 else "%d turno(s)" % int(entry.remaining)]
+    else:
+     value = "? | Oculta"
+   var slot_label: Label = line(slot,value,14)
+   slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+   slot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+   slot_label.max_lines_visible = 2
+
+func card_icon_path(id: String) -> String:
+ var c: Dictionary = Catalog.DATA[id]
+ var path: String = "res://assets/duel/icons/"+id+".png"
+ if ResourceLoader.exists(path):
+  return path
+ var key: String = c.effect if c.type=="reaction" else c.type
+ return "res://assets/cards/"+str(PORTRAITS[key])+".png"
+
+func add_card_art(parent: Node,id: String,height_value: int) -> void:
+ var path: String = card_icon_path(id)
+ var portrait = TextureRect.new()
+ if ResourceLoader.exists(path):
+  portrait.texture = load(path) as Texture2D
+ portrait.custom_minimum_size = Vector2(0,height_value)
+ portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+ portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+ portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ parent.add_child(portrait)
+
+func compact_effect(id: String) -> String:
+ var c: Dictionary = game.effective_card(0,id)
+ if c.type=="reaction":
+  var effects: Dictionary = {"shield":"Bloqueio","counter":"Contra-ataque","heal":"Cura","cancel":"Esquiva"}
+  return str(effects[c.effect])+(" "+str(c.value) if c.effect!="cancel" else "")
+ var hits: Array[String] = []
+ for hit in c.hits:
+  hits.append(str(hit))
+ return "Dano "+" + ".join(hits)
+
+func add_hand_card(parent: Node,index: int,id: String) -> void:
+ var c: Dictionary = Catalog.DATA[id]
+ var why: String = game.invalid_reason(0,index)
+ var panel = PanelContainer.new()
+ panel.custom_minimum_size = Vector2(0,190)
+ panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ panel.add_theme_stylebox_override("panel",card_style(Color("252e3d") if why.is_empty() else Color("1c222d"),Color("bb9155") if c.type!="reaction" else Color("9076bc")))
+ parent.add_child(panel)
+ var content = VBoxContainer.new()
+ content.add_theme_constant_override("separation",3)
+ panel.add_child(content)
+ var meta: Label = line(content,"Nv.%d | %d EN" % [c.level,c.cost],16)
+ meta.modulate = Color("e8c482")
+ var name_label: Label = line(content,str(c.name),17)
+ name_label.custom_minimum_size.y = 40
+ name_label.max_lines_visible = 2
+ name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ add_card_art(content,id,42)
+ var effect: Label = line(content,compact_effect(id),15)
+ effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ var button_text: String = "Inspecionar" if why.is_empty() else "Ver | Bloqueada"
+ var inspect: Button = action(content,button_text,show_card_preview.bind(index,id),playback_busy)
+ inspect.add_theme_font_size_override("font_size",15)
+ inspect.custom_minimum_size.y = 40
+
+func close_preview() -> void:
+ if is_instance_valid(card_preview):
+  remove_child(card_preview)
+  card_preview.queue_free()
+ card_preview = null
+
+func show_card_preview(index: int,id: String) -> void:
+ if playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id:
+  return
+ close_preview()
+ var c: Dictionary = game.effective_card(0,id)
+ var overlay = ColorRect.new()
+ overlay.color = Color(0.035,0.045,0.07,0.94)
+ overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+ overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ card_preview = overlay
+ add_child(overlay)
+ var panel = PanelContainer.new()
+ panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+ panel.offset_left = -350
+ panel.offset_right = 350
+ panel.offset_top = -240
+ panel.offset_bottom = 240
+ panel.add_theme_stylebox_override("panel",card_style(Color("252e3d"),Color("bb9155") if c.type!="reaction" else Color("9076bc")))
+ overlay.add_child(panel)
+ var content = VBoxContainer.new()
+ content.add_theme_constant_override("separation",10)
+ panel.add_child(content)
+ line(content,str(c.name),30)
+ line(content,"%s | Nivel %d | Custo %d energia" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost],22)
+ add_card_art(content,id,110)
+ line(content,description(id),22)
+ if c.type=="reaction":
+  line(content,"Reacao preparada: ocupa 1 dos 3 espacos e paga energia agora.",18)
+ else:
+  line(content,"Usa o ataque do turno. Dano antes de reacoes ocultas e criticos.",18)
+ var why: String = game.invalid_reason(0,index)
+ line(content,"Energia atual: %d | Apos jogar: %d" % [game.sides[0].energy,maxi(0,int(game.sides[0].energy)-int(c.cost))] if why.is_empty() else why,20)
+ var buttons = HBoxContainer.new()
+ content.add_child(buttons)
+ action(buttons,"Confirmar preparo" if c.type=="reaction" else "Confirmar ataque",confirm_preview.bind(index,id),not why.is_empty())
+ action(buttons,"Cancelar",close_preview)
+
+func confirm_preview(index: int,id: String) -> void:
+ if playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id or not game.invalid_reason(0,index).is_empty():
+  return
+ close_preview()
+ play_card(index)
 
 # O motor resolve a jogada imediatamente. A interface reproduz seus eventos
 # em ordem sem recalcular dano, energia, RNG ou resultados.
@@ -505,7 +636,7 @@ func play_card(index: int) -> void:
  finish_playback()
 
 func enemy_turn() -> void:
- if playback_busy or not game.end_turn(0):
+ if playback_busy or is_instance_valid(card_preview) or not game.end_turn(0):
   return
  playback_busy = true
  lock_buttons(root)
@@ -531,10 +662,14 @@ func enemy_turn() -> void:
 func leave() -> void:
  if playback_busy:
   return
+ if is_instance_valid(card_preview):
+  close_preview()
+  return
  get_tree().change_scene_to_file("res://main.tscn")
 
 func _unhandled_key_input(event: InputEvent) -> void:
  if event.is_action_pressed("ui_cancel"):
+  get_viewport().set_input_as_handled()
   leave()
 
 func base_description(id: String) -> String:
@@ -713,7 +848,7 @@ func next_tower_floor() -> void:
 func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  var arena = Control.new()
  arena_layer = arena
- arena.custom_minimum_size = Vector2(0,158)
+ arena.custom_minimum_size = Vector2(0,192)
  arena.clip_contents = true
  root.add_child(arena)
  var backdrop = TextureRect.new()
@@ -734,8 +869,8 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
   arena.add_child(sprite)
   var requested: String = player_id if side==0 else enemy_id
   sprite.configure(available_actor(requested),side==1)
-  sprite.scale *= 0.45
-  sprite.position = Vector2(270 if side==0 else 875,136)
+  sprite.scale *= 0.52
+  sprite.position = Vector2(270 if side==0 else 875,170)
   sprite.act("death" if game.winner==1-side else "idle")
   arena_actors.append(sprite)
  var bars = HBoxContainer.new()
