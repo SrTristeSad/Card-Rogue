@@ -36,6 +36,7 @@ var game = DuelEngine.new()
 var root: VBoxContainer
 var screen_scroll: ScrollContainer
 var card_preview: Control
+var preview_buttons: Array[Button] = []
 var champion: String = "warrior"
 var rival: String = "mage"
 var status: String = ""
@@ -428,15 +429,27 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  inspect.custom_minimum_size.y = 40
 
 func close_preview() -> void:
+ for button in preview_buttons:
+  if is_instance_valid(button):
+   button.disabled = false
+ preview_buttons.clear()
  if is_instance_valid(card_preview):
   remove_child(card_preview)
   card_preview.queue_free()
  card_preview = null
 
+func lock_preview_buttons(node: Node) -> void:
+ if node is Button and not node.disabled:
+  preview_buttons.append(node)
+  node.disabled = true
+ for child in node.get_children():
+  lock_preview_buttons(child)
+
 func show_card_preview(index: int,id: String) -> void:
  if playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id:
   return
  close_preview()
+ lock_preview_buttons(root)
  var c: Dictionary = game.effective_card(0,id)
  var overlay = ColorRect.new()
  overlay.color = Color(0.035,0.045,0.07,0.94)
@@ -468,7 +481,8 @@ func show_card_preview(index: int,id: String) -> void:
  var buttons = HBoxContainer.new()
  content.add_child(buttons)
  action(buttons,"Confirmar preparo" if c.type=="reaction" else "Confirmar ataque",confirm_preview.bind(index,id),not why.is_empty())
- action(buttons,"Cancelar",close_preview)
+ var cancel_button: Button = action(buttons,"Cancelar",close_preview)
+ cancel_button.grab_focus()
 
 func confirm_preview(index: int,id: String) -> void:
  if playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id or not game.invalid_reason(0,index).is_empty():
@@ -626,7 +640,7 @@ func finish_playback() -> void:
  render()
 
 func play_card(index: int) -> void:
- if playback_busy or not game.play(0,index):
+ if playback_busy or is_instance_valid(card_preview) or not game.play(0,index):
   return
  playback_busy = true
  lock_buttons(root)
