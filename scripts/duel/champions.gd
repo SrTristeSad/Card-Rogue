@@ -1,7 +1,8 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const SAVE_PATH = "user://champions.save"
-const VERSION = 4
+const VERSION = 5
+const Missions = preload("res://scripts/duel/missions.gd")
 const TOWER_REWARDS = {1:"shield_break",2:"siphon",3:"iron_guard"}
 const CHALLENGE_REWARDS = {1:"precision_cut",2:"physical_ward",3:"last_stand"}
 const CHALLENGE_NAMES = {1:"Corrida contra o tempo",2:"Defesa perfeita",3:"Forca ofensiva"}
@@ -16,7 +17,7 @@ const ATTRS = ["strength","intelligence","resistance","vitality","recovery","ene
 const NAMES = {"strength":"Forca","intelligence":"Inteligencia","resistance":"Resistencia","vitality":"Vitalidade","recovery":"Recuperacao","energy":"Energia","precision":"Precisao","agility":"Agilidade","cunning":"Astucia","technique":"Tecnica"}
 const CLASS_NAMES = {"warrior":"Guerreiro","mage":"Mago","renegade":"Renegado","hunter":"Cacadora","samurai":"Samurai"}
 const BASE_HP = {"warrior":72,"mage":62,"renegade":66,"hunter":64,"samurai":68}
-var data: Dictionary = {"version":VERSION,"slots":[{},{}],"gold":250,"collection":Catalog.starter_collection(),"unlocked":FREE_CLASSES.duplicate(),"tower_cleared":0,"tower_rewards":[],"challenges":[]}
+var data: Dictionary = {"version":VERSION,"slots":[{},{}],"gold":250,"collection":Catalog.starter_collection(),"unlocked":FREE_CLASSES.duplicate(),"tower_cleared":0,"tower_rewards":[],"challenges":[],"stats":Missions.empty_stats(),"claimed_missions":[]}
 var error_message: String = ""
 var last_awards: Array[String] = []
 var readable: bool = true
@@ -74,6 +75,8 @@ func valid_profile(raw: Variant) -> bool:
   for number in raw[key]:
    if not number is int or number<1 or number>int(raw.tower_cleared) or raw[key].count(number)!=1:
     return false
+ if not Missions.valid(raw.get("stats"),raw.get("claimed_missions")):
+  return false
  var seen: Array[String] = []
  for entry in raw.slots:
   if not entry is Dictionary:
@@ -134,6 +137,13 @@ func load_profile() -> bool:
   if raw==null or not write_profile(raw):
    readable = false
    error_message = "Falha ao migrar perfil v3; arquivo original preservado."
+   return false
+  return true
+ if raw is Dictionary and raw.get("version")==4:
+  raw = migrate_v4(raw)
+  if raw==null or not write_profile(raw):
+   readable = false
+   error_message = "Falha ao migrar perfil v4; arquivo original preservado."
    return false
   return true
  if not valid_profile(raw):
@@ -204,6 +214,11 @@ func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligib
  var next: Dictionary = data.duplicate(true)
  next.slots[slot].xp += earned
  next.slots[slot].last_duel = duel_id
+ if won:
+  next.stats.wins = mini(Missions.COUNTER_LIMIT,int(next.stats.wins)+1)
+  if tower>0:
+   next.stats.tower_wins = mini(int(next.stats.wins),int(next.stats.tower_wins)+1)
+ next.stats.peak_level = maxi(int(next.stats.peak_level),level_for(int(next.slots[slot].xp)))
  var gold_gain: int = gold_reward(won,eligible_loss)
  if won and tower>0:
   gold_gain += 20*tower
@@ -262,10 +277,23 @@ func migrate_v2(raw: Dictionary) -> Variant:
 
 func migrate_v3(raw: Dictionary) -> Variant:
  var next: Dictionary = raw.duplicate(true)
- next.version = VERSION
+ next.version = 4
  # Recompensas novas ficam disponiveis na proxima vitoria, mesmo em torres antigas.
  next.tower_rewards = []
  next.challenges = []
+ return migrate_v4(next)
+
+func migrate_v4(raw: Dictionary) -> Variant:
+ var next: Dictionary = raw.duplicate(true)
+ next.version = VERSION
+ next.stats = Missions.empty_stats()
+ next.claimed_missions = []
+ # Apenas o nivel atual e recuperavel; nao inventar historico de vitorias.
+ if not next.get("slots") is Array:
+  return null
+ for entry in next.slots:
+  if entry is Dictionary and entry.get("xp") is int:
+   next.stats.peak_level = maxi(int(next.stats.peak_level),level_for(int(entry.xp)))
  if not valid_profile(next):
   return null
  return next
@@ -315,4 +343,12 @@ func buy_champion(id: String) -> bool:
  var next: Dictionary = data.duplicate(true)
  next.gold -= int(CLASS_PRICES[id])
  next.unlocked.append(id)
+ return write_profile(next)
+
+func claim_mission(id: String) -> bool:
+ if not readable or not Missions.ready(data,id):
+  return false
+ var next: Dictionary = data.duplicate(true)
+ next.claimed_missions.append(id)
+ next.gold = mini(MAX_GOLD,int(next.gold)+int(Missions.DATA[id].gold))
  return write_profile(next)
