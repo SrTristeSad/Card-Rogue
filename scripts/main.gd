@@ -902,6 +902,8 @@ func end_turn() -> void:
  var absorbed: int = mini(block, intent)
  var damage: int = mini(hp, maxi(0,intent-block))
  hp = maxi(0,hp-damage)
+ if hp == 0:
+  clear_checkpoint()
  block = 0
  combat_log = "Voce recebeu %d de dano." % damage
  if absorbed > 0:
@@ -917,7 +919,6 @@ func end_turn() -> void:
  refresh()
  await tween.finished
  if hp <= 0:
-  clear_checkpoint()
   player_actor.act("death")
   await get_tree().create_timer(0.7).timeout
   finish_run(false)
@@ -1014,7 +1015,7 @@ func save_checkpoint() -> bool:
   "shop_upgraded":shop_upgraded, "shop_message":shop_message,
   "active_event":active_event, "event_outcome":event_outcome,
   "reward_options":reward_options, "reward_relic":reward_relic,
-  "rng_state":rng.state, "enemy_id":enemy_id, "enemy_hp":enemy_hp,
+  "rng_seed":rng.seed, "rng_state":rng.state, "enemy_id":enemy_id, "enemy_hp":enemy_hp,
   "enemy_max":enemy_max, "turn":turn, "energy":energy, "block":block,
   "bleed":bleed, "first_damage_used":first_damage_used, "intent":intent,
   "hand":hand, "draw_pile":draw_pile, "discard":discard, "combat_log":combat_log
@@ -1054,14 +1055,14 @@ func valid_card_list(items: Variant) -> bool:
 func valid_checkpoint(d: Dictionary) -> bool:
  if d.get("version",-1) != SAVE_VERSION:
   return false
- var keys: Array = ["phase","hero","hp","max_hp","gold","stage","deck","relics","route_rows","route_history","shop_stage","shop_stock","shop_removed","shop_upgraded","shop_message","active_event","event_outcome","reward_options","reward_relic","rng_state","enemy_id","enemy_hp","enemy_max","turn","energy","block","bleed","first_damage_used","intent","hand","draw_pile","discard","combat_log"]
+ var keys: Array = ["phase","hero","hp","max_hp","gold","stage","deck","relics","route_rows","route_history","shop_stage","shop_stock","shop_removed","shop_upgraded","shop_message","active_event","event_outcome","reward_options","reward_relic","rng_seed","rng_state","enemy_id","enemy_hp","enemy_max","turn","energy","block","bleed","first_damage_used","intent","hand","draw_pile","discard","combat_log"]
  for key in keys:
   if not d.has(key):
    return false
  for key in ["phase","hero","shop_message","active_event","event_outcome","reward_relic","enemy_id","combat_log"]:
   if not d[key] is String:
    return false
- for key in ["hp","max_hp","gold","stage","shop_stage","rng_state","enemy_hp","enemy_max","turn","energy","block","bleed","intent"]:
+ for key in ["hp","max_hp","gold","stage","shop_stage","rng_seed","rng_state","enemy_hp","enemy_max","turn","energy","block","bleed","intent"]:
   if not d[key] is int:
    return false
  for key in ["shop_removed","shop_upgraded","first_damage_used"]:
@@ -1191,6 +1192,7 @@ func resume_run() -> void:
  event_outcome = d.event_outcome
  reward_options = d.reward_options.duplicate()
  reward_relic = d.reward_relic
+ rng.seed = d.rng_seed
  rng.state = d.rng_state
  busy = false
  match d.phase:
