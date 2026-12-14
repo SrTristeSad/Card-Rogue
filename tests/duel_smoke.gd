@@ -659,18 +659,19 @@ func test_actions_and_status() -> void:
 
 
 func test_campaign_data() -> void:
- check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==60 and Campaign.CHAPTERS.size()==10,"sessenta cenas da campanha")
+ check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==68 and Campaign.CHAPTERS.size()==10,"sessenta e oito cenas da campanha")
  check(Campaign.LOCATIONS.size()==10 and Campaign.ACCENTS.size()==10,"identidade dos dez capitulos")
  for chapter_index in range(Campaign.CHAPTERS.size()):
   check(Campaign.arena(Campaign.chapter_start(chapter_index+1))==chapter_index,"cenario unico do capitulo "+str(chapter_index+1))
  check(Campaign.chapter_size(4)==8 and Campaign.chapter_size(5)==8 and Campaign.chapter_size(6)==8,"capitulos ampliados")
- check(Campaign.migrate_checkpoint(15)==15 and Campaign.legacy_index(15)==-1 and Campaign.migrate_checkpoint(16)==20 and Campaign.migrate_checkpoint(40)==60,"migracao dos checkpoints antigos")
+ check(Campaign.migrate_checkpoint(15)==15 and Campaign.legacy_index(15)==-1 and Campaign.migrate_checkpoint(16)==20 and Campaign.migrate_checkpoint(40)==68,"migracao dos checkpoints antigos")
  for number in range(4,7):
   check(Campaign.chapter_size(number)==8,"oito duelos por capitulo ampliado")
  for number in range(7,11):
-  check(Campaign.chapter_size(number)==6,"seis duelos por capitulo final")
- check(Campaign.V8_NEXT.size()==47 and Campaign.V8_NEXT[46]==60,"mapeamento v8")
- check(Campaign.V9_NEXT.size()==55 and Campaign.V9_NEXT[54]==60,"mapeamento v9")
+  check(Campaign.chapter_size(number)==8,"oito duelos por capitulo final")
+ check(Campaign.V8_NEXT.size()==47 and Campaign.V8_NEXT[46]==68,"mapeamento v8")
+ check(Campaign.V9_NEXT.size()==55 and Campaign.V9_NEXT[54]==68,"mapeamento v9")
+ check(Campaign.V10_NEXT.size()==61 and Campaign.V10_NEXT[60]==68,"mapeamento v10")
  check(Campaign.recap(0).is_empty() and Campaign.recap(20)==str(Campaign.scene(19).after),"resumo ao retomar sem revelar cenas futuras")
 
  var seen: Array = []
@@ -781,6 +782,14 @@ func test_campaign_flow() -> void:
   old_v9.campaign_step = old_step
   var upgraded_v9: Variant = lab.profile.migrate_v9(old_v9)
   check(upgraded_v9!=null and upgraded_v9.campaign_step==Campaign.V9_NEXT[old_step] and upgraded_v9.gold==old_v9.gold and upgraded_v9.slots==old_v9.slots and upgraded_v9.collection==old_v9.collection,"preserva progresso v9 "+str(old_step))
+ var old_v10: Dictionary = lab.profile.data.duplicate(true)
+ old_v10.version = 10
+ for old_step in range(61):
+  old_v10.campaign_step = old_step
+  var upgraded_v10: Variant = lab.profile.migrate_v10(old_v10)
+  check(upgraded_v10!=null and upgraded_v10.campaign_step==Campaign.V10_NEXT[old_step] and upgraded_v10.gold==old_v10.gold and upgraded_v10.slots==old_v10.slots and upgraded_v10.collection==old_v10.collection,"preserva progresso v10 "+str(old_step))
+ old_v10.campaign_step = 61
+ check(lab.profile.migrate_v10(old_v10)==null,"rejeita checkpoint v10 invalido")
  old_v9.campaign_step = 55
  check(lab.profile.migrate_v9(old_v9)==null,"rejeita checkpoint v9 invalido")
  old_v7.campaign_step = 41

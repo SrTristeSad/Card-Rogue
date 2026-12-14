@@ -131,3 +131,7 @@ Capítulos VII–VIII recebem uma carta avançada adicional; IX–X recebem trê
 ## 0.0.61 — A defesa da capital e a cidade invertida
 
 Seis novos duelos nos capítulos IV–VI, com dois minichefes. Total: 60 confrontos, 10 chefes e 20 minichefes. Perfil v10 preserva checkpoints das versões v7–v9. O prólogo, final e recompensas anteriores permanecem. Testes de Godot/Android pendentes.
+
+## 0.0.62 — O caminho até a primeira coroa
+
+Oito novos duelos nos capítulos VII–X. Total: 68 confrontos, 10 chefes e 20 minichefes. Os capítulos IV–X têm oito duelos cada. Perfil v11 migra checkpoints v7–v10 preservando os demais dados. Recursos gráficos e mecânicas existentes reutilizados; testes de execução pendentes.
