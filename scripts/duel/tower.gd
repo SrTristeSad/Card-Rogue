@@ -52,13 +52,16 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
  var floor_value: int = Campaign.floor_index(step)
  if step<Campaign.PROLOGUE_TOTAL:
   var chapter_value: int = Campaign.chapter(step)
-  return encounter(chapter_value,Campaign.route(chapter_value)[floor_value],floor_value,level_value)
+  var original: Dictionary = encounter(chapter_value,Campaign.route(chapter_value)[floor_value],floor_value,level_value)
+  original["power"] = Campaign.power(step)
+  return original
  var result: Dictionary = encounter(int(scene.base_tower),str(scene.profile),int(scene.base_floor),level_value)
  if result.is_empty():
   return {}
  result.name = scene.name
  result.hint = scene.hint
- result.hp += 4+(step-Campaign.PROLOGUE_TOTAL)*2
+ result.hp += mini(20,4+(step-Campaign.PROLOGUE_TOTAL)*2)
+ result["power"] = Campaign.power(step)
  # Cada adversario novo recebe duas especialidades adequadas a sua classe.
  var additions: Array = [
   ["hunter_venom","hunter_antidote"],
@@ -70,7 +73,10 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
   ["ember_cut","warrior_rally"],
   ["mage_emberstorm","mage_purify"]
  ]
- for id in additions[step-Campaign.PROLOGUE_TOTAL]:
+ var specials: Array = scene.get("specialties",[])
+ if step-Campaign.PROLOGUE_TOTAL<additions.size():
+  specials = additions[step-Campaign.PROLOGUE_TOTAL]
+ for id in specials:
   replace_specialty(result,str(id))
 
  return result
