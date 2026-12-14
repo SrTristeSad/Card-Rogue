@@ -630,7 +630,7 @@ func lock_preview_buttons(node: Node) -> void:
   lock_preview_buttons(child)
 
 func show_card_preview(index: int,id: String) -> void:
- if screen_mode!="combat" or playback_busy or game.sides.size()!=2 or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id:
+ if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or game.sides.size()!=2 or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id:
   return
  close_preview()
  preview_index = index
@@ -1682,7 +1682,7 @@ func cached_vfx(id: String) -> SpriteFrames:
   vfx_cache[id] = null
   return null
  var texture = load(path) as Texture2D
- if texture==null or texture.get_height()<=0 or texture.get_width()<texture.get_height():
+ if texture==null or texture.get_height()<=0 or texture.get_width()<texture.get_height() or texture.get_width()%texture.get_height()!=0:
   vfx_cache[id] = null
   return null
  var cell: int = texture.get_height()
