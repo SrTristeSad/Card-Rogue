@@ -6,7 +6,7 @@ const Champions = preload("res://scripts/duel/champions.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
 const Actor = preload("res://scripts/actor.gd")
 const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg")]
-const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick"}
+const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw"}
 var anim_state: Array[String] = ["idle","idle"]
 var playback_busy: bool = false
 var animate_motion: bool = true
@@ -284,16 +284,7 @@ func save_result() -> void:
   result_saved = true
 
 func description(id: String) -> String:
- var c: Dictionary = game.effective_card(0,id)
- if c.type=="reaction":
-  var duration: String = "ate ativar" if int(c.duration)==0 else "%d turno(s)" % int(c.duration)
-  var triggers: Dictionary = {"attack":"qualquer ataque","heavy":"golpe nivel 2+","magic":"ataque magico","combo":"combo","low_hp":"ataque com vida <= 1/3"}
-  var effects: Dictionary = {"shield":"bloqueia %d dano" % int(c.value),"counter":"contra-ataca %d" % int(c.value),"cancel":"cancela o ataque","heal":"cura ate %d HP" % int(c.value)}
-  return "%s: %s | %s" % [triggers[c.trigger],effects[c.effect],duration]
- var hits: Array[String] = []
- for hit in c.hits:
-  hits.append(str(hit))
- return "Dano "+ " + ".join(hits) + (" | magico" if c.school=="magic" else " | fisico")
+ return Catalog.describe(game.effective_card(0,id))
 
 func render() -> void:
  clear(true)
@@ -429,14 +420,7 @@ func add_card_art(parent: Node,id: String,height_value: int) -> void:
  parent.add_child(portrait)
 
 func compact_effect(id: String) -> String:
- var c: Dictionary = game.effective_card(0,id)
- if c.type=="reaction":
-  var effects: Dictionary = {"shield":"Bloqueio","counter":"Contra-ataque","heal":"Cura","cancel":"Esquiva"}
-  return str(effects[c.effect])+(" "+str(c.value) if c.effect!="cancel" else "")
- var hits: Array[String] = []
- for hit in c.hits:
-  hits.append(str(hit))
- return "Dano "+" + ".join(hits)
+ return Catalog.effect_text(game.effective_card(0,id))
 
 func add_hand_card(parent: Node,index: int,id: String) -> void:
  var c: Dictionary = Catalog.DATA[id]
@@ -646,6 +630,15 @@ func playback_events() -> void:
     show_impact(side,"+%d" % int(event.amount),Color("a8e5ad"))
     play_sfx("heal")
     await pause_visual(0.25)
+   "pierce":
+    show_message(who+" ignorou %d de bloqueio!" % int(event.amount))
+    show_impact(1-side,"PERFUROU",Color("e8c482"))
+    await pause_visual(0.22)
+   "energy":
+    var delta: int = int(event.amount)
+    show_message("%s %s %d energia | Agora %d" % [who,"recuperou" if delta>=0 else "perdeu",absi(delta),event.energy_after])
+    show_impact(side,"%+d EN" % delta,Color("e8c482"))
+    await pause_visual(0.22)
    "critical":
     show_message(who+" acertou um critico!")
     await pause_visual(0.22)
@@ -723,16 +716,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
   leave()
 
 func base_description(id: String) -> String:
- var c: Dictionary = Catalog.DATA[id]
- if c.type=="reaction":
-  var duration: String = "ate ativar" if int(c.duration)==0 else "%d turno(s)" % int(c.duration)
-  var triggers: Dictionary = {"attack":"qualquer ataque","heavy":"ataque nivel 2+","magic":"ataque magico","combo":"combo","low_hp":"HP <= 1/3"}
-  var effects: Dictionary = {"shield":"Bloqueio","counter":"Contra-ataque","cancel":"Cancela golpe","heal":"Cura"}
-  return "%s %s | %s | %s" % [effects[c.effect],"" if c.effect=="cancel" else str(c.value),triggers[c.trigger],duration]
- var hits: Array[String] = []
- for hit in c.hits:
-  hits.append(str(hit))
- return "Dano "+" + ".join(hits)+" | "+("Magico" if c.school=="magic" else "Fisico")
+ return Catalog.describe(Catalog.DATA[id])
 
 func card_summary(id: String) -> String:
  var c: Dictionary = Catalog.DATA[id]
