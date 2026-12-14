@@ -258,6 +258,8 @@ func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligib
  if won and campaign_index>=0:
   next.campaign_step = campaign_index+1
   gold_gain += Campaign.gold_bonus(campaign_index)
+  if Campaign.CHAPTER_CARD_REWARDS.has(campaign_index):
+   gold_gain += grant_card(next,str(Campaign.CHAPTER_CARD_REWARDS[campaign_index]),awards)
  next.gold = mini(MAX_GOLD,int(next.gold)+gold_gain)
  if not write_profile(next):
   return -1
