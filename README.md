@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.5
+# Card Rogue — 0.0.6
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -20,3 +20,6 @@ Seleção de herói antes de cada expedição, com prévia animada, atributos e 
 
 ## 0.0.5
 Mercador acessível pelo mapa após a primeira etapa e antes do chefe, sem consumir uma etapa. Três ofertas distintas por etapa (20 ouro por carta); remover uma carta custa 15 ouro, melhorar uma custa 20. Remoção e melhoria limitadas a uma de cada por etapa, mínimo de cinco cartas no baralho. O estoque e os serviços não são renovados ao sair e retornar na mesma etapa. Melhorias identificadas por `+`, sem mudar custo ou retrato: ataque e bloqueio +3, compra +1, cura, sangramento e contra-ataque +2. O contra-ataque recebe o bônus no dano e no bloqueio. Preços e bônus provisórios para balanceamento. Conferência estática realizada; execução em Godot pendente.
+
+## 0.0.6
+Relíquias únicas por expedição. Cada elite derrotada concede uma relíquia aleatória ainda não possuída, além do ouro e da recompensa de carta. Os efeitos novos passam a valer nos combates seguintes. Brasa arcana: +1 energia no primeiro turno; Escudo antigo: 8 de bloqueio inicial; Presa afiada: +4 de dano na primeira carta de dano direto; Coração de cristal: cura até 5 HP por vitória; Moeda encantada: +5 ouro por vitória; Tomo perdido: +1 carta na mão inicial. A interface exibe relíquias no mapa, combate e resultado final, com descrição por clique/toque. Nenhuma relíquia é mantida ao iniciar outra expedição. Valores experimentais. Conferência estática das integrações realizada; execução em Godot pendente.
