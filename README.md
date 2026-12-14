@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.11
+# Card Rogue — 0.0.12
 
 Protótipo offline de roguelike de cartas em Godot 4 / GDScript, renderizador Compatibility.
 
@@ -38,3 +38,6 @@ Dez cartas novas (quatro exclusivas de cada herói e duas comuns), totalizando 1
 
 ## 0.0.11
 Novas expedições com sete etapas, 19 salas no mapa (seis colunas de três salas e um chefe), 239 sequências de caminhos possíveis por mapa. Duas salas de evento são distribuídas entre as etapas 2–3 e 4–5; as demais colunas mantêm descanso, combate e elite. A última etapa antes do chefe oferece descanso como opção, sujeito às conexões. Vida inimiga continua aumentando 3 HP por etapa; nas rotas longas, ataques recebem +1 a cada três etapas concluídas e vitórias rendem +2 ouro por etapa concluída antes do combate. Interface de mapa e faixa de relíquias ajustadas à quantidade de elementos. Salvamentos antigos permanecem com quatro etapas e o balanceamento anterior. Formato de salvamento 3 mantido. Conferência estática e enumeração independente das rotas concluídas; execução, legibilidade e balanceamento no Godot ainda pendentes.
+
+## 0.0.12
+Três arenas originais em SVG de baixa resolução (320×114), ampliadas com filtro nearest para aparência pixel art: Ruínas do Crepúsculo para combates comuns, Forja Abissal para elites e Santuário Arcano para o chefe. Atmosfera animada, sombras que acompanham os combatentes, tonalidade especial na segunda fase do chefe e separadores na área de cartas. Efeitos visuais não utilizam o RNG da expedição. Molduras das cartas mantêm filtro linear. Mecânicas e formato de salvamento preservados. Arquivos editáveis em `assets/arenas/`. Conferência estrutural dos SVGs e integração estática concluídas; importação, desempenho e aparência em execução do Godot ainda não verificados.
