@@ -35,8 +35,26 @@ func run() -> void:
  check(game.fps_limit==30 and not game.ambient_particles and not game.card_motion,"modo economico")
  game.load_settings()
  check(Engine.max_fps==30 and FileAccess.file_exists("user://settings.cfg"),"configuracao persistida")
+ game.adjust_volume("music",-100)
+ game.adjust_volume("effects",-100)
+ game.load_settings()
+ check(game.music_volume==0 and game.effects_volume==0,"volumes independentes persistidos")
+ game.adjust_volume("music",50)
+ check(game.music_volume==50 and game.effects_volume==0,"volume de musica independente")
  game.handle_back()
  check(game.phase=="menu","voltar das configuracoes")
+ for theme_id in ["explore","battle","boss"]:
+  var stream: AudioStreamWAV = game.game_audio.build_theme(theme_id)
+  var score: Dictionary = game.game_audio.THEMES[theme_id]
+  var expected_frames: int = roundi(32.0*30.0/float(score.bpm)*stream.mix_rate)
+  check(stream.data.size()==expected_frames*2 and stream.loop_end==expected_frames and stream.loop_mode==AudioStreamWAV.LOOP_FORWARD,"loop de audio "+theme_id)
+  var peak: int = 0
+  for offset in range(0,stream.data.size(),2):
+   peak = maxi(peak,absi(stream.data.decode_s16(offset)))
+  check(peak>0 and peak<32767,"audio sem silencio total ou clipping "+theme_id)
+ for cue_id in ["card","hit","guard","potion","victory","defeat"]:
+  var cue: AudioStreamWAV = game.game_audio.build_effect(cue_id)
+  check(cue.data.size()==cue.mix_rate*2 and cue.loop_mode==AudioStreamWAV.LOOP_DISABLED,"efeito "+cue_id)
  for hero in ["warrior","mage","renegade"]:
   game.show_hero_selection()
   game.choose_hero(hero)
