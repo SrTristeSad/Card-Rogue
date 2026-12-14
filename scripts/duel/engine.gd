@@ -32,6 +32,7 @@ func setup(first_deck: Array, second_deck: Array, seed_value: int, first_hp: int
  for i in range(2):
   for j in range(INITIAL_HAND):
    draw(i)
+ sides[0].started = true
  return true
 
 func make_side(deck: Array, life: int) -> Dictionary:
@@ -41,7 +42,7 @@ func make_side(deck: Array, life: int) -> Dictionary:
   var temp = pile[i]
   pile[i] = pile[j]
   pile[j] = temp
- return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT,"attacked":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
+ return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT,"attacked":false,"started":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
 
 func draw(side: int) -> void:
  var s: Dictionary = sides[side]
@@ -157,8 +158,11 @@ func end_turn(side: int) -> bool:
   round_number += 1
  var s: Dictionary = sides[active]
  s.attacked = false
- s.energy = mini(int(s.cap),int(s.energy)+ENERGY_GAIN)
- draw(active)
+ if s.started:
+  s.energy = mini(int(s.cap),int(s.energy)+ENERGY_GAIN)
+  draw(active)
+ else:
+  s.started = true
  events.append({"type":"turn","side":active,"round":round_number})
  return true
 
