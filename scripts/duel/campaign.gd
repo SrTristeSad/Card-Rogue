@@ -1,12 +1,14 @@
 extends RefCounted
 # A ordem e os textos pertencem a campanha, nao ao motor de combate.
-const CHAPTERS = ["O sino da cripta","A forja do abismo","O pacto de sangue","A muralha sem rei","A coroa vazia"]
+const CHAPTERS = ["O sino da cripta","A forja do abismo","O pacto de sangue","A muralha sem rei","A coroa vazia","A cidade dos espelhos","O mosteiro das cinzas"]
 const ROUTES = [
  ["goblin","skeleton","sentinel","boss"],
  ["mushroom","eye","acolyte","boss"],
  ["hunter","demon","blood","boss"],
  ["hunter","sentinel","acolyte","boss"],
- ["eye","mushroom","demon","boss"]
+ ["eye","mushroom","demon","boss"],
+ ["sentinel","goblin","eye","boss"],
+ ["hunter","mushroom","demon","boss"]
 ]
 const SCENES = [
  {"title":"O sino que nao tocou","intro":"O sino da cidade parou. Um goblin carrega a chave da cripta, arrancada do vigia. Recupere a chave antes que ele desapareca.","after":"Entre as moedas do goblin, a chave traz o selo de um antigo guardiao."},
@@ -28,9 +30,17 @@ const SCENES = [
  {"title":"O conselho vazio","intro":"O salão do conselho está abandonado. Um olho arcano repete as vozes dos conselheiros para manter a ilusão de que ainda governam.","after":"A ilusão se desfaz. Os conselheiros foram levados para uma câmara abaixo do palácio.","profile":"eye","name":"Vigia de cristal","hint":"Magia ofensiva e recarga","actor":"eye","base_tower":3,"base_floor":0},
  {"title":"A prisão de raízes","intro":"Os prisioneiros estão presos por raízes que drenam seu vigor. Um fungo guarda o mecanismo que mantém as celas fechadas.","after":"As celas se abrem. Uma conselheira revela que o ritual servia para fabricar uma coroa sem dono.","profile":"mushroom","name":"Carcereiro das raízes","hint":"Cura e veneno","actor":"mushroom","base_tower":3,"base_floor":1},
  {"title":"O herdeiro de cinzas","intro":"Um demônio criado pelo ritual toma a forma de um falso herdeiro. Ele tenta destruir os documentos que provam a fraude.","after":"Os documentos sobrevivem. A coroa está na câmara do trono e o verdadeiro mentor aguarda o campeão.","profile":"demon","name":"Herdeiro de cinzas","hint":"Pressão ofensiva e sangramento","actor":"demon","base_tower":3,"base_floor":2},
- {"title":"A coroa partida","intro":"O regente usurpador ergue a coroa inacabada. Seu poder depende das chamas recuperadas; ele tenta arrancá-las do campeão.","after":"A coroa se parte. A capital é libertada, mas um fragmento desaparece pelo espelho do trono.","profile":"boss","name":"Regente da coroa vazia","hint":"Combos mágicos e controle de energia","actor":"wizard","base_tower":2,"base_floor":3}
+ {"title":"A coroa partida","intro":"O regente usurpador ergue a coroa inacabada. Seu poder depende das chamas recuperadas; ele tenta arrancá-las do campeão.","after":"A coroa se parte. A capital é libertada, mas um fragmento desaparece pelo espelho do trono.","profile":"boss","name":"Regente da coroa vazia","hint":"Combos mágicos e controle de energia","actor":"wizard","base_tower":2,"base_floor":3},
+ {"title":"O outro lado do espelho","intro":"O fragmento da coroa atravessou o espelho. Do outro lado, um samurai sem reflexo guarda a única saída. Ele reconhece a coroa como a chave de sua prisão.","after":"O guardião recupera o reflexo e indica a cidade invertida, onde a coroa foi levada.","profile":"sentinel","name":"Guardião sem reflexo","hint":"Combo e concentração","actor":"samurai","base_tower":3,"base_floor":0,"specialties":["samurai_tri_cut","samurai_meditation"]},
+ {"title":"A rua das máscaras","intro":"Nas ruas invertidas, um goblin negocia máscaras roubadas dos moradores. Uma delas pertence ao conselheiro que falsificou o selo.","after":"O campeão encontra o rosto do conselheiro gravado na máscara. Ele entrou no palácio dos espelhos antes do regente.","profile":"goblin","name":"Mercador de máscaras","hint":"Armadilhas e veneno","actor":"goblin","base_tower":3,"base_floor":1,"specialties":["hunter_venom","hunter_antidote"]},
+ {"title":"O arquivo dos reflexos","intro":"Uma vigia arcana protege os registros de todas as coroas criadas. O fragmento desaparecido corresponde à primeira delas.","after":"Os registros revelam que o pacto, a forja e a fraude foram tentativas de libertar a mesma entidade.","profile":"eye","name":"Arquivista de cristal","hint":"Brasas e recarga","actor":"eye","base_tower":3,"base_floor":2,"specialties":["mage_emberstorm","action_mana"]},
+ {"title":"O espelho partido","intro":"A entidade usa um feiticeiro como carcereiro. Ao destruir o espelho, o campeão poderá impedir a passagem das demais coroas.","after":"O espelho se quebra. Um mapa gravado no verso mostra o local onde a primeira coroa foi forjada: o mosteiro das cinzas.","profile":"boss","name":"Carcereiro do espelho","hint":"Purificação e magia ofensiva","actor":"wizard","base_tower":2,"base_floor":3,"specialties":["mage_emberstorm","mage_purify"]},
+ {"title":"O portão das cinzas","intro":"O mosteiro está cercado por um capitão que protege a ordem responsável pelas coroas. Ele tenta queimar o mapa antes que os portões sejam abertos.","after":"O mapa sobrevive. O capitão deixa cair uma ordem de evacuação: os monges foram abandonados.","profile":"hunter","name":"Capitão das cinzas","hint":"Penetração e antídoto","actor":"hunter","base_tower":3,"base_floor":0,"specialties":["hunter_venom","hunter_antidote"]},
+ {"title":"O claustro envenenado","intro":"Os monges deixaram plantas medicinais no claustro. Um fungo corrompido transformou o jardim em uma prisão de veneno.","after":"Com as raízes cortadas, o caminho para a oficina é liberado. As anotações dos monges explicam como selar a primeira coroa.","profile":"mushroom","name":"Jardineiro corrompido","hint":"Roubo de vida e cura","actor":"mushroom","base_tower":3,"base_floor":1,"specialties":["renegade_reap","renegade_ritual"]},
+ {"title":"O carrasco da ordem","intro":"O carrasco guarda a oficina. Ele recebeu a missão de destruir a fórmula do selo, mesmo que isso condene os últimos monges.","after":"A fórmula é recuperada. Para funcionar, ela precisa da chama que o prior mantém em seu altar.","profile":"demon","name":"Carrasco das cinzas","hint":"Ruptura de armadura e foco","actor":"demon","base_tower":3,"base_floor":2,"specialties":["warrior_breaker","warrior_rally"]},
+ {"title":"O prior sem rosto","intro":"O prior deseja usar a coroa para restaurar sua ordem. O campeão precisa impedir que ele consuma a última chama.","after":"O selo é restaurado e o prior perde o poder. A primeira coroa, porém, já foi enviada ao coração da montanha.","profile":"boss","name":"Prior das cinzas","hint":"Ceifa rubra e recuperação","actor":"demon","base_tower":3,"base_floor":3,"specialties":["renegade_reap","renegade_ritual"]}
 ]
-const TOTAL = 20
+const TOTAL = 28
 const PROLOGUE_TOTAL = 12
 static func chapter(step: int) -> int:
  return floori(float(clampi(step,0,TOTAL-1))/4.0)+1
@@ -58,10 +68,40 @@ static func reward_floor(step: int) -> int:
  return floor_index(step) if step<PROLOGUE_TOTAL else -1
 
 static func arena(step: int) -> int:
- return [0,1,2,0,2][chapter(step)-1]
+ return [0,1,2,0,2,0,1][chapter(step)-1]
 
 static func experience(step: int) -> int:
  return 65+step*9+(60 if floor_index(step)==3 else 0)
 
 static func gold_bonus(step: int) -> int:
  return 20+step*4+(80 if floor_index(step)==3 else 0)
+
+# Poder anunciado, ativado uma unica vez no inicio do turno do inimigo
+# quando estiver com metade da vida ou menos. Sem ataque extra.
+const POWERS = {
+ 3:{"name":"Ultima vigilia","effect":"focus","value":5},
+ 7:{"name":"Fonte abissal","effect":"energy","value":3},
+ 11:{"name":"Sangue ancestral","effect":"heal","value":10},
+ 15:{"name":"Ordem de avanco","effect":"focus","value":7},
+ 19:{"name":"Fragmento da coroa","effect":"cleanse","value":2},
+ 20:{"name":"Reflexo desperto","effect":"focus","value":5},
+ 22:{"name":"Memoria arcana","effect":"energy","value":2},
+ 23:{"name":"Espelho purificado","effect":"cleanse","value":3},
+ 24:{"name":"Ultima ordem","effect":"focus","value":5},
+ 26:{"name":"Furia das cinzas","effect":"focus","value":7},
+ 27:{"name":"Chama do prior","effect":"heal","value":12}
+}
+static func rank(step: int) -> String:
+ if floor_index(step)==3:
+  return "CHEFE"
+ return "MINICHEFE" if POWERS.has(step) else "CONFRONTO"
+
+static func power(step: int) -> Dictionary:
+ return POWERS.get(step,{}).duplicate(true)
+
+static func power_description(spec: Dictionary) -> String:
+ if spec.is_empty():
+  return ""
+ var effect: String = str(spec.effect)
+ var labels: Dictionary = {"focus":"aumenta o proximo ataque em","energy":"recupera energia:","heal":"recupera HP:","cleanse":"remove efeitos negativos:"}
+ return "%s: uma vez, no inicio do turno com HP <= 50%%, %s %d." % [spec.name,labels[effect],spec.value]
