@@ -30,6 +30,13 @@ func run() -> void:
  root.add_child(game)
  await process_frame
  check(game.phase=="menu","menu inicial")
+ check(game.encounter_pool("blood",0,7).size()==3 and game.encounter_pool("blood",2,7).size()==5,"variedade comum por etapa")
+ check(game.encounter_pool("demon",1,7).size()==3 and game.encounter_pool("demon",2,7).size()==4,"variedade elite por etapa")
+ check(game.encounter_pool("wizard",6,7).size()==3,"tres chefes preservados")
+ check(game.encounter_pool("blood",2,4)==["blood"] and game.encounter_pool("demon",2,4)==["demon"] and game.encounter_pool("wizard",3,4)==["wizard"],"rotas antigas preservadas")
+ check(game.encounter_health("demon",0,7)==44 and game.encounter_health("demon",1,7)==49 and game.encounter_health("demon",2,7)==54,"curva de HP das elites")
+ check(game.encounter_health("demon",0,4)==48 and game.encounter_health("warden",6,7)==106,"HP legado e chefes")
+
  check(game.potion_status("heal")=="Uso apenas em combate","pocao fora de combate")
  var old_hp: int = game.hp
  var old_max: int = game.max_hp
@@ -193,6 +200,20 @@ func run() -> void:
   check(game.phase=="combat" and game.hp==saved.hp and game.hand==saved.hand and game.rng.state==saved.rng_state,"retomar combate "+hero)
   await game.end_turn()
   check(game.phase=="combat" and game.turn==2 and not game.busy,"avancar turno "+hero)
+  game.save_and_menu()
+  await process_frame
+ # Novas variantes: seleciona uma sala da categoria correta, grava e retoma.
+ for enemy in ["hunter","acolyte","executioner"]:
+  game.show_hero_selection()
+  game.choose_hero("warrior")
+  game.stage = 2
+  game.route_history.assign([1,1,game.route_rows[2].find(game.enemy_room(enemy))])
+  game.start_battle(enemy)
+  check(game.enemy_id==enemy and game.enemy_max==game.encounter_health(enemy,2,7),"nova variante "+enemy)
+  check(game.save_checkpoint(),"gravar variante "+enemy)
+  game.save_and_menu()
+  game.resume_run()
+  check(game.phase=="combat" and game.enemy_id==enemy,"retomar variante "+enemy)
   game.save_and_menu()
   await process_frame
  # Cada chefe usa a sala final e mantem a fase ao carregar.
