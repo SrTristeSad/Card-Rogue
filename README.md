@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.46
+# Card Rogue — 0.0.47
 
 RPG offline de cartas, em Godot 4.3 / GDScript, renderizador Compatibility, paisagem 1280x720. Somente o modo atual de campeoes e campanha permanece ativo. A expedicao antiga e seus scripts exclusivos foram removidos do repositorio; o historico permanece no Git.
 
@@ -72,3 +72,6 @@ O menu principal abre Campeoes e torres; a expedicao antiga continua separada, s
 
 ## 0.0.46 — Campanha linear
 Removida a exploracao de labirintos e a geracao aleatoria de rotas, conforme solicitado. Doze cenas em tres capitulos: O sino da cripta, A forja do abismo e O pacto de sangue. Cada cena tem contexto, adversario fixo e consequencia da vitoria; usa os cenarios e sprites existentes em apresentacao antes do duelo. Os nove monstros aparecem uma vez, seguidos dos chefes dos respectivos capitulos. Nao ha escolha de adversario ou andar no menu. A campanha grava o proximo encontro junto com XP, ouro e recompensas; derrota nao avanca. Perfil v7 preserva colecao, personagens, ouro, torres e conquistas anteriores e inicia a historia nova do primeiro duelo. O replay apos o final nao apaga a conclusao; desafios extras sao sequenciais e opcionais, liberados apos a campanha. Testes de progressao, migracao, derrota e final adicionados. Nao ha novos binarios; usar o pacote 0.0.44. Historia e apresentacao iniciais, a validar no Godot.
+
+## 0.0.47 — Expansao da campanha e controles multiplataforma
+Cinco capitulos e vinte duelos: as doze cenas anteriores permanecem, seguidas de A muralha sem rei e A coroa vazia. Oito encontros novos com nomes, contexto narrativo e variantes taticas; dois chefes novos reutilizam sprites existentes. O final do prologo deixa de encerrar a campanha. Salvamentos v7 continuam compativeis; quem ja tinha vencido os 12 duelos continua no 13. As recompensas das tres torres originais permanecem intactas; XP e bonus de ouro da primeira passagem da campanha crescem com o indice do encontro. A mao passa a ter rolagem horizontal, botoes de navegacao, cartas maiores e custo de energia destacado. PC: teclas 1-7 inspecionam, Enter confirma, Espaco encerra turno, Esc retorna/cancela. Celular: toque e arraste na mao, botoes maiores, paisagem. Arena responsiva e progresso por capitulo. A meta de 100 duelos ainda nao foi concluida: esta entrega acrescenta oito, sem repetir a lista de inimigos apenas para preencher quantidade. Os dois novos chefes reutilizam arte e parte dos baralhos anteriores. Testes de baralhos, continuidade e rolagem adicionados; Godot e Android ainda nao validados em execucao.
