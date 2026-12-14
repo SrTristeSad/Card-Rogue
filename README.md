@@ -9,6 +9,13 @@ Clone o repositório privado, importe `project.godot` no Godot 4 e pressione F5.
 Mechanized Magic (Dumivid), Fantasy Warrior e Evil Wizard possuem licença CC0 nos pacotes originais. Demon_A e Blood Monster_A (Zerie) podem ser usados em jogos pessoais e comerciais, mas sua licença proíbe redistribuição dos recursos, inclusive modificados. Este repositório deve permanecer privado; não publique os sprites restritos como recursos nem abra o histórico do repositório ao público sem revisar as permissões.
 Fonte: https://zerie.itch.io/tiny-rpg-character-asset-pack-02
 
+### Recursos excluídos por decisão do projeto
+- Battle Maid FREE: excluído. Não importar, incorporar ou redistribuir.
+- Tiny RPG Battle Kit (incluindo a demonstração): dispensado. Não importar nem utilizar.
+- Effect and FX Pixel All Free: manter fora da versão comercial enquanto a condição de contribuição não estiver atendida; priorizar PVFX Foundry CC0.
+A escolha de novos recursos deve respeitar a licença de cada pacote, inclusive em repositórios privados.
+
+
 ## Estado
 Combate por turnos, energia, bloqueio, sangramento, recompensas e expedições. Mapa procedural de quatro etapas com caminhos conectados, rotas visitadas e escolhas disponíveis destacadas. Descanso consome uma etapa. Cenário provisório. Execução gráfica ainda não validada em Godot.
 
