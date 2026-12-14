@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.54
+# Card Rogue — 0.0.55
 
 RPG offline de cartas, em Godot 4.3 / GDScript, renderizador Compatibility, paisagem 1280x720. Somente o modo atual de campeoes e campanha permanece ativo. A expedicao antiga e seus scripts exclusivos foram removidos do repositorio; o historico permanece no Git.
 
@@ -104,3 +104,6 @@ Sete capitulos com sete cenarios distintos. Os quatro novos fundos SVG originais
 
 ## 0.0.54 — A primeira coroa
 Quarenta confrontos em dez capitulos. O capitulo X encerra o arco da primeira coroa com quatro novos duelos, tres minichefes e a Entidade da Primeira Coroa. Cenario original crown_seal.svg integrado. Cada adversario final tem tres especialidades; o chefe tem cura unica de 16 HP na metade da vida. Epilogo com consequencias narrativas e acesso aos desafios sequenciais restantes. Recompensa final: Ultima resistencia (last_stand), ou ouro no limite de copias. Preserva os 36 encontros anteriores, 72 cartas, regras e saves v7; quem venceu 36 duelos continua no 37. Conferencia estrutural por simulacao de 120 variantes de baralhos em niveis 1, 5 e 25 e dez cenarios. Testes de regressao atualizados, mas Godot nao instalado no ambiente e execucao/Android nao confirmados. A meta de 100 confrontos permanece aberta; este encerramento conclui o arco atual, nao a expansao planejada.
+
+## 0.0.55 — Campanha com capitulos de duracao variavel
+46 confrontos, 10 capitulos, 10 chefes e 14 minichefes. Capitulos IV, V e VI passam de quatro a seis duelos, com seis cenas intermediarias e tres minichefes. Mantem os 40 encontros anteriores em ordem, com especialidades e premios remapeados. Interface, contagem de encontros, transicoes e determinacao do chefe usam os limites de cada capitulo. Perfil v8 migra atomicamente todos os checkpoints v7 (0 a 40), preservando personagens, ouro, cartas e conquistas; retoma imediatamente apos a ultima vitoria antiga. Novos encontros anteriores ao ponto migrado podem ser vistos ao rejogar a campanha, sem duplicar premios de primeira conclusao. As tres torres iniciais e os desafios mantem quatro duelos e regras originais. Conferencia estrutural por simulacao de 138 baralhos e 41 mapeamentos de checkpoints. Testes GDScript atualizados; execucao no Godot e Android ainda pendente. Arte reutilizada; meta de 100 confrontos ainda aberta.
