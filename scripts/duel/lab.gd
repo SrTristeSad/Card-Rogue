@@ -7,12 +7,14 @@ const Missions = preload("res://scripts/duel/missions.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
 const Actor = preload("res://scripts/actor.gd")
 const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg")]
-const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw"}
+const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify"}
 var anim_state: Array[String] = ["idle","idle"]
 var playback_busy: bool = false
 var animate_motion: bool = true
 var arena_actors: Array[AnimatedSprite2D] = []
 var arena_bars: Array[ProgressBar] = []
+var energy_labels: Array[Label] = []
+var status_labels: Array[Label] = []
 var arena_layer: Control
 var combat_caption: Label
 var sfx: AudioStreamPlayer
@@ -313,6 +315,8 @@ func render() -> void:
  clear(true)
  arena_actors.clear()
  arena_bars.clear()
+ energy_labels.clear()
+ status_labels.clear()
  var view: Dictionary = game.view_for(0)
  var own: Dictionary = view.own
  var enemy: Dictionary = view.opponent
@@ -331,13 +335,14 @@ func render() -> void:
  line(header,"Mao %d/7  |  Monte %d" % [own.hand.size(),own.draw_count],19)
  var stats = HBoxContainer.new()
  root.add_child(stats)
- var player_stats: Label = line(stats,"%s  %d/%d HP   |   ENERGIA %d/%d" % [Champions.CLASS_NAMES[champion],own.hp,own.max_hp,own.energy,own.cap],21)
+ var player_stats: Label = line(stats,"%s  %d/%d HP" % [Champions.CLASS_NAMES[champion],own.hp,own.max_hp],21)
  player_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  player_stats.modulate = Color("f0d39b")
- var enemy_stats: Label = line(stats,"%s  %d/%d HP  |  Energia %d  |  Mao %d" % [rival_name,enemy.hp,enemy.max_hp,enemy.energy,enemy.hand_count],19)
+ var enemy_stats: Label = line(stats,"%s  %d/%d HP | Mao %d" % [rival_name,enemy.hp,enemy.max_hp,enemy.hand_count],19)
  enemy_stats.tooltip_text = rival_hint
  enemy_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
  enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ add_energy_row(own,enemy)
  add_arena(own,enemy)
  combat_caption = line(root,status,19)
  combat_caption.custom_minimum_size.y = 42
@@ -347,7 +352,7 @@ func render() -> void:
  root.add_child(hand_header)
  var hand_label: Label = line(hand_header,"SUAS CARTAS  |  Toque para inspecionar",18)
  hand_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- var attack_label: Label = line(hand_header,"ATAQUE "+("UTILIZADO" if own.attacked else "DISPONIVEL"),18)
+ var attack_label: Label = line(hand_header,"ATAQUE %d/1 | ACAO %d/1" % [int(own.attacked),int(own.action_used)],18)
  attack_label.modulate = Color("a0a8b8") if own.attacked else Color("f0d39b")
  var hand = HBoxContainer.new()
  hand.add_theme_constant_override("separation",5)
@@ -439,7 +444,7 @@ func card_icon_path(id: String) -> String:
  var path: String = "res://assets/duel/icons/"+id+".png"
  if ResourceLoader.exists(path):
   return path
- var key: String = c.effect if c.type=="reaction" else c.type
+ var key: String = c.effect if c.type=="reaction" or c.type=="action" else c.type
  return "res://assets/cards/"+str(PORTRAITS[key])+".png"
 
 func add_card_art(parent: Node,id: String,height_value: int) -> void:
@@ -462,13 +467,13 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  var panel = PanelContainer.new()
  panel.custom_minimum_size = Vector2(0,190)
  panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- panel.add_theme_stylebox_override("panel",card_style(Color("252e3d") if why.is_empty() else Color("1c222d"),Color("bb9155") if c.type!="reaction" else Color("9076bc")))
+ panel.add_theme_stylebox_override("panel",card_style(Color("252e3d") if why.is_empty() else Color("1c222d"),card_type_color(c)))
  parent.add_child(panel)
  var content = VBoxContainer.new()
  content.add_theme_constant_override("separation",3)
  panel.add_child(content)
- var meta: Label = line(content,"Nv.%d | %d EN" % [c.level,c.cost],16)
- meta.modulate = Color("e8c482")
+ var meta: Label = line(content,"%s | %d EN" % [type_name(c),c.cost],15)
+ meta.modulate = card_type_color(c)
  var name_label: Label = line(content,str(c.name),17)
  name_label.custom_minimum_size.y = 40
  name_label.max_lines_visible = 2
@@ -517,7 +522,7 @@ func show_card_preview(index: int,id: String) -> void:
  panel.offset_right = 350
  panel.offset_top = -240
  panel.offset_bottom = 240
- panel.add_theme_stylebox_override("panel",card_style(Color("252e3d"),Color("bb9155") if c.type!="reaction" else Color("9076bc")))
+ panel.add_theme_stylebox_override("panel",card_style(Color("252e3d"),card_type_color(c)))
  overlay.add_child(panel)
  var content = VBoxContainer.new()
  content.add_theme_constant_override("separation",10)
@@ -528,13 +533,15 @@ func show_card_preview(index: int,id: String) -> void:
  line(content,description(id),22)
  if c.type=="reaction":
   line(content,"Reacao preparada: ocupa 1 dos 3 espacos e paga energia agora.",18)
+ elif c.type=="action":
+  line(content,"Acao imediata: nao consome o ataque. Uma acao por turno.",18)
  else:
   line(content,"Usa o ataque do turno. Dano antes de reacoes ocultas e criticos.",18)
  var why: String = game.invalid_reason(0,index)
  line(content,"Energia atual: %d | Apos jogar: %d" % [game.sides[0].energy,maxi(0,int(game.sides[0].energy)-int(c.cost))] if why.is_empty() else why,20)
  var buttons = HBoxContainer.new()
  content.add_child(buttons)
- action(buttons,"Confirmar preparo" if c.type=="reaction" else "Confirmar ataque",confirm_preview.bind(index,id),not why.is_empty())
+ action(buttons,"Preparar reacao" if c.type=="reaction" else ("Usar acao" if c.type=="action" else "Confirmar ataque"),confirm_preview.bind(index,id),not why.is_empty())
  var cancel_button: Button = action(buttons,"Cancelar",close_preview)
  cancel_button.grab_focus()
 
@@ -621,11 +628,22 @@ func playback_events() -> void:
   event_cursor += 1
   var side: int = int(event.side)
   var who: String = "Voce" if side==0 else rival_name
+  if event.has("energy_after") and side<energy_labels.size():
+   update_energy(side,int(event.energy_after))
   match event.type:
    "prepared":
     show_message(who+" preparou uma reacao oculta.")
     play_sfx("prepare")
     await pause_visual(0.20)
+   "action":
+    var action_card: Dictionary = Catalog.DATA[event.id]
+    show_message(who+" usou "+str(action_card.name))
+    if action_card.effect!="heal":
+     await play_vfx("focus" if action_card.effect=="focus" else "energy",side)
+    await pause_visual(0.15)
+   "action_draw":
+    show_message(who+" comprou %d carta(s)." % int(event.amount))
+    await pause_visual(0.15)
    "attack":
     var card: Dictionary = Catalog.DATA[event.id]
     show_message(who+" declarou "+str(card.name))
@@ -637,6 +655,9 @@ func playback_events() -> void:
     actor_act(side,"special")
     show_impact(side,"REACAO",Color("d8bcff"))
     play_sfx("reaction")
+    var reaction_fx: String = str({"shield":"shield","counter":"counter","heal":"heal","cancel":"counter","energy":"energy","drain_energy":"energy"}.get(event.effect,"shield"))
+    if event.effect!="heal":
+     await play_vfx(reaction_fx,side)
     await pause_visual(0.32)
    "interrupted":
     show_message("Golpe interrompido por "+("esquiva." if event.reason=="dodge" else "contra-ataque."))
@@ -649,6 +670,7 @@ func playback_events() -> void:
     var prefix: String = "Combo %d/%d | " % [int(event.hit),hit_count] if hit_count>1 else ""
     if event.has("source"):
      await show_strike(int(event.source),side,str(event.get("school","physical")))
+     await play_vfx("shield" if amount==0 and blocked>0 else hit_vfx(event),side,int(event.source)==1)
     if side<arena_bars.size():
      arena_bars[side].value = float(event.hp_after)
     if amount>0:
@@ -663,7 +685,18 @@ func playback_events() -> void:
     show_message("%s recuperou %d HP" % [who,event.amount])
     show_impact(side,"+%d" % int(event.amount),Color("a8e5ad"))
     play_sfx("heal")
-    await pause_visual(0.25)
+    await play_vfx("heal",side)
+    await pause_visual(0.15)
+   "status":
+    show_message(who+" sofreu "+str(Catalog.STATUS_NAMES[event.status])+" por %d turnos" % int(event.remaining))
+    await play_vfx(status_vfx(str(event.status)),side)
+   "status_tick":
+    if side<arena_bars.size():
+     arena_bars[side].value = float(event.hp_after)
+    show_message("%s: %s causou %d dano | %d turno(s)" % [who,Catalog.STATUS_NAMES[event.status],event.amount,event.remaining])
+    show_impact(side,"-%d" % int(event.amount),Color("ffb1a0"))
+    await play_vfx(status_vfx(str(event.status)),side)
+    await pause_visual(0.20)
    "pierce":
     show_message(who+" ignorou %d de bloqueio!" % int(event.amount))
     show_impact(1-side,"PERFUROU",Color("e8c482"))
@@ -672,6 +705,7 @@ func playback_events() -> void:
     var delta: int = int(event.amount)
     show_message("%s %s %d energia | Agora %d" % [who,"recuperou" if delta>=0 else "perdeu",absi(delta),event.energy_after])
     show_impact(side,"%+d EN" % delta,Color("e8c482"))
+    await play_vfx("energy",side)
     await pause_visual(0.22)
    "critical":
     show_message(who+" acertou um critico!")
@@ -817,16 +851,20 @@ func show_deck_editor() -> void:
  line(root,"BARALHO | "+str(Champions.CLASS_NAMES[entry["class"]]),30)
  var attacks: int = 0
  var total_energy: int = 0
+ var actions: int = 0
  for id in draft_deck:
+  if Catalog.DATA[id].type=="action":
+   actions += 1
   total_energy += int(Catalog.DATA[id].cost)
-  if Catalog.DATA[id].type!="reaction":
+  if Catalog.is_offensive(Catalog.DATA[id]):
    attacks += 1
- line(root,"%d/20 cartas | %d ataques (min. 6) | %d reacoes | Custo medio %.1f" % [draft_deck.size(),attacks,draft_deck.size()-attacks,float(total_energy)/maxi(1,draft_deck.size())],20)
+ line(root,"%d/20 | %d ataques (min. 6) | %d acoes | %d reacoes | Custo medio %.1f" % [draft_deck.size(),attacks,actions,draft_deck.size()-attacks-actions,float(total_energy)/maxi(1,draft_deck.size())],20)
  if not profile.error_message.is_empty():
   line(root,profile.error_message)
  var controls = HBoxContainer.new()
  root.add_child(controls)
  action(controls,"Salvar baralho",commit_deck,not Catalog.valid_deck(draft_deck,entry["class"],profile.data.collection))
+ action(controls,"Baralho inicial atualizado",restore_starter_draft)
  action(controls,"Descartar alteracoes",show_selection)
  var split = HBoxContainer.new()
  split.add_theme_constant_override("separation",12)
@@ -1055,6 +1093,7 @@ func show_asset_credits() -> void:
  line(root,"Matt Firth (shikashipx) e game-icons.net: Shikashi Fantasy Icons v2. Icones recortados para o jogo; CC BY.")
  line(root,"https://shikashipx.itch.io/shikashis-fantasy-icons-pack",16)
  line(root,"https://game-icons.net/ | https://creativecommons.org/licenses/by/3.0/ | https://creativecommons.org/licenses/by/4.0/",16)
+ line(root,"PVFX Foundry 1.3 por Pixel VFX Studio: folhas renderizadas CC0 1.0.")
  line(root,"Chequered Ink: 400 Sounds Pack. Uso comercial autorizado; nao revender como assets proprios.")
  line(root,"https://ci.itch.io/400-sounds-pack",16)
  action(root,"Voltar",show_selection)
@@ -1103,7 +1142,7 @@ func market_card(parent: Node,id: String) -> VBoxContainer:
  var heading: Label = line(body,str(c.name),20)
  heading.modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
  add_card_art(body,id,42)
- line(body,"%s | Nv.%d | %d EN" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost],16)
+ line(body,"%s | %s | %d EN" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(c),c.cost],16)
  line(body,Champions.CLASS_NAMES[Catalog.EXCLUSIVE[id]] if Catalog.EXCLUSIVE.has(id) else "Universal",15)
  line(body,base_description(id),16)
  return body
@@ -1116,7 +1155,9 @@ func filtered_cards(filter: String,hero: String = "",owned_only: bool = false) -
    continue
   if owned_only and not profile.data.collection.has(id):
    continue
-  if filter=="attack" and card.type=="reaction":
+  if filter=="attack" and not Catalog.is_offensive(card):
+   continue
+  if filter=="action" and card.type!="action":
    continue
   if filter=="reaction" and card.type!="reaction":
    continue
@@ -1128,8 +1169,8 @@ func filtered_cards(filter: String,hero: String = "",owned_only: bool = false) -
 func add_filters(parent: Node,current: String,editor: bool) -> void:
  var row = HBoxContainer.new()
  parent.add_child(row)
- for id in ["all","attack","reaction","exclusive"]:
-  var names: Dictionary = {"all":"Todas","attack":"Ataques","reaction":"Reacoes","exclusive":"Exclusivas"}
+ for id in ["all","attack","action","reaction","exclusive"]:
+  var names: Dictionary = {"all":"Todas","attack":"Ataques","action":"Acoes","reaction":"Reacoes","exclusive":"Exclusivas"}
   var b: Button = action(row,names[id],set_filter.bind(id,editor),current==id)
   b.add_theme_font_size_override("font_size",15)
 
@@ -1211,3 +1252,81 @@ func claim_mission_reward(id: String) -> void:
  if profile.claim_mission(id):
   play_sfx("purchase")
  show_missions()
+
+func type_name(card: Dictionary) -> String:
+ return str({"attack":"ATAQUE","combo":"COMBO","action":"ACAO","reaction":"REACAO"}[card.type])
+
+func card_type_color(card: Dictionary) -> Color:
+ return Color("71c8ab") if card.type=="action" else (Color("9076bc") if card.type=="reaction" else Color("e0b76b"))
+
+func restore_starter_draft() -> void:
+ if editor_slot<0 or editor_slot>=2:
+  return
+ var entry: Dictionary = profile.data.slots[editor_slot]
+ if entry.is_empty() or entry.id!=editor_identity:
+  return
+ draft_deck = Catalog.DECKS[entry["class"]].duplicate()
+ show_deck_editor()
+
+func add_energy_row(own: Dictionary,enemy: Dictionary) -> void:
+ var row = HBoxContainer.new()
+ root.add_child(row)
+ for side in range(2):
+  var state: Dictionary = own if side==0 else enemy
+  var badge: Label = line(row,"",20)
+  badge.modulate = Color("83d7ff")
+  badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if side==0 else HORIZONTAL_ALIGNMENT_RIGHT
+  energy_labels.append(badge)
+  update_energy(side,int(state.energy))
+  var status_label: Label = line(row,"",14)
+  status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  status_labels.append(status_label)
+  var labels: Array[String] = []
+  for id in state.get("statuses",{}):
+   labels.append("%s %d" % [Catalog.STATUS_NAMES[id],state.statuses[id].remaining])
+  status_label.text = " | ".join(labels)
+func update_energy(side: int,value: int) -> void:
+ if side>=energy_labels.size() or not is_instance_valid(energy_labels[side]):
+  return
+ var cap: int = int(game.sides[side].cap)
+ energy_labels[side].text = "%s: %d/%d EN | +%d/turno" % ["Sua energia" if side==0 else "Inimigo",value,cap,DuelEngine.ENERGY_GAIN]
+
+func status_vfx(id: String) -> String:
+ return "fire" if id=="burn" else id
+
+func hit_vfx(event: Dictionary) -> String:
+ var id: String = str(event.get("id",""))
+ var mapping: Dictionary = {"fire":"fire","burning_bolt":"fire","venom_dart":"poison","bleeding_cut":"bleed","hunter_arrow":"arrow","renegade_fangs":"bleed","renegade_hunger":"bleed","siphon":"bleed","warrior_crush":"heavy","heavy":"heavy","shield_break":"heavy","arcane_barrage":"lightning","arcane_combo":"arcane","arcane":"arcane"}
+ return str(mapping.get(id,"counter" if event.get("school")=="counter" else ("arcane" if event.get("school")=="magic" else "slash")))
+
+func play_vfx(id: String,side: int,flipped: bool = false) -> void:
+ if not animate_motion or DisplayServer.get_name()=="headless" or arena_actors.size()!=2 or not is_instance_valid(arena_layer):
+  return
+ var path: String = "res://assets/duel/vfx/"+id+".png"
+ if not ResourceLoader.exists(path):
+  return
+ var texture = load(path) as Texture2D
+ if texture==null or texture.get_height()<=0:
+  return
+ var cell: int = texture.get_height()
+ var frames = SpriteFrames.new()
+ frames.add_animation("effect")
+ frames.set_animation_loop("effect",false)
+ frames.set_animation_speed("effect",24.0)
+ for i in range(floori(float(texture.get_width())/float(cell))):
+  var frame_texture = AtlasTexture.new()
+  frame_texture.atlas = texture
+  frame_texture.region = Rect2(i*cell,0,cell,cell)
+  frames.add_frame("effect",frame_texture)
+ var fx = AnimatedSprite2D.new()
+ fx.sprite_frames = frames
+ fx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+ fx.flip_h = flipped
+ fx.position = arena_actors[side].position-Vector2(0,45)
+ fx.scale = Vector2.ONE*1.35
+ fx.z_index = 5
+ arena_layer.add_child(fx)
+ fx.play("effect")
+ await fx.animation_finished
+ fx.queue_free()
