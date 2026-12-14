@@ -1,5 +1,12 @@
 extends Control
 const Cards = preload("res://scripts/cards.gd")
+const Progress = preload("res://scripts/progress.gd")
+var progress = Progress.new()
+var run_id: String = ""
+var run_result: Dictionary = {}
+var starting_potion: String = "heal"
+var history_page: int = 0
+var progress_return: String = "menu"
 const Actor = preload("res://scripts/actor.gd")
 const ARENA_CRYPT = preload("res://assets/arenas/crypt.svg")
 const ARENA_FORGE = preload("res://assets/arenas/forge.svg")
@@ -66,7 +73,7 @@ var shop_potion: String = ""
 var reward_potion: String = ""
 const SAVE_PATH = "user://expedition.save"
 const SAVE_TEMP = "user://expedition.tmp"
-const SAVE_VERSION = 4
+const SAVE_VERSION = 5
 var save_error: String = ""
 const EVENTS = {
  "chest": {"name":"Bau aprisionado", "story":"Um bau antigo repousa sobre uma placa de espinhos.", "choice":"Abrir o bau: perca 8 HP e receba 30 ouro"},
@@ -110,6 +117,7 @@ var rng = RandomNumberGenerator.new()
 
 func _ready() -> void:
  rng.randomize()
+ progress.load_profile()
  texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
  mouse_filter = Control.MOUSE_FILTER_IGNORE
  hud = Control.new()
@@ -240,7 +248,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Prototipo 0.0.14  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.15  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -250,7 +258,8 @@ func show_menu() -> void:
   button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),show_hero_selection)
  if not save_error.is_empty():
   centered(modal,save_error,Vector2(100,500),Vector2(1080,40),18,Color("f2a58c"))
- centered(modal,"PC / Android  -  toque ou clique nas cartas",Vector2(100,590),Vector2(1080,40),18)
+ button(modal,"Perfil | Nivel %d" % progress.level(),Vector2(460,545),Vector2(360,52),open_progress.bind("menu"))
+ centered(modal,"PC / Android  -  toque ou clique nas cartas",Vector2(100,635),Vector2(1080,40),18)
  queue_redraw()
 
 func confirm_new_run() -> void:
@@ -261,6 +270,7 @@ func confirm_new_run() -> void:
 
 func show_hero_selection() -> void:
  phase = "hero_selection"
+ starting_potion = "heal"
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
@@ -287,7 +297,18 @@ func show_hero_selection() -> void:
   centered(modal, "%d VIDA  |  10 CARTAS  |  3 ENERGIA" % hero.hp, Vector2(x-230, 432), Vector2(460, 35), 19)
   centered(modal, hero.summary, Vector2(x-245, 470), Vector2(490, 35), 17)
   button(modal, "Jogar com " + hero.name, Vector2(x-190, 517), Vector2(380, 55), choose_hero.bind(id))
+ var potion_select = OptionButton.new()
+ potion_select.position = Vector2(95,615)
+ potion_select.size = Vector2(390,55)
+ potion_select.add_theme_font_size_override("font_size",17)
+ var choices: Array[String] = progress.unlocked_potions()
+ for id in choices:
+  potion_select.add_item("Pocao inicial: " + str(POTIONS[id]["name"]))
+ potion_select.select(0)
+ potion_select.item_selected.connect(func(index: int): starting_potion = choices[index])
+ modal.add_child(potion_select)
  button(modal, "Voltar", Vector2(510, 615), Vector2(260, 55), show_menu)
+ button(modal,"Desbloqueios",Vector2(815,615),Vector2(370,55),open_progress.bind("hero_selection"))
  queue_redraw()
 
 func choose_hero(id: String) -> void:
@@ -297,13 +318,15 @@ func choose_hero(id: String) -> void:
  new_run()
 
 func new_run() -> void:
+ run_id = Crypto.new().generate_random_bytes(16).hex_encode()
+ run_result = {}
  var hero: Dictionary = HEROES[hero_id]
  deck = hero.deck.duplicate()
  max_hp = hero.hp
  hp = max_hp
  gold = 0
  relics.clear()
- potions.assign(["heal"])
+ potions.assign([starting_potion if progress.unlocked_potions().has(starting_potion) else "heal"])
  shop_potion = ""
  reward_potion = ""
  active_event = ""
@@ -1146,6 +1169,7 @@ func end_turn() -> void:
    hp -= dealt
    damage += dealt
   if hp == 0:
+   record_expedition(false)
    clear_checkpoint()
   block = 0
   combat_log = "Voce recebeu %d de dano." % damage
@@ -1236,7 +1260,14 @@ func take_reward(id: String) -> void:
  deck.append(id)
  skip_reward()
 
+func record_expedition(won: bool) -> void:
+ if run_result.is_empty():
+  run_result = progress.record_result(run_id,hero_id,stage,route_rows.size(),won,gold,relics.size())
+
 func finish_run(won: bool) -> void:
+ if phase == "finished":
+  return
+ record_expedition(won)
  clear_checkpoint()
  phase = "finished"
  clear_ui(hud)
@@ -1244,8 +1275,11 @@ func finish_run(won: bool) -> void:
  remove_actors()
  panel("Expedicao concluida!" if won else "Voce foi derrotado", "Ouro: %d  |  Cartas: %d  |  Etapas: %d/%d" % [gold,deck.size(),stage,route_rows.size()])
  relic_strip(modal, Vector2(100,260))
- button(modal,"Nova expedicao",Vector2(460,330),Vector2(360,65),show_hero_selection)
- button(modal,"Menu",Vector2(460,415),Vector2(360,65),show_menu)
+ var summary: String = "Perfil nao salvo: " + progress.error_message if run_result.is_empty() else "+%d XP | Nivel %d" % [run_result.xp,progress.level()]
+ centered(modal,summary,Vector2(100,302),Vector2(1080,32),22,GOLD)
+ button(modal,"Nova expedicao",Vector2(460,355),Vector2(360,65),show_hero_selection)
+ button(modal,"Menu",Vector2(460,440),Vector2(360,65),show_menu)
+ button(modal,"Historico e desbloqueios",Vector2(460,525),Vector2(360,60),open_progress.bind("menu"))
  queue_redraw()
 
 
@@ -1265,7 +1299,7 @@ func save_checkpoint() -> bool:
  if phase == "combat" and busy:
   return false
  var snapshot: Dictionary = {
-  "version":SAVE_VERSION, "phase":phase, "hero":hero_id,
+  "version":SAVE_VERSION, "phase":phase, "hero":hero_id, "run_id":run_id,
   "hp":hp, "max_hp":max_hp, "gold":gold, "stage":stage,
   "deck":deck, "relics":relics, "route_rows":route_rows,
   "route_history":route_history, "shop_stage":shop_stage,
@@ -1316,11 +1350,11 @@ func valid_card_list(items: Variant) -> bool:
 func valid_checkpoint(d: Dictionary) -> bool:
  if d.get("version",-1) != SAVE_VERSION:
   return false
- var keys: Array = ["phase","hero","hp","max_hp","gold","stage","deck","relics","route_rows","route_history","shop_stage","shop_stock","shop_removed","shop_upgraded","shop_message","active_event","event_outcome","reward_options","reward_relic","potions","shop_potion","reward_potion","rng_seed","rng_state","enemy_id","enemy_hp","enemy_max","turn","energy","block","bleed","first_damage_used","intent","intent_kind","enemy_block","boss_phase","focus_bonus","enemy_weak","hand","draw_pile","discard","combat_log"]
+ var keys: Array = ["phase","hero","run_id","hp","max_hp","gold","stage","deck","relics","route_rows","route_history","shop_stage","shop_stock","shop_removed","shop_upgraded","shop_message","active_event","event_outcome","reward_options","reward_relic","potions","shop_potion","reward_potion","rng_seed","rng_state","enemy_id","enemy_hp","enemy_max","turn","energy","block","bleed","first_damage_used","intent","intent_kind","enemy_block","boss_phase","focus_bonus","enemy_weak","hand","draw_pile","discard","combat_log"]
  for key in keys:
   if not d.has(key):
    return false
- for key in ["phase","hero","shop_message","active_event","event_outcome","reward_relic","enemy_id","combat_log","intent_kind","shop_potion","reward_potion"]:
+ for key in ["phase","hero","run_id","shop_message","active_event","event_outcome","reward_relic","enemy_id","combat_log","intent_kind","shop_potion","reward_potion"]:
   if not d[key] is String:
    return false
  for key in ["hp","max_hp","gold","stage","shop_stage","rng_seed","rng_state","enemy_hp","enemy_max","turn","energy","block","bleed","intent","enemy_block","boss_phase","focus_bonus","enemy_weak"]:
@@ -1329,6 +1363,8 @@ func valid_checkpoint(d: Dictionary) -> bool:
  for key in ["shop_removed","shop_upgraded","first_damage_used"]:
   if not d[key] is bool:
    return false
+ if d.run_id.is_empty() or d.run_id.length()>128:
+  return false
  if not HEROES.has(d.hero) or d.phase not in ["route","shop","event","event_result","reward","combat"]:
   return false
  if d.stage < 0 or d.stage >= NEW_ROUTE_LENGTH or d.max_hp != HEROES[d.hero]["hp"] or d.hp <= 0 or d.hp > d.max_hp or d.gold < 0:
@@ -1446,12 +1482,19 @@ func read_checkpoint() -> Dictionary:
   raw["focus_bonus"] = 0
   raw["enemy_weak"] = 0
  if raw is Dictionary and raw.get("version",-1) == 3:
-  raw["version"] = SAVE_VERSION
+  raw["version"] = 4
   raw["potions"] = []
   raw["shop_potion"] = ""
   raw["reward_potion"] = ""
+ if raw is Dictionary and raw.get("version",-1) == 4:
+  raw["version"] = SAVE_VERSION
+  raw["run_id"] = "legacy:" + str(raw.get("rng_seed",0))
  if not raw is Dictionary or not valid_checkpoint(raw):
   save_error = "Salvamento invalido ou incompativel."
+  return {}
+ if not progress.find_result(raw.run_id).is_empty():
+  clear_checkpoint()
+  save_error = ""
   return {}
  save_error = ""
  return raw
@@ -1474,6 +1517,8 @@ func resume_run() -> void:
   show_menu()
   return
  hero_id = d.hero
+ run_id = d.run_id
+ run_result = {}
  hp = d.hp
  max_hp = d.max_hp
  gold = d.gold
@@ -1739,3 +1784,55 @@ func use_potion(index: int) -> void:
  float_feedback(feedback,Vector2(300,185),Color(data["color"]))
  save_checkpoint()
  refresh()
+
+
+# Perfil e historico sao independentes da expedicao em andamento.
+func open_progress(destination: String) -> void:
+ if phase not in ["menu","hero_selection","finished"]:
+  return
+ progress_return = destination
+ history_page = 0
+ show_progress()
+
+func leave_progress() -> void:
+ if progress_return == "hero_selection":
+  show_hero_selection()
+ else:
+  show_menu()
+
+func change_history_page(direction: int) -> void:
+ history_page += direction
+ show_progress()
+
+func show_progress() -> void:
+ phase = "profile"
+ panel("Perfil do aventureiro","Nivel %d  |  %d XP acumulados" % [progress.level(),progress.data.xp])
+ var summary: String = "%d vitorias   |   %d derrotas   |   Melhor etapa: %d" % [progress.data.wins,progress.data.losses,progress.data.best_stage]
+ centered(modal,summary,Vector2(100,215),Vector2(1080,35),22,GOLD)
+ centered(modal,"DESBLOQUEIOS",Vector2(75,266),Vector2(425,36),22,GOLD)
+ var unlocked: Array[String] = progress.unlocked_potions()
+ var ids: Array[String] = ["heal","guard","energy","power"]
+ for i in range(ids.size()):
+  var id: String = ids[i]
+  var caption_text: String = "%s  |  %s" % [POTIONS[id]["name"],"Liberada" if unlocked.has(id) else "%d XP" % Progress.UNLOCKS[id]]
+  centered(modal,caption_text,Vector2(75,315+i*47),Vector2(425,42),20,Color(POTIONS[id]["color"]) if unlocked.has(id) else Color("9da4b1"))
+ centered(modal,"Escolha uma pocao inicial ao iniciar outra expedicao.",Vector2(75,510),Vector2(425,40),15)
+ centered(modal,"ULTIMAS EXPEDICOES",Vector2(530,266),Vector2(675,36),22,GOLD)
+ var entries: Array = progress.data.history
+ var pages: int = maxi(1,ceili(float(entries.size())/5.0))
+ history_page = clampi(history_page,0,pages-1)
+ if entries.is_empty():
+  centered(modal,"Nenhuma expedicao registrada.",Vector2(530,350),Vector2(675,50),20)
+ for i in range(history_page*5,mini(entries.size(),history_page*5+5)):
+  var entry: Dictionary = entries[i]
+  var result_text: String = "%s | %s | %d/%d | +%d XP" % [HEROES[entry.hero]["name"],"Vitoria" if entry.won else "Derrota",entry.stage,entry.total,entry.xp]
+  centered(modal,result_text,Vector2(530,312+(i%5)*43),Vector2(675,38),19,Color("96d7a5") if entry.won else Color("e79991"))
+ var previous: Button = button(modal,"Anterior",Vector2(550,540),Vector2(180,48),change_history_page.bind(-1))
+ previous.disabled = history_page == 0
+ centered(modal,"%d / %d" % [history_page+1,pages],Vector2(730,540),Vector2(240,48),18)
+ var following: Button = button(modal,"Proxima",Vector2(970,540),Vector2(180,48),change_history_page.bind(1))
+ following.disabled = history_page>=pages-1
+ if not progress.error_message.is_empty():
+  centered(modal,progress.error_message,Vector2(100,590),Vector2(1080,35),17,Color("f2a58c"))
+ button(modal,"Voltar",Vector2(490,635),Vector2(300,55),leave_progress)
+ queue_redraw()
