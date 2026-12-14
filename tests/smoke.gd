@@ -3,7 +3,7 @@ extends SceneTree
 var failures: int = 0
 var checks: int = 0
 var game
-const TEST_PATHS = ["user://expedition.save","user://expedition.tmp","user://profile.save","user://profile.tmp","user://settings.cfg"]
+const TEST_PATHS = ["user://expedition.save","user://expedition.tmp","user://expedition.bak","user://expedition.bak.tmp","user://profile.save","user://profile.tmp","user://settings.cfg"]
 
 func _initialize() -> void:
  call_deferred("run")
@@ -134,6 +134,7 @@ func run() -> void:
  # Expedição completa com fixture deterministica: combate real de carta,
  # vitoria, recompensa, compra, evento, descanso e chefe. HP inimigo
  # reduzido somente no teste para nao confundir regressao com balanceamento.
+ await test_backup_recovery()
  await test_full_route()
  # Perfil deve premiar exatamente uma vez um resultado.
  var result: Dictionary = game.progress.record_result("smoke-test-id","warrior",7,7,true,0,0)
@@ -227,3 +228,43 @@ func test_full_route() -> void:
   check(not game.read_checkpoint().is_empty(),"checkpoint apos etapa %d" % (column+1))
   await process_frame
  check(false,"expedicao nao terminou")
+
+
+func test_backup_recovery() -> void:
+ game.show_hero_selection()
+ game.choose_hero("warrior")
+ game.select_room(game.route_rows[0].find("blood"))
+ await process_frame
+ var original: Dictionary = game.read_checkpoint()
+ if original.is_empty():
+  check(false,"checkpoint para recuperacao")
+  return
+ game.gold += 5
+ check(game.save_checkpoint(),"gravar segunda versao para backup")
+ check(game.read_checkpoint_file(game.SAVE_BACKUP)==original,"backup contem estado anterior da mesma expedicao")
+ # Um Variant valido, mas com esquema invalido, simula arquivo inutilizavel.
+ var bad: FileAccess = FileAccess.open(game.SAVE_PATH,FileAccess.WRITE)
+ if bad == null:
+  check(false,"fixture de salvamento invalido")
+  return
+ bad.store_var({"version":-1},false)
+ bad.close()
+ check(game.read_checkpoint()==original and game.recovered_checkpoint,"recuperar checkpoint anterior")
+ game.show_menu()
+ game.resume_run()
+ check(game.phase=="combat" and game.gold==original.gold and game.hand==original.hand,"retomar combate recuperado")
+ check(game.read_checkpoint_file(game.SAVE_PATH)==original,"principal reparado apos retomar")
+ # O backup nao deve reaparecer se a partida for encerrada.
+ game.clear_checkpoint()
+ check(not FileAccess.file_exists(game.SAVE_PATH) and not FileAccess.file_exists(game.SAVE_BACKUP),"limpar principal e backup")
+ game.show_menu()
+ game.show_hero_selection()
+ game.choose_hero("warrior")
+ game.gold += 1
+ game.save_checkpoint()
+ var abandoned_id: String = game.run_id
+ game.show_hero_selection()
+ game.choose_hero("mage")
+ check(game.run_id!=abandoned_id and not FileAccess.file_exists(game.SAVE_BACKUP),"nova expedicao descarta backup antigo")
+ game.clear_checkpoint()
+ game.show_menu()
