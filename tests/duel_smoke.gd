@@ -5,7 +5,7 @@ const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
 const Missions = preload("res://scripts/duel/missions.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
-const TowerMap = preload("res://scripts/duel/tower_map.gd")
+const Campaign = preload("res://scripts/duel/campaign.gd")
 var checks: int = 0
 var failures: int = 0
 
@@ -34,8 +34,8 @@ func run() -> void:
  test_tower_rewards()
  test_missions()
  test_actions_and_status()
- test_tower_maps()
- await test_exploration_flow()
+ test_campaign_data()
+ await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
@@ -212,7 +212,7 @@ func test_towers() -> void:
  var identity: String = profile.data.slots[0].id
  check(profile.record_duel(0,identity,"skip",true,false,3,3)==-1,"torre bloqueada")
  for number in range(1,4):
-  var route: Array = Tower.route(number,123+number)
+  var route: Array = Campaign.route(number)
   check(route.size()==4 and route[3]=="boss" and route[0]!=route[1] and route[1]!=route[2] and route[0]!=route[2],"rota distinta "+str(number))
   check(route==Tower.route(number,123+number),"rota deterministica")
   for floor_index in range(4):
@@ -316,7 +316,8 @@ func test_lab_ui() -> void:
   check(false,"criar campeao de teste da interface")
   lab.queue_free()
   return
- lab.start_duel(0)
+ lab.start_campaign(0)
+ lab.begin_encounter(0)
  lab.game.sides[0].hand = ["strike","heavy","double_cut","guard","riposte","renewal","last_stand"]
  lab.game.sides[0].energy = 1
  lab.render()
@@ -572,50 +573,80 @@ func test_actions_and_status() -> void:
  var migrated: Variant = profile.migrate_v5(legacy)
  check(migrated!=null and migrated.collection.has("action_focus") and migrated.gold==legacy.gold,"migra cartas iniciais novas sem cobrar")
 
-func test_tower_maps() -> void:
- var signatures: Dictionary = {}
- for seed_value in range(24):
-  var generated: Dictionary = TowerMap.generate(seed_value)
-  var repeated: Dictionary = TowerMap.generate(seed_value)
-  check(generated==repeated,"mapa deterministico")
-  var path: Array = TowerMap.path_between(generated.cells,Vector2i(1,1),generated.goal)
-  check(not path.is_empty() and path.size()==generated.distance and path.back()==generated.goal,"inimigo alcancavel")
-  var current = Vector2i(1,1)
-  for step in path:
-   check(generated.cells.has(step) and Vector2(step-current).length_squared()==1.0,"caminho sem atravessar paredes")
-   current = step
-  check(TowerMap.path_between(generated.cells,Vector2i(1,1),Vector2i.ZERO).is_empty(),"parede bloqueada")
-  signatures[str(generated.cells.keys())] = true
- check(signatures.size()>1,"variedade de mapas")
 
-func test_exploration_flow() -> void:
+func test_campaign_data() -> void:
+ check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==12,"doze cenas da campanha")
+ var seen: Array = []
+ for i in range(Campaign.TOTAL):
+  var number: int = Campaign.chapter(i)
+  var floor_index: int = Campaign.floor_index(i)
+  var id: String = Campaign.route(number)[floor_index]
+  var story: Dictionary = Campaign.scene(i)
+  check(not story.title.is_empty() and not story.intro.is_empty() and not story.after.is_empty(),"cena completa")
+  check(not Tower.encounter(number,id,floor_index,1).is_empty(),"encontro valido da historia")
+  if id!="boss":
+   check(not seen.has(id),"monstro distinto na campanha")
+   seen.append(id)
+ check(seen.size()==Tower.MONSTERS.size(),"todos os monstros na historia")
+ check(Campaign.next_challenge([])==1 and Campaign.next_challenge([1,2])==3 and Campaign.next_challenge([1,2,3])==0,"desafios extras seguem ordem")
+ check(Campaign.scene(-1).is_empty() and Campaign.scene(12).is_empty(),"limites da historia")
+
+func test_campaign_flow() -> void:
  var lab = load("res://duel_lab.tscn").instantiate()
- lab.profile.path = "user://explore-test-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
+ lab.profile.path = "user://campaign-test-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
  root.add_child(lab)
  await process_frame
  if not lab.profile.create_champion(0,"warrior"):
-  check(false,"cria campeao para exploracao")
+  check(false,"cria campeao para campanha")
   lab.queue_free()
   return
- lab.start_tower(0,1)
- await process_frame
- check(lab.screen_mode=="explore" and is_instance_valid(lab.exploration),"torre comeca em mapa")
- var map = lab.exploration
- var before: Vector2i = map.position_cell
- await map.move_by(Vector2i.LEFT)
- check(map.position_cell==before,"parede impede movimento")
- var path: Array = TowerMap.path_between(map.cells,map.position_cell,map.goal)
- await map.travel(path)
- await process_frame
- await process_frame
- check(lab.screen_mode=="combat" and lab.tower_floor==0 and lab.game.sides.size()==2,"encontro ao chegar no monstro")
+ var identity: String = lab.profile.data.slots[0].id
+ check(lab.profile.record_duel(0,identity,"skip",true,false,1,1,false,1)==-1,"nao pula duelo da campanha")
+ lab.start_challenge(0)
+ check(lab.screen_mode=="selection","desafio apenas apos historia")
+ lab.start_campaign(0)
+ check(lab.screen_mode=="story" and lab.campaign_index==0 and lab.tower_route[0]=="goblin","primeira cena fixa")
+ lab.begin_encounter(0)
+ check(lab.screen_mode=="combat" and lab.game.sides.size()==2,"historia entra no duelo")
+ lab.game.winner = 1
+ lab.save_result()
+ check(lab.profile.data.campaign_step==0,"derrota nao avanca")
+ lab.retry_campaign_scene()
+ check(lab.screen_mode=="story" and lab.campaign_index==0,"tenta mesmo duelo")
+ lab.begin_encounter(0)
  lab.game.winner = 0
  lab.save_result()
- lab.next_tower_floor()
- await process_frame
- check(lab.screen_mode=="explore" and lab.tower_floor==1,"vitoria abre proximo andar")
+ check(lab.profile.data.campaign_step==1,"vitoria salva proxima cena")
+ lab.next_campaign_scene()
+ check(lab.screen_mode=="story" and lab.campaign_index==1 and lab.tower_route[1]=="skeleton","proxima cena automatica")
  lab.show_selection()
- check(lab.tower_number==0 and lab.tower_route.is_empty(),"sair encerra tentativa")
+ var loaded = Champions.new()
+ loaded.path = lab.profile.path
+ check(loaded.load_profile() and loaded.data.campaign_step==1,"checkpoint sobrevive ao reload")
+ lab.start_campaign(0)
+ check(lab.campaign_index==1,"retoma sem repetir duelo anterior")
+ for i in range(1,Campaign.TOTAL):
+  lab.begin_encounter(0)
+  lab.game.winner = 0
+  lab.save_result()
+  check(lab.profile.data.campaign_step==i+1,"avanco atomico da campanha "+str(i))
+  lab.next_campaign_scene()
+ check(lab.screen_mode=="ending" and lab.profile.data.tower_cleared==3 and lab.profile.data.unlocked.has("renegade"),"final e desbloqueio")
+ var legacy: Dictionary = lab.profile.data.duplicate(true)
+ legacy.version = 6
+ legacy.erase("campaign_step")
+ var migrated: Variant = lab.profile.migrate_v6(legacy)
+ check(migrated!=null and migrated.campaign_step==0 and migrated.gold==legacy.gold and migrated.tower_cleared==3,"historia nova preserva progresso anterior")
+ lab.show_selection()
+ lab.start_campaign(0)
+ check(lab.campaign_replay and lab.campaign_index==0,"replay inicia do primeiro duelo")
+ lab.begin_encounter(0)
+ lab.game.winner = 0
+ lab.save_result()
+ check(lab.profile.data.campaign_step==12,"replay nao apaga conclusao")
+ lab.show_selection()
+ lab.start_challenge(0)
+ check(lab.challenge_active and lab.tower_number==1 and lab.campaign_index==0,"desafio extra automatico")
  var save_path: String = lab.profile.path
  lab.queue_free()
  await process_frame
