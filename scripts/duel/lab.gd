@@ -3,6 +3,13 @@ const DuelEngine = preload("res://scripts/duel/engine.gd")
 const Catalog = preload("res://scripts/duel/cards.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
+const Tower = preload("res://scripts/duel/tower.gd")
+var tower_number: int = 0
+var tower_floor: int = 0
+var tower_route: Array = []
+var tower_level: int = 1
+var rival_name: String = ""
+var unlocked_reward: bool = false
 var profile = Champions.new()
 var selected_slot: int = -1
 var selected_identity: String = ""
@@ -71,6 +78,8 @@ func show_selection() -> void:
  line(root,"Dois espacos independentes. Pontos confirmados nao podem ser removidos.")
  line(root,"Ouro compartilhado: %d" % profile.data.gold,24)
  action(root,"Loja de cartas",show_shop,not profile.readable)
+ action(root,"Loja de campeoes",show_champion_shop,not profile.readable)
+ line(root,"Torres concluidas: %d/3" % profile.data.tower_cleared,20)
  if not profile.error_message.is_empty():
   line(root,profile.error_message)
  for slot in range(2):
@@ -84,6 +93,7 @@ func show_selection() -> void:
    var row = HBoxContainer.new()
    root.add_child(row)
    action(row,"Duelo",start_duel.bind(slot),not profile.readable)
+   action(row,"Torres",show_towers.bind(slot),not profile.readable)
    action(row,"Evoluir",show_attributes.bind(slot),not profile.readable)
    action(row,"Baralho",open_deck_editor.bind(slot),not profile.readable)
    action(row,"Apagar",confirm_delete.bind(slot),not profile.readable)
@@ -93,7 +103,12 @@ func show_create(slot: int) -> void:
  clear()
  line(root,"Criar campeao %d" % (slot+1),32)
  for id in Catalog.DECKS:
-  action(root,Champions.CLASS_NAMES[id],create_champion.bind(slot,id))
+  var unlocked: bool = profile.data.unlocked.has(id)
+  var text_value: String = Champions.CLASS_NAMES[id]
+  if not unlocked:
+   text_value += " | "+("%d ouro na loja" % Champions.CLASS_PRICES[id] if Champions.CLASS_PRICES.has(id) else "Recompensa da torre 3")
+  action(root,text_value,create_champion.bind(slot,id),not unlocked)
+ action(root,"Loja de campeoes",show_champion_shop)
  action(root,"Cancelar",show_selection)
 
 func create_champion(slot: int,id: String) -> void:
@@ -151,6 +166,12 @@ func delete_champion(slot: int,identity: String) -> void:
  show_selection()
 
 func start_duel(slot: int) -> void:
+ tower_number = 0
+ tower_floor = 0
+ tower_route.clear()
+ begin_encounter(slot)
+
+func begin_encounter(slot: int) -> void:
  var entry: Dictionary = profile.data.slots[slot]
  if entry.is_empty():
   return
@@ -158,11 +179,24 @@ func start_duel(slot: int) -> void:
  selected_identity = entry.id
  champion = entry["class"]
  rival = "warrior" if champion=="mage" else "mage"
- game.setup(entry.deck,Catalog.DECKS[rival],randi(),int(Champions.BASE_HP[champion]),int(Champions.BASE_HP[rival]),entry.attributes)
+ var enemy_deck: Array = Catalog.DECKS[rival]
+ var enemy_hp: int = int(Champions.BASE_HP[rival])
+ var enemy_attrs: Dictionary = {}
+ rival_name = Champions.CLASS_NAMES[rival]
+ if tower_number>0:
+  var encounter: Dictionary = Tower.encounter(tower_number,tower_route[tower_floor],tower_floor,tower_level)
+  enemy_deck = encounter.deck
+  enemy_hp = encounter.hp
+  enemy_attrs = encounter.attributes
+  rival_name = encounter.name
+ if not game.setup(entry.deck,enemy_deck,randi(),int(Champions.BASE_HP[champion]),enemy_hp,entry.attributes,enemy_attrs):
+  show_selection()
+  return
  duel_id = Crypto.new().generate_random_bytes(16).hex_encode()
  result_saved = false
  earned_xp = 0
  earned_gold = 0
+ unlocked_reward = false
  status = "Escolha um ataque ou prepare uma reacao."
  event_cursor = 0
  render()
@@ -172,8 +206,10 @@ func save_result() -> void:
   return
  var eligible_loss: bool = game.round_number>=3 and int(game.sides[0].damage_dealt)>=15
  var old_gold: int = int(profile.data.gold)
- var result: int = profile.record_duel(selected_slot,selected_identity,duel_id,game.winner==0,eligible_loss)
+ var already_unlocked: bool = profile.data.unlocked.has("renegade")
+ var result: int = profile.record_duel(selected_slot,selected_identity,duel_id,game.winner==0,eligible_loss,tower_number,tower_floor if tower_number>0 else -1)
  if result>=0:
+  unlocked_reward = not already_unlocked and profile.data.unlocked.has("renegade")
   earned_xp = result
   earned_gold = int(profile.data.gold)-old_gold
   result_saved = true
@@ -197,7 +233,9 @@ func render() -> void:
  var enemy: Dictionary = view.opponent
  line(root,"%s | Rodada %d" % [Champions.CLASS_NAMES[champion],game.round_number],28)
  line(root,"Voce: %d/%d HP | Energia %d/%d | Ataque %s" % [own.hp,own.max_hp,own.energy,own.cap,"usado" if own.attacked else "disponivel"],24)
- line(root,"Inimigo: %d/%d HP | Energia %d | Mao %d | Reacoes ocultas %d/3" % [enemy.hp,enemy.max_hp,enemy.energy,enemy.hand_count,enemy.field_count],22)
+ if tower_number>0:
+  line(root,"TORRE %d | %s %d/4" % [tower_number,"Chefe" if tower_floor==3 else "Encontro",tower_floor+1],20)
+ line(root,"%s: %d/%d HP | Energia %d | Mao %d | Reacoes ocultas %d/3" % [rival_name,enemy.hp,enemy.max_hp,enemy.energy,enemy.hand_count,enemy.field_count],22)
  var field = HBoxContainer.new()
  root.add_child(field)
  for i in range(3):
@@ -228,6 +266,10 @@ func render() -> void:
   save_result()
   if result_saved:
    line(root,"Resultado salvo: +%d XP | +%d ouro" % [earned_xp,earned_gold],20)
+   if unlocked_reward:
+    line(root,"RENEGADO DESBLOQUEADO!",24)
+   if tower_number>0 and tower_floor==3 and game.winner==0:
+    line(root,"Torre concluida! Progresso salvo.",24)
   else:
    line(root,"Falha ao salvar XP. "+profile.error_message,18)
    action(root,"Tentar salvar novamente",render)
@@ -236,7 +278,9 @@ func render() -> void:
  if game.winner==-1:
   action(controls,"Encerrar turno",enemy_turn)
  else:
-  action(controls,"Novo duelo",show_selection)
+  if result_saved and tower_number>0 and tower_floor<3 and game.winner==0:
+   action(controls,"Proximo encontro",next_tower_floor)
+  action(controls,"Voltar aos campeoes",show_selection,not result_saved)
  action(controls,"Voltar ao menu",leave)
 
 func collect_events() -> void:
@@ -399,3 +443,59 @@ func commit_deck() -> void:
   show_selection()
  else:
   show_deck_editor()
+
+func show_champion_shop() -> void:
+ clear()
+ line(root,"LOJA DE CAMPEOES | %d ouro" % profile.data.gold,32)
+ line(root,"Desbloqueios permanentes. Todos os campeoes comecam no nivel 1.",18)
+ if not profile.error_message.is_empty():
+  line(root,profile.error_message)
+ for id in Champions.CLASS_NAMES:
+  line(root,Champions.CLASS_NAMES[id],24)
+  if profile.data.unlocked.has(id):
+   line(root,"Desbloqueado",18)
+  elif Champions.CLASS_PRICES.has(id):
+   action(root,"Comprar por %d ouro" % Champions.CLASS_PRICES[id],confirm_champion_purchase.bind(id),int(profile.data.gold)<int(Champions.CLASS_PRICES[id]))
+  else:
+   line(root,"Derrote o chefe da terceira torre.",18)
+ action(root,"Voltar aos campeoes",show_selection)
+
+func confirm_champion_purchase(id: String) -> void:
+ clear()
+ line(root,"Desbloquear "+str(Champions.CLASS_NAMES[id])+"?",30)
+ line(root,"Preco: %d ouro. Nao ocupa um espaco ate criar o campeao." % Champions.CLASS_PRICES[id])
+ action(root,"Confirmar compra",finish_champion_purchase.bind(id))
+ action(root,"Cancelar",show_champion_shop)
+
+func finish_champion_purchase(id: String) -> void:
+ profile.buy_champion(id)
+ show_champion_shop()
+
+func show_towers(slot: int) -> void:
+ clear()
+ line(root,"TORRES | Escolha seu desafio",32)
+ line(root,"Tres monstros aleatorios e um chefe. Cada duelo inicia com vida completa. Derrota ou saida encerra a tentativa; premios ja ganhos ficam.",18)
+ for i in range(1,Tower.COUNT+1):
+  var unlocked: bool = i<=int(profile.data.tower_cleared)+1
+  var completed: bool = i<=int(profile.data.tower_cleared)
+  line(root,"Torre %d | Chefe: %s" % [i,Tower.BOSSES[i-1].name],24)
+  action(root,"Repetir torre" if completed else ("Iniciar torre" if unlocked else "Conclua a anterior"),start_tower.bind(slot,i),not unlocked)
+ action(root,"Voltar",show_selection)
+
+func start_tower(slot: int,number: int) -> void:
+ if slot<0 or slot>=2 or number<1 or number>Tower.COUNT or number>int(profile.data.tower_cleared)+1:
+  return
+ var entry: Dictionary = profile.data.slots[slot]
+ if entry.is_empty():
+  return
+ tower_number = number
+ tower_floor = 0
+ tower_level = Champions.level_for(int(entry.xp))
+ tower_route = Tower.route(number,randi())
+ begin_encounter(slot)
+
+func next_tower_floor() -> void:
+ if tower_number<=0 or tower_floor>=3 or not result_saved or game.winner!=0:
+  return
+ tower_floor += 1
+ begin_encounter(selected_slot)
