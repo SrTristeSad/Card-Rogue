@@ -19,13 +19,17 @@ const DATA = {
  "bloodrite": {"name":"Rito de sangue","cost":2,"kind":"poison","value":8,"desc":"Aplique 8 de sangramento.","frame":"purple","portrait":"poison","hero":"mage"},
  "meditate": {"name":"Meditacao","cost":1,"kind":"focus","value":8,"desc":"+8 de dano na proxima carta de dano direto.","frame":"purple","portrait":"draw","hero":"mage"},
  "firstaid": {"name":"Primeiros socorros","cost":2,"kind":"heal","value":12,"desc":"Recupere 12 de vida.","frame":"green","portrait":"heal","hero":"neutral"},
- "feint": {"name":"Finta","cost":1,"kind":"attack_draw","value":5,"desc":"5 de dano e compre 1 carta.","frame":"gold","portrait":"quick","hero":"neutral"}
+ "feint": {"name":"Finta","cost":1,"kind":"attack_draw","value":5,"desc":"5 de dano e compre 1 carta.","frame":"gold","portrait":"quick","hero":"neutral"},
+ "drain": {"name":"Drenagem","cost":1,"kind":"drain","value":6,"desc":"6 de dano. Cura metade do dano real.","frame":"green","portrait":"poison","hero":"renegade"},
+ "rupture": {"name":"Ruptura","cost":1,"kind":"rupture","value":5,"desc":"5 dano. Consome ate 4 sangramentos: +2 dano por ponto.","frame":"gold","portrait":"heavy","hero":"renegade"},
+ "bloodguard": {"name":"Guarda rubra","cost":1,"kind":"blood_guard","value":5,"desc":"5 bloqueio e 2 sangramentos.","frame":"silver","portrait":"guard","hero":"renegade"},
+ "bloodclaw": {"name":"Garra rubra","cost":0,"kind":"poison","value":2,"desc":"Aplique 2 de sangramento.","frame":"purple","portrait":"quick","hero":"renegade"}
 }
 const START = ["strike","strike","strike","strike","guard","guard","guard","guard","heavy","heal"]
 const REWARDS = ["heavy","heal","draw","poison","fortify","quick","combo"]
 
 # Recompensas comuns continuam disponiveis aos dois herois.
-const CLASS_REWARDS = {"warrior":["cleave","shieldbash","sharpen","brace"],"mage":["arcane","hex","bloodrite","meditate"]}
+const CLASS_REWARDS = {"warrior":["cleave","shieldbash","sharpen","brace"],"mage":["arcane","hex","bloodrite","meditate"],"renegade":["drain","rupture","bloodguard","bloodclaw"]}
 const NEW_COMMON = ["firstaid","feint"]
 
 static func rewards_for(hero: String) -> Array:
