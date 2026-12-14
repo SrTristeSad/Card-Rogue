@@ -1,14 +1,15 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const SAVE_PATH = "user://champions.save"
-const VERSION = 1
-const MAX_LEVEL = 50
+const VERSION = 2
+const MAX_LEVEL = 25
+const MAX_GOLD = 9999999
 const ATTR_LIMIT = 15
 const ATTRS = ["strength","intelligence","resistance","vitality","recovery","energy","precision","agility","cunning","technique"]
 const NAMES = {"strength":"Forca","intelligence":"Inteligencia","resistance":"Resistencia","vitality":"Vitalidade","recovery":"Recuperacao","energy":"Energia","precision":"Precisao","agility":"Agilidade","cunning":"Astucia","technique":"Tecnica"}
 const CLASS_NAMES = {"warrior":"Guerreiro","mage":"Mago","renegade":"Renegado","hunter":"Cacadora","samurai":"Samurai"}
 const BASE_HP = {"warrior":72,"mage":62,"renegade":66,"hunter":64,"samurai":68}
-var data: Dictionary = {"version":VERSION,"slots":[{},{}]}
+var data: Dictionary = {"version":VERSION,"slots":[{},{}],"gold":250,"collection":Catalog.starter_collection()}
 var error_message: String = ""
 var readable: bool = true
 var path: String = SAVE_PATH
@@ -42,6 +43,14 @@ static func bonuses(attrs: Dictionary) -> Dictionary:
 func valid_profile(raw: Variant) -> bool:
  if not raw is Dictionary or raw.get("version")!=VERSION or not raw.get("slots") is Array or raw.slots.size()!=2:
   return false
+ if not raw.get("gold") is int or raw.gold<0 or raw.gold>MAX_GOLD or not raw.get("collection") is Dictionary:
+  return false
+ for id in raw.collection:
+  if not id is String or not Catalog.DATA.has(id) or not raw.collection[id] is int or raw.collection[id]<1 or raw.collection[id]>Catalog.copy_limit(id):
+   return false
+ for id in Catalog.starter_collection():
+  if int(raw.collection.get(id,0))<int(Catalog.starter_collection()[id]):
+   return false
  var seen: Array[String] = []
  for entry in raw.slots:
   if not entry is Dictionary:
@@ -58,7 +67,7 @@ func valid_profile(raw: Variant) -> bool:
   for key in ATTRS:
    if not entry.attributes.get(key) is int or entry.attributes[key]<0 or entry.attributes[key]>ATTR_LIMIT:
     return false
-  if available(entry)<0 or not entry.get("last_duel") is String:
+  if available(entry)<0 or not entry.get("last_duel") is String or not Catalog.valid_deck(entry.get("deck"),entry["class"],raw.collection):
    return false
  return true
 
@@ -77,6 +86,17 @@ func load_profile() -> bool:
   return false
  var raw: Variant = file.get_var(false)
  file.close()
+ if raw is Dictionary and raw.get("version")==1:
+  raw = migrate_v1(raw)
+  if raw==null:
+   readable = false
+   error_message = "Perfil antigo incompativel com limite 25; arquivo original preservado."
+   return false
+  if not write_profile(raw):
+   readable = false
+   error_message = "Falha ao migrar campeoes; arquivo original preservado."
+   return false
+  return true
  if not valid_profile(raw):
   readable = false
   error_message = "Arquivo de campeoes invalido; preservado."
@@ -106,7 +126,7 @@ func create_champion(slot: int, hero: String) -> bool:
  if slot<0 or slot>=2 or not data.slots[slot].is_empty() or not CLASS_NAMES.has(hero):
   return false
  var next: Dictionary = data.duplicate(true)
- next.slots[slot] = {"id":Crypto.new().generate_random_bytes(16).hex_encode(),"class":hero,"xp":0,"attributes":empty_attributes(),"last_duel":""}
+ next.slots[slot] = {"id":Crypto.new().generate_random_bytes(16).hex_encode(),"class":hero,"xp":0,"attributes":empty_attributes(),"last_duel":"","deck":Catalog.DECKS[hero].duplicate()}
  return write_profile(next)
 
 func allocate(slot: int, key: String, identity: String) -> bool:
@@ -139,4 +159,48 @@ func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligib
  var next: Dictionary = data.duplicate(true)
  next.slots[slot].xp += earned
  next.slots[slot].last_duel = duel_id
+ next.gold = mini(MAX_GOLD,int(next.gold)+gold_reward(won,eligible_loss))
  return earned if write_profile(next) else -1
+
+# V1 nao guardava baralhos nem ouro. Preserva IDs, XP (ate o novo teto)
+# e todos os pontos distribuidos. Se excederem o novo limite, nao apaga nada.
+func migrate_v1(raw: Dictionary) -> Variant:
+ if not raw.get("slots") is Array or raw.slots.size()!=2:
+  return null
+ var next: Dictionary = raw.duplicate(true)
+ next.version = VERSION
+ next.gold = 250
+ next.collection = Catalog.starter_collection()
+ for entry in next.slots:
+  if not entry is Dictionary:
+   return null
+  if entry.is_empty():
+   continue
+  if not entry.get("xp") is int or entry.xp<0 or not Catalog.DECKS.has(entry.get("class")):
+   return null
+  entry.xp = mini(int(entry.xp),threshold(MAX_LEVEL))
+  entry.deck = Catalog.DECKS[entry["class"]].duplicate()
+ if not valid_profile(next):
+  return null
+ return next
+
+static func gold_reward(won: bool, eligible_loss: bool) -> int:
+ return 80 if won else (15 if eligible_loss else 0)
+
+func buy_card(id: String) -> bool:
+ if not Catalog.DATA.has(id) or int(data.collection.get(id,0))>=Catalog.copy_limit(id) or int(data.gold)<Catalog.price(id):
+  return false
+ var next: Dictionary = data.duplicate(true)
+ next.gold -= Catalog.price(id)
+ next.collection[id] = int(next.collection.get(id,0))+1
+ return write_profile(next)
+
+func save_deck(slot: int, identity: String, deck: Array) -> bool:
+ if slot<0 or slot>=2:
+  return false
+ var entry: Dictionary = data.slots[slot]
+ if entry.is_empty() or entry.id!=identity or not Catalog.valid_deck(deck,entry["class"],data.collection):
+  return false
+ var next: Dictionary = data.duplicate(true)
+ next.slots[slot].deck = deck.duplicate()
+ return write_profile(next)
