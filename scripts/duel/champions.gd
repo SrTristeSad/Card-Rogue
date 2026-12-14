@@ -1,7 +1,11 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const SAVE_PATH = "user://champions.save"
-const VERSION = 3
+const VERSION = 4
+const TOWER_REWARDS = {1:"shield_break",2:"siphon",3:"iron_guard"}
+const CHALLENGE_REWARDS = {1:"precision_cut",2:"physical_ward",3:"last_stand"}
+const CHALLENGE_NAMES = {1:"Corrida contra o tempo",2:"Defesa perfeita",3:"Forca ofensiva"}
+const CHALLENGE_RULES = {1:"Venca cada duelo em ate 8 rodadas.",2:"Termine cada duelo com pelo menos metade da vida.",3:"Prepare no maximo 2 reacoes por duelo."}
 const FREE_CLASSES = ["warrior","mage"]
 const CLASS_PRICES = {"hunter":1500,"samurai":2500}
 const TOWER_COUNT = 3
@@ -12,8 +16,9 @@ const ATTRS = ["strength","intelligence","resistance","vitality","recovery","ene
 const NAMES = {"strength":"Forca","intelligence":"Inteligencia","resistance":"Resistencia","vitality":"Vitalidade","recovery":"Recuperacao","energy":"Energia","precision":"Precisao","agility":"Agilidade","cunning":"Astucia","technique":"Tecnica"}
 const CLASS_NAMES = {"warrior":"Guerreiro","mage":"Mago","renegade":"Renegado","hunter":"Cacadora","samurai":"Samurai"}
 const BASE_HP = {"warrior":72,"mage":62,"renegade":66,"hunter":64,"samurai":68}
-var data: Dictionary = {"version":VERSION,"slots":[{},{}],"gold":250,"collection":Catalog.starter_collection(),"unlocked":FREE_CLASSES.duplicate(),"tower_cleared":0}
+var data: Dictionary = {"version":VERSION,"slots":[{},{}],"gold":250,"collection":Catalog.starter_collection(),"unlocked":FREE_CLASSES.duplicate(),"tower_cleared":0,"tower_rewards":[],"challenges":[]}
 var error_message: String = ""
+var last_awards: Array[String] = []
 var readable: bool = true
 var path: String = SAVE_PATH
 
@@ -63,6 +68,12 @@ func valid_profile(raw: Variant) -> bool:
    return false
  if raw.tower_cleared==TOWER_COUNT and not raw.unlocked.has("renegade"):
   return false
+ for key in ["tower_rewards","challenges"]:
+  if not raw.get(key) is Array:
+   return false
+  for number in raw[key]:
+   if not number is int or number<1 or number>int(raw.tower_cleared) or raw[key].count(number)!=1:
+    return false
  var seen: Array[String] = []
  for entry in raw.slots:
   if not entry is Dictionary:
@@ -118,6 +129,13 @@ func load_profile() -> bool:
    error_message = "Falha ao migrar perfil v2; arquivo original preservado."
    return false
   return true
+ if raw is Dictionary and raw.get("version")==3:
+  raw = migrate_v3(raw)
+  if raw==null or not write_profile(raw):
+   readable = false
+   error_message = "Falha ao migrar perfil v3; arquivo original preservado."
+   return false
+  return true
  if not valid_profile(raw):
   readable = false
   error_message = "Arquivo de campeoes invalido; preservado."
@@ -167,7 +185,8 @@ func delete_champion(slot: int, identity: String) -> bool:
  next.slots[slot] = {}
  return write_profile(next)
 
-func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligible_loss: bool, tower: int = 0, floor_index: int = -1) -> int:
+func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligible_loss: bool, tower: int = 0, floor_index: int = -1, challenge_won: bool = false) -> int:
+ last_awards.clear()
  if slot<0 or slot>=2 or duel_id.is_empty():
   return -1
  var entry: Dictionary = data.slots[slot]
@@ -177,6 +196,9 @@ func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligib
   return 0
  if tower<0 or tower>TOWER_COUNT or (tower>0 and (floor_index<0 or floor_index>3 or tower>int(data.tower_cleared)+1)):
   return -1
+ if challenge_won and (not won or tower<1 or floor_index!=3 or tower>int(data.tower_cleared)):
+  return -1
+ var awards: Array[String] = []
  var earned: int = (40+15*tower+(30 if floor_index==3 else 0)) if won else (10 if eligible_loss else 0)
  earned = mini(earned,threshold(MAX_LEVEL)-int(entry.xp))
  var next: Dictionary = data.duplicate(true)
@@ -190,8 +212,18 @@ func record_duel(slot: int, identity: String, duel_id: String, won: bool, eligib
    next.tower_cleared = maxi(int(next.tower_cleared),tower)
    if tower==TOWER_COUNT and not next.unlocked.has("renegade"):
     next.unlocked.append("renegade")
+   if not next.tower_rewards.has(tower):
+    next.tower_rewards.append(tower)
+    gold_gain += grant_card(next,str(TOWER_REWARDS[tower]),awards)
+   if challenge_won and not next.challenges.has(tower):
+    next.challenges.append(tower)
+    awards.append("Desafio concluido!")
+    gold_gain += grant_card(next,str(CHALLENGE_REWARDS[tower]),awards)+100*tower
  next.gold = mini(MAX_GOLD,int(next.gold)+gold_gain)
- return earned if write_profile(next) else -1
+ if not write_profile(next):
+  return -1
+ last_awards = awards
+ return earned
 
 # V1 nao guardava baralhos nem ouro. Preserva IDs, XP (ate o novo teto)
 # e todos os pontos distribuidos. Se excederem o novo limite, nao apaga nada.
@@ -217,7 +249,7 @@ func migrate_v2(raw: Dictionary) -> Variant:
  if not raw.get("slots") is Array or raw.slots.size()!=2:
   return null
  var next: Dictionary = raw.duplicate(true)
- next.version = VERSION
+ next.version = 3
  next.unlocked = FREE_CLASSES.duplicate()
  next.tower_cleared = 0
  # Personagens existentes conservam o acesso adquirido na versao anterior.
@@ -226,9 +258,35 @@ func migrate_v2(raw: Dictionary) -> Variant:
    return null
   if not entry.is_empty() and not next.unlocked.has(entry.get("class")):
    next.unlocked.append(entry.get("class"))
+ return migrate_v3(next)
+
+func migrate_v3(raw: Dictionary) -> Variant:
+ var next: Dictionary = raw.duplicate(true)
+ next.version = VERSION
+ # Recompensas novas ficam disponiveis na proxima vitoria, mesmo em torres antigas.
+ next.tower_rewards = []
+ next.challenges = []
  if not valid_profile(next):
   return null
  return next
+
+static func grant_card(candidate: Dictionary,id: String,awards: Array[String]) -> int:
+ var owned: int = int(candidate.collection.get(id,0))
+ if owned>=Catalog.copy_limit(id):
+  awards.append(str(Catalog.DATA[id].name)+" convertido em "+str(Catalog.price(id))+" ouro")
+  return Catalog.price(id)
+ candidate.collection[id] = owned+1
+ awards.append("Carta: "+str(Catalog.DATA[id].name))
+ return 0
+
+static func challenge_met(tower: int,round_value: int,hp: int,max_hp: int,prepared: int) -> bool:
+ if hp<=0 or max_hp<=0 or round_value<1 or prepared<0:
+  return false
+ match tower:
+  1: return round_value<=8
+  2: return hp*2>=max_hp
+  3: return prepared<=2
+ return false
 
 static func gold_reward(won: bool, eligible_loss: bool) -> int:
  return 80 if won else (15 if eligible_loss else 0)
