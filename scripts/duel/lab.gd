@@ -99,6 +99,7 @@ func _ready() -> void:
  show_selection()
 
 func clear(combat: bool = false) -> void:
+ hand_scroll = null
  screen_mode = "combat" if combat else "menu"
  close_preview()
  screen_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if combat else ScrollContainer.SCROLL_MODE_AUTO
@@ -418,15 +419,16 @@ func render() -> void:
  add_reaction_fields(own,enemy)
  var hand_header = HBoxContainer.new()
  root.add_child(hand_header)
- var hand_label: Label = line(hand_header,"SUAS CARTAS  |  Toque para inspecionar",18)
+ var hand_label: Label = line(hand_header,"CARTAS | PC: 1-7",18)
  hand_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  var attack_label: Label = line(hand_header,"ATAQUE %d/1 | ACAO %d/1" % [int(own.attacked),int(own.action_used)],18)
  attack_label.modulate = Color("a0a8b8") if own.attacked else Color("f0d39b")
- var hand_nav = HBoxContainer.new()
- root.add_child(hand_nav)
- action(hand_nav,"< Cartas",scroll_hand.bind(-1)).custom_minimum_size.y = 40
- line(hand_nav,"Deslize para ver a mao completa | PC: 1-7",16).size_flags_horizontal = Control.SIZE_EXPAND_FILL
- action(hand_nav,"Cartas >",scroll_hand.bind(1)).custom_minimum_size.y = 40
+ var back_card: Button = action(hand_header,"<",scroll_hand.bind(-1))
+ back_card.custom_minimum_size = Vector2(64,48)
+ back_card.size_flags_horizontal = Control.SIZE_SHRINK_END
+ var next_card: Button = action(hand_header,">",scroll_hand.bind(1))
+ next_card.custom_minimum_size = Vector2(64,48)
+ next_card.size_flags_horizontal = Control.SIZE_SHRINK_END
  hand_scroll = ScrollContainer.new()
  hand_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
  hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -455,7 +457,7 @@ func render() -> void:
  var controls = HBoxContainer.new()
  root.add_child(controls)
  if game.winner==-1:
-  action(controls,"Encerrar turno [Espaco]",enemy_turn,playback_busy)
+  action(controls,"Encerrar turno [Espaco]",enemy_turn,playback_busy).custom_minimum_size.y = 54
  else:
   var result_text: String = "+%d XP | +%d ouro" % [earned_xp,earned_gold] if result_saved else "Falha ao salvar recompensa."
   if unlocked_reward:
@@ -573,7 +575,7 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  var button_text: String = "Inspecionar" if why.is_empty() else "Ver | Bloqueada"
  var inspect: Button = action(content,button_text,show_card_preview.bind(index,id),playback_busy)
  inspect.add_theme_font_size_override("font_size",15)
- inspect.custom_minimum_size.y = 48
+ inspect.custom_minimum_size.y = 54
 
 func close_preview() -> void:
  for button in preview_buttons:
