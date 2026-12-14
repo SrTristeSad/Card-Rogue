@@ -56,7 +56,7 @@ const RARITY_COLORS = {"common":"a4aebb","uncommon":"78b99b","rare":"7ca9e5","ep
 var game = DuelEngine.new()
 var root: VBoxContainer
 var layout_margin: MarginContainer
-const HAND_CARD_SIZE = Vector2(164,182)
+const HAND_CARD_SIZE = Vector2(164,176)
 const HAND_CARD_GAP = 6
 var screen_scroll: ScrollContainer
 var card_preview: Control
@@ -112,9 +112,9 @@ func clear(combat: bool = false) -> void:
  screen_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
  # Permite recuperar os controles em telas pequenas ou fontes maiores.
  screen_scroll.scroll_vertical = 0
- root.add_theme_constant_override("separation",4 if combat else 9)
+ root.add_theme_constant_override("separation",3 if combat else 9)
  for edge in ["top","bottom"]:
-  layout_margin.add_theme_constant_override("margin_"+edge,12 if combat else 24)
+  layout_margin.add_theme_constant_override("margin_"+edge,8 if combat else 24)
  for child in root.get_children():
   root.remove_child(child)
   child.queue_free()
@@ -442,26 +442,31 @@ func render() -> void:
  add_energy_row(own,enemy)
  add_arena(own,enemy)
  combat_caption = inline_line(root,status,17,true)
- combat_caption.custom_minimum_size.y = 26
+ combat_caption.custom_minimum_size.y = 23
  combat_caption.max_lines_visible = 1
  add_reaction_fields(own,enemy)
  var hand_header = HBoxContainer.new()
  root.add_child(hand_header)
- var hand_label: Label = inline_line(hand_header,"CARTAS %d/7" % own.hand.size(),17,true)
- hand_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- var attack_label: Label = inline_line(hand_header,"ATAQUE %d/1 | ACAO %d/1" % [int(own.attacked),int(own.action_used)],16)
+ var options: Array = Catalog.combo_options(own)
+ var combo_text: String = "CARTAS %d/7 | Combo inativo" % own.hand.size()
+ if not options.is_empty():
+  var combo_name: String = str(Catalog.DATA[own.combo_id].name)
+  combo_text = "%s | Etapa %d: %s" % [combo_name,int(own.combo_step)+2,Catalog.combo_names(options)]
+ var hand_label: Label = inline_line(hand_header,combo_text,16,true)
+ hand_label.modulate = Color("f0d39b") if not options.is_empty() else Color("b3bacb")
+ var attack_label: Label = inline_line(hand_header,("COMBO ABERTO" if not options.is_empty() else "ATAQUE %d/1" % int(own.attacked))+" | ACAO %d/1" % int(own.action_used),14)
  attack_label.modulate = Color("a0a8b8") if own.attacked else Color("f0d39b")
  var back_card: Button = action(hand_header,"<",scroll_hand.bind(-1))
- back_card.custom_minimum_size = Vector2(52,36)
+ back_card.custom_minimum_size = Vector2(36,28)
  back_card.size_flags_horizontal = Control.SIZE_SHRINK_END
  var next_card: Button = action(hand_header,">",scroll_hand.bind(1))
- next_card.custom_minimum_size = Vector2(52,36)
+ next_card.custom_minimum_size = Vector2(36,28)
  next_card.size_flags_horizontal = Control.SIZE_SHRINK_END
  hand_scroll = ScrollContainer.new()
  hand_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
  hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
  hand_scroll.custom_minimum_size.y = HAND_CARD_SIZE.y+14
- hand_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ hand_scroll.size_flags_vertical = Control.SIZE_FILL
  root.add_child(hand_scroll)
  var hand = HBoxContainer.new()
  hand.add_theme_constant_override("separation",HAND_CARD_GAP)
@@ -527,14 +532,14 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
   group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
   group.add_theme_constant_override("separation",3)
   fields.add_child(group)
-  line(group,"SUAS REACOES" if side==0 else "REACOES INIMIGAS (%d/3)" % int(enemy.field_count),15)
+  inline_line(group,"SUAS REACOES" if side==0 else "REACOES INIMIGAS (%d/3)" % int(enemy.field_count),14,true)
   var slots = HBoxContainer.new()
   group.add_child(slots)
   for i in range(3):
    var occupied: bool = i<own.field.size() if side==0 else i<int(enemy.field_count)
    var slot = PanelContainer.new()
    slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-   slot.custom_minimum_size = Vector2(0,34)
+   slot.custom_minimum_size = Vector2(0,30)
    slot.add_theme_stylebox_override("panel",card_style(Color("30243e") if occupied else Color("1a212b"),Color("9076bc") if occupied else Color("394252")))
    slots.add_child(slot)
    var value: String = "Vazio"
@@ -572,6 +577,8 @@ func add_card_art(parent: Node,id: String,height_value: int) -> void:
 func compact_effect(id: String) -> String:
  var c: Dictionary = game.effective_card(0,id)
  var value: String = Catalog.effect_text(c)
+ if c.type=="combo":
+  value += "\n%d elo(s)" % c.combo_steps.size()
  if c.has("status"):
   value += "\n%s %dx%d" % [Catalog.STATUS_NAMES[c.status],c.tick_damage,c.ticks]
  if c.has("pierce"):
@@ -589,7 +596,7 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
  tile.disabled = playback_busy
  tile.tooltip_text = Catalog.describe(c) if why.is_empty() else why
- var edge: Color = card_type_color(c)
+ var edge: Color = Color("f0d39b") if c.get("combo_link",false) else card_type_color(c)
  tile.add_theme_stylebox_override("normal",card_style(Color("252e3d") if why.is_empty() else Color("1c222d"),edge))
  tile.add_theme_stylebox_override("hover",card_style(Color("344456"),edge.lightened(0.25)))
  tile.add_theme_stylebox_override("pressed",card_style(Color("18212c"),edge))
@@ -604,7 +611,7 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  var content = VBoxContainer.new()
  content.add_theme_constant_override("separation",2)
  inset.add_child(content)
- var meta: Label = inline_line(content,"%d. %s | %d EN" % [index+1,type_name(c),c.cost],13,true)
+ var meta: Label = inline_line(content,"%d. %s | %d EN" % [index+1,"ELO ATIVO" if c.get("combo_link",false) else type_name(c),c.cost],12,true)
  meta.modulate = edge
  var name_label: Label = line(content,str(c.name),16)
  name_label.custom_minimum_size.y = 38
@@ -618,7 +625,7 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  effect.max_lines_visible = 3
  effect.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
  effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
- var footer: Label = inline_line(content,"TOQUE PARA USAR" if why.is_empty() else "BLOQUEADA | VER",12,true)
+ var footer: Label = inline_line(content,("CONTINUAR COMBO" if c.get("combo_link",false) else ("INICIAR COMBO" if c.type=="combo" else "TOQUE PARA USAR")) if why.is_empty() else "BLOQUEADA | VER",11,true)
  footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
  footer.modulate = Color("8fd7b3") if why.is_empty() else Color("aab1bf")
  ignore_card_children(inset)
@@ -692,13 +699,17 @@ func show_card_preview(index: int,id: String) -> void:
   line(content,"Reacao preparada: ocupa 1 dos 3 espacos e paga energia agora.",18)
  elif c.type=="action":
   line(content,"Acao imediata: nao consome o ataque. Uma acao por turno.",18)
+ elif c.type=="combo":
+  line(content,"Inicie o combo e depois use os elos indicados na ordem. Cada carta paga sua propria energia.",18)
+ elif c.get("combo_link",false):
+  line(content,"Elo ativo: continua o combo sem gastar outro ataque normal.",18)
  else:
   line(content,"Usa o ataque do turno. Dano antes de reacoes ocultas e criticos.",18)
  var why: String = game.invalid_reason(0,index)
  line(content,"Energia atual: %d | Apos jogar: %d" % [game.sides[0].energy,maxi(0,int(game.sides[0].energy)-int(c.cost))] if why.is_empty() else why,20)
  var buttons = HBoxContainer.new()
  shell.add_child(buttons)
- action(buttons,"Preparar reacao" if c.type=="reaction" else ("Usar acao" if c.type=="action" else "Confirmar ataque"),confirm_preview.bind(index,id),not why.is_empty()).custom_minimum_size.y = 60
+ action(buttons,"Preparar reacao" if c.type=="reaction" else ("Usar acao" if c.type=="action" else ("Iniciar combo" if c.type=="combo" else ("Continuar combo" if c.get("combo_link",false) else "Confirmar ataque"))),confirm_preview.bind(index,id),not why.is_empty()).custom_minimum_size.y = 60
  var cancel_button: Button = action(buttons,"Cancelar",close_preview)
  cancel_button.custom_minimum_size.y = 60
  cancel_button.grab_focus()
@@ -721,6 +732,7 @@ func show_message(message: String) -> void:
  status = message
  if is_instance_valid(combat_caption):
   combat_caption.text = message
+  combat_caption.tooltip_text = message
 
 func actor_act(side: int,animation: String) -> void:
  if side<0 or side>=arena_actors.size():
@@ -854,6 +866,16 @@ func playback_events() -> void:
   if event.has("energy_after") and side<energy_labels.size():
    update_energy(side,int(event.energy_after))
   match event.type:
+   "combo_start":
+    show_message(who+" iniciou "+str(Catalog.DATA[event.id].name)+".")
+    show_impact(side,"COMBO ABERTO",Color("f0d39b"))
+    await pause_visual(0.18)
+   "combo_step":
+    show_message(who+" avancou para o proximo elo.")
+    await pause_visual(0.12)
+   "combo_end":
+    show_message(who+(" concluiu o combo." if event.reason=="finished" else " encerrou o combo."))
+    await pause_visual(0.12)
    "prepared":
     show_message(who+" preparou uma reacao oculta.")
     play_sfx("prepare")
@@ -1267,7 +1289,8 @@ func retry_campaign_scene() -> void:
 func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  var arena = Control.new()
  arena_layer = arena
- arena.custom_minimum_size = Vector2(0,196)
+ arena.custom_minimum_size = Vector2(0,180)
+ arena.size_flags_vertical = Control.SIZE_EXPAND_FILL
  arena.clip_contents = true
  root.add_child(arena)
  add_stage_backdrop(arena,campaign_index)
@@ -1505,7 +1528,11 @@ func claim_mission_reward(id: String) -> void:
  show_missions()
 
 func type_name(card: Dictionary) -> String:
- return str({"attack":"ATAQUE","combo":"COMBO","action":"ACAO","reaction":"REACAO"}[card.type])
+ if card.type=="combo":
+  return "ABERTURA"
+ if card.type=="attack" and card.has("combo_part_of"):
+  return "ELO/ATQ"
+ return str({"attack":"ATAQUE","action":"ACAO","reaction":"REACAO"}[card.type])
 
 func card_type_color(card: Dictionary) -> Color:
  return Color("71c8ab") if card.type=="action" else (Color("9076bc") if card.type=="reaction" else Color("e0b76b"))

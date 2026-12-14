@@ -2,12 +2,12 @@ extends RefCounted
 # Catalogo experimental independente do combate legado.
 # Valores sao provisórios ate testes de partidas.
 const DATA = {
- "strike":{"name":"Golpe","type":"attack","level":1,"cost":1,"hits":[7],"school":"physical"},
- "heavy":{"name":"Investida","type":"attack","level":2,"cost":2,"hits":[13],"school":"physical"},
- "double_cut":{"name":"Corte combinado","type":"combo","level":3,"cost":4,"hits":[10,14],"school":"physical"},
- "arcane":{"name":"Raio arcano","type":"attack","level":1,"cost":1,"hits":[7],"school":"magic"},
- "fire":{"name":"Chama intensa","type":"attack","level":2,"cost":3,"hits":[18],"school":"magic"},
- "arcane_combo":{"name":"Explosao arcana","type":"combo","level":3,"cost":4,"hits":[9,15],"school":"magic"},
+ "strike":{"name":"Golpe","type":"attack","level":1,"cost":1,"hits":[7],"school":"physical","combo_part_of":["double_cut","samurai_flurry","renegade_hunger","samurai_edge","toxic_combo","samurai_tri_cut","samurai_crosscut","samurai_last_edge","hunter_venom_ambush","samurai_echo_blade"]},
+ "heavy":{"name":"Investida","type":"attack","level":2,"cost":2,"hits":[13],"school":"physical","combo_part_of":["double_cut","samurai_flurry","renegade_hunger","samurai_edge","samurai_tri_cut","samurai_crosscut","samurai_last_edge","samurai_echo_blade"]},
+ "double_cut":{"name":"Corte combinado","type":"combo","level":3,"cost":2,"hits":[10],"school":"physical","combo_steps":[["strike","heavy","precision_cut","bleeding_cut"]]},
+ "arcane":{"name":"Raio arcano","type":"attack","level":1,"cost":1,"hits":[7],"school":"magic","combo_part_of":["arcane_combo","arcane_barrage","mage_emberstorm","mage_arcane_harvest","mage_shattered_prism","renegade_void_reap"]},
+ "fire":{"name":"Chama intensa","type":"attack","level":2,"cost":3,"hits":[18],"school":"magic","combo_part_of":["arcane_combo","arcane_barrage","mage_emberstorm","mage_arcane_harvest","mage_shattered_prism","renegade_void_reap"]},
+ "arcane_combo":{"name":"Explosao arcana","type":"combo","level":3,"cost":2,"hits":[9],"school":"magic","combo_steps":[["arcane","fire","burning_bolt"]]},
  "guard":{"name":"Guarda rapida","type":"reaction","level":1,"cost":1,"duration":1,"trigger":"attack","effect":"shield","value":8},
  "riposte":{"name":"Contra-ataque","type":"reaction","level":2,"cost":2,"duration":2,"trigger":"attack","effect":"counter","value":9},
  "dodge":{"name":"Esquiva","type":"reaction","level":2,"cost":2,"duration":1,"trigger":"heavy","effect":"cancel","value":0},
@@ -15,50 +15,50 @@ const DATA = {
  "ambush":{"name":"Emboscada","type":"reaction","level":2,"cost":3,"duration":3,"trigger":"combo","effect":"counter","value":17},
  "renewal":{"name":"Folego de emergencia","type":"reaction","level":2,"cost":2,"duration":2,"trigger":"attack","effect":"heal","value":8},
  "vengeance":{"name":"Vinganca","type":"reaction","level":3,"cost":4,"duration":0,"trigger":"low_hp","effect":"counter","value":22},
- "precision_cut":{"name":"Corte preciso","type":"attack","level":2,"cost":2,"hits":[14],"school":"physical"},
- "arcane_barrage":{"name":"Rajada arcana","type":"combo","level":3,"cost":5,"hits":[13,16],"school":"magic"},
+ "precision_cut":{"name":"Corte preciso","type":"attack","level":2,"cost":2,"hits":[14],"school":"physical","combo_part_of":["double_cut","samurai_flurry","samurai_edge","toxic_combo","samurai_tri_cut","samurai_crosscut","samurai_last_edge","hunter_venom_ambush","samurai_echo_blade"]},
+ "arcane_barrage":{"name":"Rajada arcana","type":"combo","level":3,"cost":3,"hits":[13],"school":"magic","combo_steps":[["arcane","fire","burning_bolt","mage_channel","mage_affliction"]]},
  "iron_guard":{"name":"Guarda de ferro","type":"reaction","level":2,"cost":3,"duration":2,"trigger":"attack","effect":"shield","value":18},
  "hunter_snare":{"name":"Laco da cacadora","type":"reaction","level":2,"cost":3,"duration":3,"trigger":"heavy","effect":"counter","value":18},
  "blood_oath":{"name":"Pacto de sangue","type":"reaction","level":3,"cost":4,"duration":0,"trigger":"low_hp","effect":"heal","value":20},
- "samurai_flurry":{"name":"Duas laminas","type":"combo","level":3,"cost":4,"hits":[12,15],"school":"physical"},
+ "samurai_flurry":{"name":"Duas laminas","type":"combo","level":3,"cost":2,"hits":[12],"school":"physical","combo_steps":[["strike","precision_cut","heavy","samurai_breath"]]},
  "warrior_bastion":{"name":"Bastiao","type":"reaction","level":3,"cost":4,"duration":2,"trigger":"attack","effect":"shield","value":24},
  "last_stand":{"name":"Ultima resistencia","type":"reaction","level":3,"cost":5,"duration":0,"trigger":"low_hp","effect":"shield","value":30},
  "shield_break":{"name":"Quebra-guarda","type":"attack","level":2,"cost":3,"hits":[12],"school":"physical","pierce":8},
  "mana_echo":{"name":"Eco de mana","type":"reaction","level":1,"cost":1,"duration":2,"trigger":"magic","effect":"energy","value":3},
  "light_trap":{"name":"Armadilha de abertura","type":"reaction","level":1,"cost":1,"duration":2,"trigger":"light","effect":"counter","value":8},
  "physical_ward":{"name":"Escudo fisico","type":"reaction","level":2,"cost":2,"duration":2,"trigger":"physical","effect":"shield","value":14},
- "siphon":{"name":"Toque vampirico","type":"attack","level":2,"cost":3,"hits":[10],"school":"magic","lifesteal":50},
+ "siphon":{"name":"Toque vampirico","type":"attack","level":2,"cost":3,"hits":[10],"school":"magic","lifesteal":50,"combo_part_of":["renegade_hunger","renegade_void_reap"]},
  "warrior_crush":{"name":"Martelo de guerra","type":"attack","level":2,"cost":3,"hits":[15],"school":"physical","pierce":10},
  "warrior_parry":{"name":"Aparar e preparar","type":"reaction","level":2,"cost":2,"duration":3,"trigger":"physical","effect":"energy","value":4},
  "mage_surge":{"name":"Recarga arcana","type":"reaction","level":2,"cost":2,"duration":3,"trigger":"magic","effect":"energy","value":5},
  "mage_seal":{"name":"Selo de silencio","type":"reaction","level":2,"cost":2,"duration":3,"trigger":"magic","effect":"drain_energy","value":3},
- "renegade_fangs":{"name":"Presas da noite","type":"attack","level":2,"cost":3,"hits":[12],"school":"physical","lifesteal":50},
- "renegade_hunger":{"name":"Fome insaciavel","type":"combo","level":3,"cost":5,"hits":[10,14],"school":"physical","lifesteal":50},
- "hunter_arrow":{"name":"Flecha perfurante","type":"attack","level":1,"cost":2,"hits":[8],"school":"physical","pierce":9},
+ "renegade_fangs":{"name":"Presas da noite","type":"attack","level":2,"cost":3,"hits":[12],"school":"physical","lifesteal":50,"combo_part_of":["renegade_hunger","renegade_void_reap"]},
+ "renegade_hunger":{"name":"Fome insaciavel","type":"combo","level":3,"cost":3,"hits":[10],"school":"physical","lifesteal":50,"combo_steps":[["siphon","renegade_fangs","strike","heavy","bleeding_cut"]]},
+ "hunter_arrow":{"name":"Flecha perfurante","type":"attack","level":1,"cost":2,"hits":[8],"school":"physical","pierce":9,"combo_part_of":["hunter_venom_ambush"]},
  "hunter_disarm":{"name":"Armadilha de exaustao","type":"reaction","level":2,"cost":2,"duration":3,"trigger":"heavy","effect":"drain_energy","value":4},
- "samurai_edge":{"name":"Corte de abertura","type":"combo","level":2,"cost":3,"hits":[8,9],"school":"physical","pierce":5},
+ "samurai_edge":{"name":"Corte de abertura","type":"combo","level":2,"cost":2,"hits":[8],"school":"physical","pierce":5,"combo_steps":[["strike","precision_cut","heavy","samurai_breath"]]},
  "samurai_patience":{"name":"Postura de espera","type":"reaction","level":2,"cost":2,"duration":2,"trigger":"light","effect":"counter","value":15},
  "action_heal":{"name":"Curativo","type":"action","level":1,"cost":1,"effect":"heal","value":5},
  "action_draw":{"name":"Preparacao","type":"action","level":1,"cost":1,"effect":"draw","value":2},
  "action_focus":{"name":"Concentracao","type":"action","level":1,"cost":1,"effect":"focus","value":4},
- "burning_bolt":{"name":"Chama persistente","type":"attack","level":2,"cost":3,"hits":[12],"school":"magic","status":"burn","tick_damage":3,"ticks":2},
- "venom_dart":{"name":"Dardo venenoso","type":"attack","level":2,"cost":3,"hits":[9],"school":"physical","status":"poison","tick_damage":4,"ticks":2},
- "bleeding_cut":{"name":"Corte sangrento","type":"attack","level":2,"cost":3,"hits":[11],"school":"physical","status":"bleed","tick_damage":3,"ticks":2},
+ "burning_bolt":{"name":"Chama persistente","type":"attack","level":2,"cost":3,"hits":[12],"school":"magic","status":"burn","tick_damage":3,"ticks":2,"combo_part_of":["arcane_combo","arcane_barrage","mage_emberstorm","mage_arcane_harvest"]},
+ "venom_dart":{"name":"Dardo venenoso","type":"attack","level":2,"cost":3,"hits":[9],"school":"physical","status":"poison","tick_damage":4,"ticks":2,"combo_part_of":["toxic_combo","hunter_venom_ambush"]},
+ "bleeding_cut":{"name":"Corte sangrento","type":"attack","level":2,"cost":3,"hits":[11],"school":"physical","status":"bleed","tick_damage":3,"ticks":2,"combo_part_of":["double_cut","renegade_hunger","toxic_combo"]},
  "action_cleanse":{"name":"Purificacao","type":"action","level":1,"cost":1,"effect":"cleanse","value":1},
  "action_mana":{"name":"Reserva de mana","type":"action","level":1,"cost":1,"effect":"energy","value":2},
  "action_mend":{"name":"Tratamento","type":"action","level":2,"cost":2,"effect":"heal","value":11},
  "ember_cut":{"name":"Lamina em brasa","type":"attack","level":2,"cost":3,"hits":[10],"school":"physical","status":"burn","tick_damage":4,"ticks":2},
- "toxic_combo":{"name":"Duplo ferrao","type":"combo","level":2,"cost":4,"hits":[7,10],"school":"physical","status":"poison","tick_damage":3,"ticks":2},
+ "toxic_combo":{"name":"Duplo ferrao","type":"combo","level":2,"cost":2,"hits":[7],"school":"physical","status":"poison","tick_damage":3,"ticks":2,"combo_steps":[["venom_dart","strike","precision_cut","bleeding_cut"]]},
  "warrior_rally":{"name":"Grito de batalha","type":"action","level":2,"cost":2,"effect":"focus","value":9},
  "warrior_breaker":{"name":"Ruptura de armadura","type":"attack","level":3,"cost":4,"hits":[18],"school":"physical","pierce":14},
  "mage_purify":{"name":"Circulo purificador","type":"action","level":2,"cost":2,"effect":"cleanse","value":3},
- "mage_emberstorm":{"name":"Tempestade de brasas","type":"combo","level":3,"cost":5,"hits":[10,13],"school":"magic","status":"burn","tick_damage":5,"ticks":2},
+ "mage_emberstorm":{"name":"Tempestade de brasas","type":"combo","level":3,"cost":3,"hits":[10],"school":"magic","status":"burn","tick_damage":5,"ticks":2,"combo_steps":[["fire","burning_bolt","arcane","mage_channel"]]},
  "renegade_ritual":{"name":"Rito de recuperacao","type":"action","level":2,"cost":2,"effect":"heal","value":14},
- "renegade_reap":{"name":"Ceifa rubra","type":"attack","level":3,"cost":4,"hits":[16],"school":"physical","lifesteal":50,"status":"bleed","tick_damage":3,"ticks":2},
+ "renegade_reap":{"name":"Ceifa rubra","type":"attack","level":3,"cost":4,"hits":[16],"school":"physical","lifesteal":50,"status":"bleed","tick_damage":3,"ticks":2,"combo_part_of":["renegade_void_reap"]},
  "hunter_antidote":{"name":"Antidoto de campo","type":"action","level":1,"cost":1,"effect":"cleanse","value":2},
  "hunter_venom":{"name":"Flecha de peconha","type":"attack","level":2,"cost":3,"hits":[8],"school":"physical","pierce":5,"status":"poison","tick_damage":5,"ticks":2},
  "samurai_meditation":{"name":"Meditacao da lamina","type":"action","level":2,"cost":2,"effect":"focus","value":8},
- "samurai_tri_cut":{"name":"Tres cortes","type":"combo","level":3,"cost":5,"hits":[8,9,12],"school":"physical","pierce":6},
+ "samurai_tri_cut":{"name":"Tres cortes","type":"combo","level":3,"cost":2,"hits":[8],"school":"physical","pierce":6,"combo_steps":[["strike","precision_cut","samurai_breath"],["heavy","precision_cut","strike","samurai_sever"]]},
  "action_disarm":{"name":"Desarmar armadilha","type":"action","level":2,"cost":2,"effect":"dispel","value":1},
  "soften_blow":{"name":"Amortecer golpe","type":"reaction","level":1,"cost":1,"duration":1,"trigger":"attack","effect":"weaken","value":5},
  "combo_breaker":{"name":"Quebrar ritmo","type":"reaction","level":2,"cost":2,"duration":2,"trigger":"combo","effect":"weaken","value":12},
@@ -80,7 +80,7 @@ const DATA = {
  "mage_astral_reading":{"name":"Leitura astral","type":"action","level":2,"cost":2,"effect":"draw","value":3},
  "hunter_crippling_shot":{"name":"Flecha serrilhada","type":"attack","level":2,"cost":3,"hits":[10],"school":"physical","status":"bleed","tick_damage":4,"ticks":3},
  "hunter_reserve":{"name":"Reserva de caça","type":"reaction","level":2,"cost":2,"duration":3,"trigger":"combo","effect":"energy","value":4},
- "samurai_crosscut":{"name":"Corte cruzado","type":"combo","level":3,"cost":4,"hits":[8,11],"school":"physical","pierce":9},
+ "samurai_crosscut":{"name":"Corte cruzado","type":"combo","level":3,"cost":2,"hits":[8],"school":"physical","pierce":9,"combo_steps":[["heavy","strike","precision_cut","samurai_sever"]]},
  "samurai_stillness":{"name":"Imobilidade","type":"reaction","level":2,"cost":2,"duration":2,"trigger":"light","effect":"shield","value":17},
  "renegade_bloodbrand":{"name":"Marca rubra","type":"attack","level":3,"cost":5,"hits":[14],"school":"magic","lifesteal":75,"status":"bleed","tick_damage":4,"ticks":3},
  "renegade_dark_bargain":{"name":"Barganha sombria","type":"reaction","level":2,"cost":2,"duration":3,"trigger":"magic","effect":"heal","value":13},
@@ -88,23 +88,23 @@ const DATA = {
  "silent_guard":{"name":"Guarda silenciosa","type":"reaction","level":2,"cost":2,"duration":3,"trigger":"light","effect":"drain_energy","value":3},
  "warrior_execution":{"name":"Golpe decisivo","type":"attack","level":2,"cost":3,"hits":[12],"school":"physical","execute_bonus":9},
  "warrior_rend_guard":{"name":"Ruptura de formação","type":"attack","level":2,"cost":4,"hits":[15],"school":"physical","rupture":1},
- "mage_channel":{"name":"Canalização arcana","type":"attack","level":2,"cost":3,"hits":[10],"school":"magic","energy_on_hit":2},
- "mage_affliction":{"name":"Ressonância maligna","type":"attack","level":2,"cost":3,"hits":[12],"school":"magic","status_bonus":8},
+ "mage_channel":{"name":"Canalização arcana","type":"attack","level":2,"cost":3,"hits":[10],"school":"magic","energy_on_hit":2,"combo_part_of":["arcane_barrage","mage_emberstorm","mage_arcane_harvest","mage_shattered_prism"]},
+ "mage_affliction":{"name":"Ressonância maligna","type":"attack","level":2,"cost":3,"hits":[12],"school":"magic","status_bonus":8,"combo_part_of":["arcane_barrage","mage_shattered_prism"]},
  "hunter_finish":{"name":"Última flecha","type":"attack","level":2,"cost":3,"hits":[11],"school":"physical","execute_bonus":10},
- "hunter_opportunist":{"name":"Caçada oportunista","type":"attack","level":2,"cost":3,"hits":[11],"school":"physical","status_bonus":9},
- "samurai_breath":{"name":"Lâmina do fôlego","type":"attack","level":2,"cost":3,"hits":[11],"school":"physical","energy_on_hit":2},
- "samurai_sever":{"name":"Corte do selo","type":"attack","level":2,"cost":4,"hits":[16],"school":"physical","rupture":1},
+ "hunter_opportunist":{"name":"Caçada oportunista","type":"attack","level":2,"cost":3,"hits":[11],"school":"physical","status_bonus":9,"combo_part_of":["hunter_venom_ambush"]},
+ "samurai_breath":{"name":"Lâmina do fôlego","type":"attack","level":2,"cost":3,"hits":[11],"school":"physical","energy_on_hit":2,"combo_part_of":["samurai_flurry","samurai_edge","samurai_tri_cut","samurai_echo_blade"]},
+ "samurai_sever":{"name":"Corte do selo","type":"attack","level":2,"cost":4,"hits":[16],"school":"physical","rupture":1,"combo_part_of":["samurai_tri_cut","samurai_crosscut","samurai_last_edge","samurai_echo_blade"]},
  "renegade_sacrifice":{"name":"Oferta rubra","type":"action","level":2,"cost":1,"effect":"sacrifice","value":3,"hp_cost":8},
  "renegade_regeneration":{"name":"Sangue renovado","type":"action","level":2,"cost":3,"effect":"regen","value":5,"ticks":3},
  "field_regeneration":{"name":"Ervas restauradoras","type":"action","level":2,"cost":2,"effect":"regen","value":3,"ticks":3},
  "desperate_reserve":{"name":"Reserva desesperada","type":"action","level":2,"cost":1,"effect":"sacrifice","value":2,"hp_cost":5},
  "warrior_iron_finish":{"name":"Sentença de ferro","type":"attack","level":2,"cost":4,"hits":[17],"school":"physical","execute_bonus":8,"pierce":6},
  "warrior_hold_line":{"name":"Sustentar a linha","type":"reaction","level":2,"cost":3,"duration":3,"trigger":"combo","effect":"weaken","value":19},
- "mage_arcane_harvest":{"name":"Colheita arcana","type":"combo","level":3,"cost":4,"hits":[12,9],"school":"magic","energy_on_hit":2},
+ "mage_arcane_harvest":{"name":"Colheita arcana","type":"combo","level":3,"cost":2,"hits":[12],"school":"magic","energy_on_hit":2,"combo_steps":[["arcane","fire","mage_channel","burning_bolt"]]},
  "mage_ward_cleanse":{"name":"Dissipar maldição","type":"action","level":2,"cost":1,"effect":"cleanse","value":2},
  "hunter_stalking_arrow":{"name":"Flecha de perseguição","type":"attack","level":2,"cost":2,"hits":[7],"school":"physical","status_bonus":7},
  "hunter_bitter_trap":{"name":"Armadilha de desgaste","type":"reaction","level":2,"cost":2,"duration":2,"trigger":"physical","effect":"drain_energy","value":3},
- "samurai_last_edge":{"name":"Último corte","type":"combo","level":3,"cost":4,"hits":[10,10],"school":"physical","execute_bonus":8},
+ "samurai_last_edge":{"name":"Último corte","type":"combo","level":3,"cost":2,"hits":[10],"school":"physical","execute_bonus":8,"combo_steps":[["strike","heavy","precision_cut","samurai_sever"]]},
  "samurai_quiet_step":{"name":"Passo silencioso","type":"reaction","level":2,"cost":1,"duration":1,"trigger":"combo","effect":"weaken","value":9},
  "renegade_blood_return":{"name":"Retorno do sangue","type":"attack","level":2,"cost":4,"hits":[14],"school":"physical","lifesteal":50,"energy_on_hit":1},
  "renegade_flesh_bargain":{"name":"Pacto da carne","type":"action","level":2,"cost":0,"effect":"sacrifice","value":3,"hp_cost":11},
@@ -112,14 +112,14 @@ const DATA = {
  "open_path":{"name":"Abrir caminho","type":"attack","level":2,"cost":3,"hits":[9],"school":"physical","rupture":1},
  "warrior_crown_bastion":{"name":"Bastião da coroa","type":"reaction","level":3,"cost":4,"duration":2,"trigger":"attack","effect":"weaken","value":22},
  "warrior_iron_march":{"name":"Marcha de ferro","type":"attack","level":2,"cost":3,"hits":[12],"school":"physical","pierce":7,"energy_on_hit":1},
- "mage_shattered_prism":{"name":"Prisma estilhaçado","type":"combo","level":3,"cost":5,"hits":[10,12],"school":"magic","rupture":2},
+ "mage_shattered_prism":{"name":"Prisma estilhaçado","type":"combo","level":3,"cost":3,"hits":[10],"school":"magic","rupture":2,"combo_steps":[["arcane","fire","mage_affliction","mage_channel"]]},
  "mage_restoring_seal":{"name":"Selo restaurador","type":"reaction","level":2,"cost":3,"duration":3,"trigger":"magic","effect":"heal","value":15},
  "hunter_dawn_arrow":{"name":"Flecha da alvorada","type":"attack","level":2,"cost":2,"hits":[8],"school":"physical","pierce":4,"execute_bonus":5},
- "hunter_venom_ambush":{"name":"Emboscada venenosa","type":"combo","level":3,"cost":4,"hits":[7,9],"school":"physical","status":"poison","tick_damage":4,"ticks":3},
+ "hunter_venom_ambush":{"name":"Emboscada venenosa","type":"combo","level":3,"cost":2,"hits":[7],"school":"physical","status":"poison","tick_damage":4,"ticks":3,"combo_steps":[["hunter_arrow","venom_dart","precision_cut","strike","hunter_opportunist"]]},
  "samurai_steel_discipline":{"name":"Disciplina do aço","type":"action","level":2,"cost":1,"effect":"focus","value":6},
- "samurai_echo_blade":{"name":"Lâmina dos ecos","type":"combo","level":3,"cost":5,"hits":[8,8,10],"school":"physical","status_bonus":6},
+ "samurai_echo_blade":{"name":"Lâmina dos ecos","type":"combo","level":3,"cost":2,"hits":[8],"school":"physical","status_bonus":6,"combo_steps":[["strike","precision_cut","samurai_breath"],["heavy","precision_cut","strike","samurai_sever"]]},
  "renegade_last_blood":{"name":"Sangue da última hora","type":"reaction","level":2,"cost":2,"duration":0,"trigger":"low_hp","effect":"energy","value":5},
- "renegade_void_reap":{"name":"Ceifa do vazio","type":"combo","level":3,"cost":5,"hits":[9,11],"school":"magic","lifesteal":50,"status_bonus":5},
+ "renegade_void_reap":{"name":"Ceifa do vazio","type":"combo","level":3,"cost":3,"hits":[9],"school":"magic","lifesteal":50,"status_bonus":5,"combo_steps":[["arcane","siphon","fire","renegade_reap","renegade_fangs"]]},
  "watchful_guard":{"name":"Vigília","type":"reaction","level":2,"cost":1,"duration":1,"trigger":"heavy","effect":"weaken","value":8},
  "restoring_ritual":{"name":"Ritual de cura","type":"action","level":2,"cost":3,"effect":"heal","value":17}
 }
@@ -169,6 +169,34 @@ static func valid_deck(deck: Variant, hero: String, collection: Dictionary) -> b
 static func is_offensive(card: Dictionary) -> bool:
  return card.type=="attack" or card.type=="combo"
 
+const COMBO_LINK_BONUS = 2
+
+# Cada abertura define uma lista ordenada de etapas. Cada etapa aceita uma
+# das cartas listadas; a carta escolhida conserva seu efeito e custo.
+static func combo_options(state: Dictionary) -> Array:
+ var id: String = str(state.get("combo_id",""))
+ if not DATA.has(id):
+  return []
+ var steps: Array = DATA[id].get("combo_steps",[])
+ var step: int = int(state.get("combo_step",0))
+ return steps[step] if step>=0 and step<steps.size() else []
+
+static func is_combo_link(state: Dictionary,id: String) -> bool:
+ return id in combo_options(state)
+
+static func combo_names(ids: Array) -> String:
+ var names: Array[String] = []
+ for id in ids:
+  names.append(str(DATA[id].name))
+ return " / ".join(names)
+
+static func combo_recipe_text(card: Dictionary) -> String:
+ var steps: Array = card.get("combo_steps",[])
+ var result: Array[String] = []
+ for i in range(steps.size()):
+  result.append("%d: %s" % [i+2,combo_names(steps[i])])
+ return "\n".join(result)
+
 static func effect_text(card: Dictionary) -> String:
  if card.type=="action":
   var action_labels: Dictionary = {"heal":"Cura","draw":"Compra cartas","focus":"Proximo ataque +","cleanse":"Remove efeitos negativos","energy":"Recupera energia","dispel":"Descarta reacoes inimigas"}
@@ -184,6 +212,10 @@ static func effect_text(card: Dictionary) -> String:
  for hit in card.hits:
   hits.append(str(hit))
  var result: String = "Dano "+" + ".join(hits)
+ if card.type=="combo":
+  result += " | Abre combo"
+ elif card.get("combo_link",false):
+  result += " | Elo +%d incluido" % COMBO_LINK_BONUS
  if card.has("execute_bonus"):
   result += " | +%d se alvo com HP <= 1/3" % int(card.execute_bonus)
  if card.has("status_bonus"):
@@ -215,6 +247,10 @@ static func describe(card: Dictionary) -> String:
   result += " | Cura %d%% do dano real" % int(card.lifesteal)
  if card.has("status"):
   result += " | "+str(STATUS_NAMES[card.status])+": %d dano por %d turnos" % [card.tick_damage,card.ticks]
+ if card.has("combo_steps"):
+  result += "\nAbertura: paga o custo e executa apenas este golpe. Depois jogue uma carta de cada etapa, na ordem, pagando o custo dela. Cada elo recebe +%d dano. Encerra no fim do turno ou se um golpe for cancelado.\n%s" % [COMBO_LINK_BONUS,combo_recipe_text(card)]
+ elif card.has("combo_part_of"):
+  result += "\nElo de: "+combo_names(card.combo_part_of)+". Tambem funciona como ataque normal."
  return result
 
 # Prioriza a maior perda de HP futura; empate resolvido por ID.

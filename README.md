@@ -167,3 +167,7 @@ Flechas e magias percorrem a arena com rastro e cor por efeito. Golpes físicos 
 ## 0.0.70 — Correção do layout de combate
 
 Corrigida a quebra de palavras em rótulos horizontais, que podia comprimir o texto e empurrar as cartas para fora da tela. HUD de uma linha com reticências quando necessário, energia e efeitos separados em duas colunas, mão de sete cartas dimensionada para 1280x720, arena ampliada e controles mais compactos. A inspeção de carta continua mostrando os detalhes completos, com rolagem de emergência preservada. Não altera regras, campanha nem salvamentos. Testes adicionados para verificar altura mínima, largura do HUD e largura da mão.
+
+## 0.0.71 — Combos por cartas e layout compacto
+
+As 16 cartas de combo existentes passam a ser aberturas de um golpe, com custo reduzido. Cada abertura define uma ou duas etapas de cartas compatíveis. Cada elo é uma carta real da mão, usa seu custo e efeito original e recebe +2 dano. As reações são resolvidas por carta; esquiva ou contra-ataque letal interrompe o combo. Ataques não relacionados continuam bloqueados após o primeiro ataque. O combo termina ao finalizar a receita ou encerrar o turno. IA e interface reconhecem aberturas e elos; a inspeção mostra as receitas. As cartas compatíveis continuam utilizáveis como ataques comuns. Mantidos IDs, coleção, baralhos e perfil v15; os valores de equilíbrio são provisórios. HUD compacto, indicador de combo, destaque de elos ativos e arena expansível. Testes de regressão e diagnóstico de dimensões adicionados; revisão visual e Android pendentes.

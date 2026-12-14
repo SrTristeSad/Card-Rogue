@@ -49,7 +49,7 @@ func make_side(deck: Array, life: int, attrs: Dictionary = {}) -> Dictionary:
   var temp = pile[i]
   pile[i] = pile[j]
   pile[j] = temp
- return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT+int(bonuses.capacity),"bonuses":bonuses,"damage_dealt":0,"attack_history":{"total":0,"heavy":0,"magic":0,"combo":0},"attacked":false,"action_used":false,"focus":0,"statuses":{},"regen_value":0,"regen_ticks":0,"started":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
+ return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT+int(bonuses.capacity),"bonuses":bonuses,"damage_dealt":0,"attack_history":{"total":0,"heavy":0,"magic":0,"combo":0},"attacked":false,"combo_id":"","combo_step":0,"action_used":false,"focus":0,"statuses":{},"regen_value":0,"regen_ticks":0,"started":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
 
 func draw(side: int) -> void:
  var s: Dictionary = sides[side]
@@ -96,8 +96,8 @@ func invalid_reason(side: int, index: int) -> String:
   return "HP insuficiente para sacrificio"
  if card.type=="action" and card.effect=="regen" and int(s.regen_ticks)>0:
   return "Regeneracao ja ativa"
- if Catalog.is_offensive(card) and s.attacked:
-  return "Ataque deste turno ja utilizado"
+ if Catalog.is_offensive(card) and s.attacked and not Catalog.is_combo_link(s,str(s.hand[index])):
+  return "Apenas o proximo elo do combo pode atacar" if not str(s.combo_id).is_empty() else "Ataque deste turno ja utilizado"
  return ""
 
 func play(side: int,index: int) -> bool:
@@ -156,14 +156,33 @@ func play(side: int,index: int) -> bool:
    s.attack_history.heavy += 1
   if card.school=="magic":
    s.attack_history.magic += 1
-  if card.type=="combo":
+  if card.type=="combo" or card.get("combo_link",false):
    s.attack_history.combo += 1
   s.discard.append(id)
   s.focus = 0
   card["id"] = id
   events.append({"type":"attack","side":side,"id":id,"cost":int(card.cost),"energy_after":s.energy})
-  resolve_attack(side,card)
+  var completed: bool = resolve_attack(side,card)
+  if card.type=="combo":
+   if completed and winner==-1:
+    s.combo_id = id
+    s.combo_step = 0
+    events.append({"type":"combo_start","side":side,"id":id,"remaining":card.combo_steps.size()})
+  elif card.get("combo_link",false):
+   s.combo_step += 1
+   if not completed or winner!=-1 or Catalog.combo_options(s).is_empty():
+    close_combo(side,"interrupted" if not completed else "finished")
+   else:
+    events.append({"type":"combo_step","side":side,"id":str(s.combo_id),"step":int(s.combo_step)})
  return true
+
+func close_combo(side: int,reason: String) -> void:
+ var s: Dictionary = sides[side]
+ if str(s.combo_id).is_empty():
+  return
+ events.append({"type":"combo_end","side":side,"id":str(s.combo_id),"reason":reason})
+ s.combo_id = ""
+ s.combo_step = 0
 
 func matches_reaction(reaction: Dictionary, attack: Dictionary, defender: int) -> bool:
  match reaction.trigger:
@@ -172,11 +191,11 @@ func matches_reaction(reaction: Dictionary, attack: Dictionary, defender: int) -
   "light": return int(attack.level)==1
   "physical": return attack.school=="physical"
   "magic": return attack.school=="magic"
-  "combo": return attack.type=="combo"
+  "combo": return attack.type=="combo" or attack.get("combo_link",false)
   "low_hp": return int(sides[defender].hp)*3<=int(sides[defender].max_hp)
  return false
 
-func resolve_attack(attacker: int, card: Dictionary) -> void:
+func resolve_attack(attacker: int, card: Dictionary) -> bool:
  var defender: int = 1-attacker
  var target: Dictionary = sides[defender]
  var protection: int = 0
@@ -211,7 +230,7 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
    "cancel": cancelled = true
  if winner!=-1 or cancelled:
   events.append({"type":"interrupted","side":attacker,"reason":"counter" if winner!=-1 else "dodge"})
-  return
+  return false
  var ignored: int = mini(protection,int(card.get("pierce",0)))
  protection -= ignored
  if ignored>0:
@@ -262,6 +281,7 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
   if recovered>0:
    source.hp += recovered
    events.append({"type":"heal","side":attacker,"amount":recovered,"hp_after":source.hp})
+ return true
 
 func change_energy(side: int,delta: int) -> void:
  var state: Dictionary = sides[side]
@@ -272,6 +292,7 @@ func change_energy(side: int,delta: int) -> void:
 func end_turn(side: int) -> bool:
  if sides.size()!=2 or winner!=-1 or side!=active:
   return false
+ close_combo(side,"turn_end")
  # Duracao conta turnos completos do adversario, nunca o turno de preparo.
  var other: Dictionary = sides[1-side]
  for i in range(other.field.size()-1,-1,-1):
@@ -288,6 +309,8 @@ func end_turn(side: int) -> bool:
   round_number += 1
  var s: Dictionary = sides[active]
  s.attacked = false
+ s.combo_id = ""
+ s.combo_step = 0
  s.action_used = false
  tick_statuses(active)
  if winner!=-1:
@@ -311,7 +334,7 @@ func end_turn(side: int) -> bool:
 func view_for(side: int) -> Dictionary:
  var own: Dictionary = sides[side]
  var opponent: Dictionary = sides[1-side]
- return {"active":active,"winner":winner,"round":round_number,"own":{"bonuses":own.bonuses.duplicate(),"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"action_used":own.action_used,"focus":own.focus,"statuses":own.statuses.duplicate(true),"regen_ticks":own.regen_ticks,"draw_count":own.draw.size()},"opponent":{"attack_history":opponent.attack_history.duplicate(),"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"statuses":opponent.statuses.duplicate(true),"field_count":opponent.field.size(),"regen_ticks":opponent.regen_ticks,"draw_count":opponent.draw.size()}}
+ return {"active":active,"winner":winner,"round":round_number,"own":{"bonuses":own.bonuses.duplicate(),"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"combo_id":own.combo_id,"combo_step":own.combo_step,"action_used":own.action_used,"focus":own.focus,"statuses":own.statuses.duplicate(true),"regen_ticks":own.regen_ticks,"draw_count":own.draw.size()},"opponent":{"attack_history":opponent.attack_history.duplicate(),"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"statuses":opponent.statuses.duplicate(true),"field_count":opponent.field.size(),"regen_ticks":opponent.regen_ticks,"draw_count":opponent.draw.size()}}
 
 # A mesma formula serve para o texto da carta e a resolucao real.
 func effective_card(side: int,id: String) -> Dictionary:
@@ -330,6 +353,9 @@ func effective_card(side: int,id: String) -> Dictionary:
   card.hits[0] += int(bonus.magic if card.school=="magic" else bonus.physical)+int(sides[side].focus)
   if card.type=="combo":
    card.hits[0] += int(bonus.combo)
+  elif Catalog.is_combo_link(sides[side],id):
+   card["combo_link"] = true
+   card.hits[0] += Catalog.COMBO_LINK_BONUS
  return card
 
 func tick_statuses(side: int) -> void:

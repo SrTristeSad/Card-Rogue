@@ -41,6 +41,7 @@ func run() -> void:
  test_specialty_preservation()
  test_full_catalog_legality()
  test_combat_visual_routes()
+ test_explicit_combos()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -68,9 +69,11 @@ func run() -> void:
  check(game.sides[0].field.size()==2 and game.sides[0].field[0].remaining==2 and game.sides[0].field[1].remaining==0,"expiracao e persistencia")
  check(game.sides[0].energy==9,"limite energia")
  game = fixture()
- game.sides[0].hand = ["double_cut"]
+ game.sides[0].hand = ["double_cut","heavy","arcane"]
  game.sides[0].energy = 4
- check(game.play(0,0) and game.sides[1].hp==48 and game.sides[0].attacked,"combo dois golpes uma acao")
+ check(game.play(0,0) and game.sides[1].hp==62 and game.sides[0].attacked and game.sides[0].combo_id=="double_cut","abertura causa apenas o primeiro golpe")
+ check(not game.play(0,1),"ataque fora da receita bloqueado")
+ check(game.play(0,0) and game.sides[1].hp==47 and game.sides[0].energy==0 and game.sides[0].combo_id=="","elo usa carta energia e dano proprios")
  game = fixture()
  game.sides[0].hand = ["heavy"]
  game.sides[1].field = [{"id":"dodge","remaining":1}]
@@ -285,17 +288,18 @@ func test_tactics() -> void:
 
 func test_playback_events() -> void:
  var game = fixture()
- game.sides[0].hand = ["double_cut"]
+ game.sides[0].hand = ["double_cut","heavy"]
  game.sides[0].energy = 4
  game.sides[1].field = [{"id":"guard","remaining":1}]
- check(game.play(0,0),"combo com reacao para reproducao")
- check(game.events.size()==4,"declaracao, reacao e dois impactos")
+ check(game.play(0,0),"abertura com reacao para reproducao")
+ check(game.events.size()==4,"declaracao, reacao, impacto e abertura")
  if game.events.size()==4:
   var first: Dictionary = game.events[2]
-  var second: Dictionary = game.events[3]
   check(game.events[0].type=="attack" and game.events[1].type=="reaction","ordem de revelacao")
-  check(first.type=="damage" and first.hit==1 and first.hit_count==2 and first.blocked==8 and first.amount==2 and first.hp_after==70,"primeiro impacto e bloqueio")
-  check(second.type=="damage" and second.hit==2 and second.hp_after==56 and game.sides[1].hp==56,"segundo impacto e HP final")
+  check(first.type=="damage" and first.hit==1 and first.hit_count==1 and first.blocked==8 and first.amount==2 and first.hp_after==70,"primeiro impacto e bloqueio")
+  check(game.events[3].type=="combo_start","evento abertura explicita")
+ check(game.play(0,0) and game.sides[1].hp==55,"segundo impacto so apos usar elo")
+ check(game.events[-1].type=="combo_end","evento final do combo")
  game = fixture()
  game.sides[0].hand = ["heavy"]
  game.sides[1].field = [{"id":"dodge","remaining":1}]
@@ -346,7 +350,11 @@ func test_lab_ui() -> void:
  var minimum: Vector2 = lab.root.get_combined_minimum_size()
  check(minimum.x<=1232,"campo nao exige rolagem horizontal da tela inteira")
  check(minimum.y>0 and lab.screen_scroll.get_v_scroll_bar()!=null,"campo tem fallback vertical")
- check(minimum.y<=696,"combate cabe na altura logica de 720")
+ print("CARD_ROGUE_LAYOUT: root=",minimum," viewport=",lab.size)
+ for child in lab.root.get_children():
+  if child is Control:
+   print("CARD_ROGUE_LAYOUT: ",child.get_class()," min=",child.get_combined_minimum_size()," size=",child.size)
+ check(minimum.y<=704,"combate cabe na altura logica de 720")
  for label in lab.hp_labels+lab.energy_labels+lab.status_labels:
   check(label.autowrap_mode==TextServer.AUTOWRAP_OFF,"HUD nao quebra palavras em colunas estreitas")
   check(label.size.x>=100,"HUD tem largura legivel")
@@ -356,7 +364,7 @@ func test_lab_ui() -> void:
  var hand: HBoxContainer = lab.hand_scroll.get_child(0)
  check(hand.get_child_count()==7,"sete espacos de mao")
  for tile in hand.get_children():
-  check(tile is Button and tile.custom_minimum_size.x>=164 and tile.custom_minimum_size.y>=182,"carta inteira e alvo de toque")
+  check(tile is Button and tile.custom_minimum_size.x>=164 and tile.custom_minimum_size.y>=176,"carta inteira e alvo de toque")
  var before: Array = lab.game.sides[0].hand.duplicate()
  lab.confirm_preview(0,"strike")
  check(lab.game.sides[0].hand==before,"confirmacao sem modal nao joga carta")
@@ -521,7 +529,7 @@ func test_new_cards() -> void:
  final_cards.sides[0].hand = ["mage_shattered_prism"]
  final_cards.sides[0].energy = 5
  final_cards.sides[1].field = [{"id":"physical_ward","remaining":2},{"id":"physical_ward","remaining":2}]
- check(final_cards.play(0,0) and final_cards.sides[1].field.is_empty() and final_cards.sides[1].hp==50,"prisma remove duas reacoes restantes")
+ check(final_cards.play(0,0) and final_cards.sides[1].field.is_empty() and final_cards.sides[1].hp==62,"abertura prisma remove duas reacoes restantes")
  final_cards = fixture()
  final_cards.sides[0].hand = ["hunter_dawn_arrow"]
  final_cards.sides[1].hp = 24
@@ -534,7 +542,7 @@ func test_new_cards() -> void:
  final_cards.sides[0].energy = 5
  final_cards.sides[0].hp = 40
  final_cards.sides[1].statuses = {"burn":{"damage":1,"remaining":1,"source":0}}
- check(final_cards.play(0,0) and final_cards.sides[0].hp==52 and final_cards.sides[1].hp==47,"ceifa aproveita condicao e cura")
+ check(final_cards.play(0,0) and final_cards.sides[0].hp==47 and final_cards.sides[1].hp==58,"abertura ceifa aproveita condicao e cura")
  final_cards = fixture()
  final_cards.sides[0].hand = ["restoring_ritual"]
  final_cards.sides[0].hp = 40
@@ -915,9 +923,12 @@ func test_tactical_expansion() -> void:
  game.sides[0].energy = 9
  check(game.play(0,0) and game.sides[0].energy==9,"recarga limitada pela capacidade")
  game = fixture()
- game.sides[0].hand = ["samurai_tri_cut"]
+ game.sides[0].hand = ["samurai_tri_cut","strike","heavy"]
  game.sides[0].energy = 5
- check(game.play(0,0) and game.sides[1].hp==43 and game.sides[0].attacked,"tres golpes em um ataque")
+ check(game.play(0,0) and game.sides[1].hp==64 and game.sides[0].combo_id=="samurai_tri_cut","abertura tres cortes")
+ check(not game.play(0,1),"etapa dois nao pode ser pulada")
+ check(game.play(0,0) and game.sides[1].hp==55 and game.sides[0].combo_step==1,"segundo corte exige elo")
+ check(game.play(0,0) and game.sides[1].hp==40 and game.sides[0].combo_id=="","terceiro corte exige finalizador")
  game = fixture()
  game.sides[0].hand = ["renegade_reap"]
  game.sides[0].hp = 40
@@ -989,7 +1000,7 @@ func test_defensive_expansion() -> void:
  game.sides[0].hand = ["double_cut"]
  game.sides[0].energy = 4
  game.sides[1].field = [{"id":"combo_breaker","remaining":2},{"id":"guard","remaining":1}]
- check(game.play(0,0) and game.sides[1].hp==68,"reducao de 12 no combo antes de bloqueio de 8")
+ check(game.play(0,0) and game.sides[1].hp==72,"reducao protege contra o golpe de abertura")
  check(game.sides[1].field.is_empty(),"reacoes consumidas uma vez")
  game = fixture()
  game.sides[0].hand = ["warrior_breaker"]
@@ -1071,3 +1082,44 @@ func test_combat_visual_routes() -> void:
  check(lab.strike_kind({"id":"warrior_iron_finish","school":"physical"})=="heavy","golpe pesado distinto")
  check(lab.projectile_tint({"id":"hunter_venom_ambush","school":"physical"})==Color("9cdb79"),"projetil de veneno")
  lab.free()
+
+func test_explicit_combos() -> void:
+ var count: int = 0
+ for id in Catalog.DATA:
+  var card: Dictionary = Catalog.DATA[id]
+  if card.type!="combo":
+   continue
+  count += 1
+  check(card.hits.size()==1 and card.combo_steps.size()>=1,"abertura unica "+id)
+  for step in card.combo_steps:
+   check(not step.is_empty(),"etapa possui cartas "+id)
+   for part in step:
+    check(Catalog.DATA[part].type=="attack" and id in Catalog.DATA[part].combo_part_of,"elo definido "+str(part))
+ check(count==16,"dezesseis receitas de combo")
+ var game = fixture()
+ game.sides[0].hand = ["arcane_combo","burning_bolt","guard"]
+ game.sides[0].energy = 5
+ check(game.play(0,0) and game.sides[1].hp==63,"magia inicia sem hits extras")
+ check(game.play(0,0) and game.sides[1].statuses.has("burn"),"elo mantem queimadura da propria carta")
+ check(game.sides[0].energy==0 and game.sides[0].combo_id=="","elo paga energia e finaliza")
+ game = fixture()
+ game.sides[0].hand = ["double_cut","heavy"]
+ game.sides[0].energy = 4
+ game.sides[1].field = [{"id":"dodge","remaining":1}]
+ check(game.play(0,0) and game.sides[0].combo_id=="" and not game.play(0,0),"esquiva impede abertura")
+ game = fixture()
+ game.sides[0].hand = ["double_cut","heavy"]
+ game.sides[0].energy = 4
+ check(game.play(0,0),"combo aberto para testar turno")
+ game.end_turn(0)
+ check(game.sides[0].combo_id=="","combo nao atravessa turnos")
+ game = fixture()
+ game.sides[0].hand = ["double_cut","heavy","arcane"]
+ game.sides[0].energy = 4
+ check(game.play(0,0),"abertura IA")
+ check(AI.choose(game.view_for(0))==0,"IA seleciona elo permitido")
+ check(game.view_for(1).opponent.get("combo_id","")=="" and not game.view_for(1).opponent.has("hand"),"IA nao consulta cartas ocultas")
+ game = fixture()
+ game.sides[0].hand = ["double_cut","heavy"]
+ game.sides[0].energy = 2
+ check(game.play(0,0) and not game.play(0,0),"elo sem energia nao executa")
