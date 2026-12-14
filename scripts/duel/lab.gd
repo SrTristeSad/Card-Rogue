@@ -25,7 +25,7 @@ var tower_floor: int = 0
 var tower_route: Array = []
 var tower_level: int = 1
 var tower_seed: int = 0
-var exploration: Control
+var exploration: TowerMap
 var screen_mode: String = "selection"
 var challenge_active: bool = false
 var challenge_valid: bool = false
@@ -1426,26 +1426,28 @@ func show_exploration() -> void:
  action(controls,"Abandonar",confirm_abandon)
  line(root,"WASD / setas / toque em um piso livre para caminhar.",16)
 
-func on_exploration_encounter(map: Control) -> void:
+func on_exploration_encounter(map: TowerMap) -> void:
  if exploration!=map or screen_mode!="explore":
   return
  call_deferred("enter_explored_encounter",map)
 
-func enter_explored_encounter(map: Control) -> void:
+func enter_explored_encounter(map: TowerMap) -> void:
  if exploration!=map or screen_mode!="explore" or not map.finished:
   return
  begin_encounter(selected_slot)
 
 func confirm_abandon() -> void:
- if playback_busy:
+ if playback_busy or (is_instance_valid(exploration) and (exploration.moving or exploration.finished)):
   return
  var dialog = ConfirmationDialog.new()
  dialog.title = "Abandonar?"
  dialog.dialog_text = "A tentativa atual sera encerrada. Ouro e XP ja recebidos permanecem."
  add_child(dialog)
+ if is_instance_valid(exploration):
+  exploration.set_process_input(false)
  dialog.confirmed.connect(show_selection)
  dialog.confirmed.connect(dialog.queue_free)
- dialog.canceled.connect(dialog.queue_free)
+ dialog.canceled.connect(cancel_abandon.bind(dialog))
  dialog.popup_centered(Vector2i(500,180))
 
 func show_new_guide() -> void:
@@ -1486,3 +1488,8 @@ func save_new_settings() -> void:
  config.set_value("video","card_motion",animate_motion)
  config.set_value("audio","effects",sfx_volume)
  config.save("user://settings.cfg")
+
+func cancel_abandon(dialog: ConfirmationDialog) -> void:
+ if is_instance_valid(exploration):
+  exploration.set_process_input(true)
+ dialog.queue_free()
