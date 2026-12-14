@@ -659,15 +659,18 @@ func test_actions_and_status() -> void:
 
 
 func test_campaign_data() -> void:
- check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==54 and Campaign.CHAPTERS.size()==10,"cinquenta e quatro cenas da campanha")
+ check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==60 and Campaign.CHAPTERS.size()==10,"sessenta cenas da campanha")
  check(Campaign.LOCATIONS.size()==10 and Campaign.ACCENTS.size()==10,"identidade dos dez capitulos")
  for chapter_index in range(Campaign.CHAPTERS.size()):
   check(Campaign.arena(Campaign.chapter_start(chapter_index+1))==chapter_index,"cenario unico do capitulo "+str(chapter_index+1))
- check(Campaign.chapter_size(4)==6 and Campaign.chapter_size(5)==6 and Campaign.chapter_size(6)==6,"capitulos ampliados")
- check(Campaign.migrate_checkpoint(15)==15 and Campaign.legacy_index(15)==-1 and Campaign.migrate_checkpoint(16)==18 and Campaign.migrate_checkpoint(40)==54,"migracao dos checkpoints antigos")
- for number in range(4,11):
-  check(Campaign.chapter_size(number)==6,"seis duelos por capitulo ampliado")
- check(Campaign.V8_NEXT.size()==47 and Campaign.V8_NEXT[46]==54,"mapeamento v8")
+ check(Campaign.chapter_size(4)==8 and Campaign.chapter_size(5)==8 and Campaign.chapter_size(6)==8,"capitulos ampliados")
+ check(Campaign.migrate_checkpoint(15)==15 and Campaign.legacy_index(15)==-1 and Campaign.migrate_checkpoint(16)==20 and Campaign.migrate_checkpoint(40)==60,"migracao dos checkpoints antigos")
+ for number in range(4,7):
+  check(Campaign.chapter_size(number)==8,"oito duelos por capitulo ampliado")
+ for number in range(7,11):
+  check(Campaign.chapter_size(number)==6,"seis duelos por capitulo final")
+ check(Campaign.V8_NEXT.size()==47 and Campaign.V8_NEXT[46]==60,"mapeamento v8")
+ check(Campaign.V9_NEXT.size()==55 and Campaign.V9_NEXT[54]==60,"mapeamento v9")
  check(Campaign.recap(0).is_empty() and Campaign.recap(20)==str(Campaign.scene(19).after),"resumo ao retomar sem revelar cenas futuras")
 
  var seen: Array = []
@@ -772,6 +775,14 @@ func test_campaign_flow() -> void:
   check(upgraded_v8!=null and upgraded_v8.campaign_step==Campaign.V8_NEXT[old_step] and upgraded_v8.gold==old_v8.gold and upgraded_v8.slots==old_v8.slots and upgraded_v8.collection==old_v8.collection,"preserva progresso v8 "+str(old_step))
  old_v8.campaign_step = 47
  check(lab.profile.migrate_v8(old_v8)==null,"rejeita checkpoint v8 invalido")
+ var old_v9: Dictionary = lab.profile.data.duplicate(true)
+ old_v9.version = 9
+ for old_step in range(55):
+  old_v9.campaign_step = old_step
+  var upgraded_v9: Variant = lab.profile.migrate_v9(old_v9)
+  check(upgraded_v9!=null and upgraded_v9.campaign_step==Campaign.V9_NEXT[old_step] and upgraded_v9.gold==old_v9.gold and upgraded_v9.slots==old_v9.slots and upgraded_v9.collection==old_v9.collection,"preserva progresso v9 "+str(old_step))
+ old_v9.campaign_step = 55
+ check(lab.profile.migrate_v9(old_v9)==null,"rejeita checkpoint v9 invalido")
  old_v7.campaign_step = 41
  check(lab.profile.migrate_v7(old_v7)==null,"rejeita checkpoint antigo invalido")
  lab.show_selection()
@@ -840,7 +851,7 @@ func test_boss_powers() -> void:
   var spec: Dictionary = Campaign.power(step)
   if not spec.is_empty():
    check(not Campaign.power_description(spec).is_empty(),"poder anunciado")
- check(bosses==10 and minis==18,"dez chefes e dezoito minichefes")
+ check(bosses==10 and minis==20,"dez chefes e vinte minichefes")
  var game = fixture()
  game.enemy_power = Campaign.power(3)
  game.sides[1].hp = 37

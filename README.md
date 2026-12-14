@@ -127,3 +127,7 @@ Os capítulos IV–VI recebem uma carta tática por adversário; VII–VIII rece
 ## 0.0.60 — Mecânicas avançadas dos inimigos
 
 Capítulos VII–VIII recebem uma carta avançada adicional; IX–X recebem três. Indicadores de execução, oportunismo e regeneração, efeitos reaproveitados e finalização da IA atualizada. Testes de presença das cartas ampliados. Execução Godot/Android pendente.
+
+## 0.0.61 — A defesa da capital e a cidade invertida
+
+Seis novos duelos nos capítulos IV–VI, com dois minichefes. Total: 60 confrontos, 10 chefes e 20 minichefes. Perfil v10 preserva checkpoints das versões v7–v9. O prólogo, final e recompensas anteriores permanecem. Testes de Godot/Android pendentes.

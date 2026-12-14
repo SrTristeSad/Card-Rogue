@@ -1,7 +1,7 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const SAVE_PATH = "user://champions.save"
-const VERSION = 9
+const VERSION = 10
 const Campaign = preload("res://scripts/duel/campaign.gd")
 const Missions = preload("res://scripts/duel/missions.gd")
 const TOWER_REWARDS = {1:"shield_break",2:"siphon",3:"iron_guard"}
@@ -175,6 +175,13 @@ func load_profile() -> bool:
   if raw==null or not write_profile(raw):
    readable = false
    error_message = "Falha ao migrar perfil v8; arquivo original preservado."
+   return false
+  return true
+ if raw is Dictionary and raw.get("version")==9:
+  raw = migrate_v9(raw)
+  if raw==null or not write_profile(raw):
+   readable = false
+   error_message = "Falha ao migrar perfil v9; arquivo original preservado."
    return false
   return true
  if not valid_profile(raw):
@@ -435,6 +442,19 @@ func migrate_v8(raw: Dictionary) -> Variant:
  var next: Dictionary = raw.duplicate(true)
  next.version = VERSION
  next.campaign_step = Campaign.V8_NEXT[step]
+ if not valid_profile(next):
+  return null
+ return next
+
+func migrate_v9(raw: Dictionary) -> Variant:
+ if not raw.get("campaign_step") is int:
+  return null
+ var step: int = raw.campaign_step
+ if step<0 or step>=Campaign.V9_NEXT.size():
+  return null
+ var next: Dictionary = raw.duplicate(true)
+ next.version = VERSION
+ next.campaign_step = Campaign.V9_NEXT[step]
  if not valid_profile(next):
   return null
  return next
