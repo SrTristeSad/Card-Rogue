@@ -1,19 +1,25 @@
 extends RefCounted
 # A ordem e os textos pertencem a campanha, nao ao motor de combate.
 const CHAPTERS = ["O sino da cripta","A forja do abismo","O pacto de sangue","A muralha sem rei","A coroa vazia","A cidade dos espelhos","O mosteiro das cinzas","O coracao da montanha","O limiar do vazio","A primeira coroa"]
-const ROUTES = [["goblin","skeleton","sentinel","boss"],["mushroom","eye","acolyte","boss"],["hunter","demon","blood","boss"],["hunter","sentinel","acolyte","hunter","sentinel","acolyte","demon","boss"],["eye","mushroom","demon","acolyte","demon","hunter","eye","boss"],["sentinel","goblin","eye","goblin","sentinel","mushroom","sentinel","boss"],["hunter","hunter","mushroom","demon","acolyte","sentinel","eye","boss"],["sentinel","eye","sentinel","demon","hunter","eye","demon","boss"],["hunter","acolyte","eye","blood","sentinel","demon","blood","boss"],["sentinel","demon","eye","mushroom","blood","acolyte","hunter","boss"]]
+const ROUTES = [["goblin","skeleton","sentinel","eye","goblin","boss"],["mushroom","eye","acolyte","sentinel","demon","boss"],["hunter","demon","blood","acolyte","hunter","boss"],["hunter","sentinel","acolyte","hunter","sentinel","acolyte","demon","boss"],["eye","mushroom","demon","acolyte","demon","hunter","eye","boss"],["sentinel","goblin","eye","goblin","sentinel","mushroom","sentinel","boss"],["hunter","hunter","mushroom","demon","acolyte","sentinel","eye","boss"],["sentinel","eye","sentinel","demon","hunter","eye","demon","boss"],["hunter","acolyte","eye","blood","sentinel","demon","blood","boss"],["sentinel","demon","eye","mushroom","blood","acolyte","hunter","boss"]]
 const SCENES = [
  {"title":"O sino que nao tocou","intro":"O sino da cidade parou. Um goblin carrega a chave da cripta, arrancada do vigia. Recupere a chave antes que ele desapareca.","after":"Entre as moedas do goblin, a chave traz o selo de um antigo guardiao."},
  {"title":"Os mortos de guarda","intro":"A chave abre a cripta, mas os ossos dos vigias se erguem. Um esqueleto bloqueia a passagem para o sino.","after":"O esqueleto cai. Atraves da pedra, o sino pulsa como um coracao."},
  {"title":"A ordem esquecida","intro":"Uma sentinela ainda obedece a ultima ordem recebida: impedir que alguem alcance a cripta interna.","after":"A sentinela cede. A inscricao em seu escudo indica que o sino protege a cidade, nao os mortos."},
+ {"title":"O corredor das inscrições","intro":"A inscrição do escudo aponta para um corredor sob o sino. Um olho arcano oculta a passagem com imagens dos antigos vigias.","after":"As imagens se desfazem e revelam o caminho até o pedestal.","profile":"eye","name":"Vigia das inscrições","hint":"Magia e recarga","actor":"eye","base_tower":1,"base_floor":2,"specialties":["action_mana"],"style":"control"},
+ {"title":"A corda rompida","intro":"A corda do sino foi cortada. Um goblin tenta levar o último elo de bronze que permite restaurar o mecanismo.","after":"O elo é recuperado. O sino poderá voltar a tocar quando sua chama for devolvida.","profile":"goblin","name":"Ladrão do elo","hint":"Armadilhas e ataque preciso","actor":"goblin","base_tower":1,"base_floor":2,"specialties":["hunter_arrow"],"style":"trickster"},
  {"title":"Guardiao da cripta","intro":"O guardiao absorveu a energia do sino. Quebre sua defesa e devolva a primeira chama ao pedestal.","after":"O sino toca novamente, mas uma fissura revela a forja que alimentava a corrupcao."},
  {"title":"Raizes de cinza","intro":"A forja subterranea esta coberta por fungos luminosos. Uma criatura protege a passagem, alimentando-se do calor roubado.","after":"As raizes se retraem. O ar volta a circular pelos tuneis."},
  {"title":"O olho da forja","intro":"Um olho arcano vigia as runas da forja. Cada pulso da criatura envia energia para uma torre distante.","after":"A luz das runas revela a direcao da energia: o santuario do sangue."},
  {"title":"O ultimo discipulo","intro":"Um acólito tenta manter a transferencia. Ele prefere esgotar sua energia a permitir que a forja se apague.","after":"Sem o acólito, o ritual perde estabilidade. O mestre precisa agir pessoalmente."},
+ {"title":"O canal de resfriamento","intro":"A transferência enfraqueceu, mas o calor da forja ameaça fechar o túnel. Um sentinela guarda a comporta que permite resfriá-lo.","after":"A comporta se abre. O túnel fica seguro para alcançar o feiticeiro.","profile":"sentinel","name":"Vigia da comporta","hint":"Defesa e contra-ataque","actor":"samurai","base_tower":2,"base_floor":2,"specialties":["samurai_patience"],"style":"defensive"},
+ {"title":"O cadinho rachado","intro":"Um demônio tenta alimentar o cadinho com a energia restante. O campeão precisa impedir que o calor volte a sustentar a transferência.","after":"O cadinho esfria. Resta enfrentar o mestre da forja.","profile":"demon","name":"Guardião do cadinho","hint":"Golpes pesados e penetração","actor":"demon","base_tower":2,"base_floor":2,"specialties":["warrior_crush"],"style":"aggressive"},
  {"title":"Feiticeiro abissal","intro":"O feiticeiro oferece passagem em troca da chama recuperada. Sua magia pretende alimentar o santuario. Enfrente-o.","after":"A forja se apaga. Uma passagem para o santuario se abre."},
  {"title":"O cacador do selo","intro":"Um cacador errante foi contratado para recuperar as chamas. Ele prepara armadilhas antes de atacar.","after":"O contrato do cacador revela o nome de quem iniciou o ritual: o Senhor do Sangue."},
  {"title":"A porta do santuario","intro":"Um demonio guarda a ultima porta. Ele nao negocia; o ritual so precisa de mais uma chama.","after":"A porta se parte. O ritual ja comecou."},
  {"title":"O preco do ritual","intro":"Uma massa de sangue toma forma e tenta absorver sua vida. Ela e a ultima defesa antes do altar.","after":"O altar enfraquece. O senhor precisa sustentar o pacto sozinho."},
+ {"title":"As velas do pacto","intro":"O altar enfraquecido ainda é sustentado por velas rituais. Um acólito tenta reacendê-las para estabilizar a última defesa.","after":"As velas se apagam. O pacto perde sua fonte auxiliar.","profile":"acolyte","name":"Acólito das velas","hint":"Magia e recarga","actor":"wizard","base_tower":3,"base_floor":2,"specialties":["mage_surge"],"style":"control"},
+ {"title":"A última testemunha","intro":"Um caçador guarda a passagem para o altar e protege os registros do pacto. Os registros podem revelar a origem do ritual.","after":"Os registros sobrevivem. O senhor terá de defender o altar sozinho.","profile":"hunter","name":"Vigia dos registros","hint":"Ataques precisos e armadilhas","actor":"hunter","base_tower":3,"base_floor":2,"specialties":["hunter_arrow"],"style":"trickster"},
  {"title":"Senhor do Sangue","intro":"O senhor oferece um pacto: entregue as chamas e torne-se seu aliado. O sino, a forja e a cidade dependem deste ultimo duelo.","after":"O pacto e desfeito. As chamas retornam aos seus pedestais, e o sino anuncia uma nova manha."},
  {"title":"O mensageiro da muralha","intro":"O sino voltou a tocar, mas o mensageiro da capital chega com um selo partido. Um mercenário tenta tomar a carta antes que ela seja lida.","after":"A carta descreve um cerco à capital. O pacto de sangue era apenas uma distração.","profile":"hunter","name":"Capitão mercenário","hint":"Emboscadas e drenagem de energia","actor":"hunter","base_tower":3,"base_floor":0},
  {"title":"A ponte interditada","intro":"O capitão deixou homens na ponte. A sentinela de bronze impede a travessia enquanto os refugiados esperam do outro lado.","after":"A ponte é liberada. Os refugiados contam que a guarda real recebeu ordens de uma voz desconhecida.","profile":"sentinel","name":"Sentinela de bronze","hint":"Bloqueio físico e contra-ataque","actor":"warrior","base_tower":3,"base_floor":1},
@@ -72,14 +78,16 @@ const SCENES = [
  {"title":"A sombra sem corpo","intro":"A fórmula está intacta, mas um caçador formado por uma última sombra tenta tomar a coroa. A entidade já não consegue fugir por outro corpo.","after":"A sombra desaparece. O campeão chega ao núcleo com a fórmula preservada.","profile":"hunter","name":"Sombra do pacto","hint":"Veneno e desarme","actor":"hunter","base_tower":3,"base_floor":1,"specialties":["hunter_venom","hunter_discover"],"style":"trickster"},
  {"title":"A primeira coroa","intro":"A entidade manifesta sua forma final diante do selo. Ela já não pode trocar de portador, mas tenta quebrar as marcas com a energia acumulada. O campeão deve vencer para concluir a fórmula.","after":"A primeira coroa se parte sobre o selo. A entidade retorna à prisão, as chamas recuperadas voltam aos seus pedestais e a cidade ouve novamente o sino. Desta vez, ninguém precisa carregar a coroa.","profile":"boss","name":"Entidade da primeira coroa","hint":"Sangramento, roubo de vida e resistência","actor":"demon","base_tower":3,"base_floor":3,"specialties":["renegade_reap","renegade_resolve","renegade_reflex"],"style":"sustain"}
 ]
-const TOTAL = 68
-const CHAPTER_STARTS = [0,4,8,12,20,28,36,44,52,60]
-const LEGACY_INDEX = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,-1,-1,-1,-1,15,16,17,18,-1,-1,-1,-1,19,20,21,22,-1,-1,-1,-1,23,24,-1,25,26,-1,-1,-1,27,28,29,-1,30,-1,-1,-1,31,32,33,-1,34,-1,-1,-1,35,36,-1,37,-1,38,-1,-1,39]
-const LEGACY_NEXT = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,20,21,22,23,28,29,30,31,36,37,39,40,44,45,46,48,52,53,54,56,60,61,63,65,68]
-const V8_NEXT = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,24,25,28,29,30,31,32,33,36,37,39,40,44,45,46,48,52,53,54,56,60,61,63,65,68]
-const V9_NEXT = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,24,25,28,29,30,31,32,33,36,37,39,40,41,42,44,45,46,48,49,50,52,53,54,56,57,58,60,61,63,64,65,66,68]
-const V10_NEXT = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,39,40,41,42,44,45,46,48,49,50,52,53,54,56,57,58,60,61,63,64,65,66,68]
-const PROLOGUE_TOTAL = 12
+const TOTAL = 74
+const CHAPTER_STARTS = [0,6,12,18,26,34,42,50,58,66]
+const LEGACY_INDEX = [0,1,2,-1,-1,3,4,5,6,-1,-1,7,8,9,10,-1,-1,11,12,13,14,-1,-1,-1,-1,15,16,17,18,-1,-1,-1,-1,19,20,21,22,-1,-1,-1,-1,23,24,-1,25,26,-1,-1,-1,27,28,29,-1,30,-1,-1,-1,31,32,33,-1,34,-1,-1,-1,35,36,-1,37,-1,38,-1,-1,39]
+const LEGACY_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,26,27,28,29,34,35,36,37,42,43,45,46,50,51,52,54,58,59,60,62,66,67,69,71,74]
+const V8_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,26,27,28,29,30,31,34,35,36,37,38,39,42,43,45,46,50,51,52,54,58,59,60,62,66,67,69,71,74]
+const V9_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,26,27,28,29,30,31,34,35,36,37,38,39,42,43,45,46,47,48,50,51,52,54,55,56,58,59,60,62,63,64,66,67,69,70,71,72,74]
+const V10_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,45,46,47,48,50,51,52,54,55,56,58,59,60,62,63,64,66,67,69,70,71,72,74]
+const V11_NEXT = [0,1,2,3,6,7,8,9,12,13,14,15,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74]
+const PROLOGUE_TOTAL = 18
+const ORIGINAL_PROLOGUE_TOTAL = 12
 static func chapter(step: int) -> int:
  var index: int = clampi(step,0,TOTAL-1)
  for i in range(CHAPTER_STARTS.size()-1,-1,-1):
@@ -104,10 +112,18 @@ static func next_challenge(done: Array) -> int:
 
 # Recompensas originais das tres torres permanecem independentes da historia maior.
 static func reward_tower(step: int) -> int:
- return chapter(step) if step<PROLOGUE_TOTAL else 0
+ var original: int = legacy_index(step)
+ return floori(float(original)/4.0)+1 if original>=0 and original<ORIGINAL_PROLOGUE_TOTAL else 0
 
 static func reward_floor(step: int) -> int:
- return floor_index(step) if step<PROLOGUE_TOTAL else -1
+ return legacy_index(step)%4 if reward_tower(step)>0 else -1
+
+static func required_towers(completed: int) -> int:
+ var count: int = 0
+ for number in range(1,4):
+  if completed>=chapter_start(number)+chapter_size(number):
+   count += 1
+ return count
 
 static func arena(step: int) -> int:
  return chapter(step)-1
@@ -121,36 +137,36 @@ static func gold_bonus(step: int) -> int:
 # Poder anunciado, ativado uma unica vez no inicio do turno do inimigo
 # quando estiver com metade da vida ou menos. Sem ataque extra.
 const POWERS = {
- 3:{"name":"Ultima vigilia","effect":"focus","value":5},
- 7:{"name":"Fonte abissal","effect":"energy","value":3},
- 11:{"name":"Sangue ancestral","effect":"heal","value":10},
- 16:{"name":"Última ordem do portão","effect":"focus","value":5},
- 18:{"name":"Último estandarte","effect":"focus","value":6},
- 19:{"name":"Ordem de avanco","effect":"focus","value":7},
- 24:{"name":"Juramento do capitão","effect":"heal","value":9},
- 26:{"name":"Reserva do selo","effect":"energy","value":3},
- 27:{"name":"Fragmento da coroa","effect":"cleanse","value":2},
- 28:{"name":"Reflexo desperto","effect":"focus","value":5},
- 30:{"name":"Memoria arcana","effect":"energy","value":2},
- 32:{"name":"Memória da lâmina","effect":"focus","value":6},
- 35:{"name":"Espelho purificado","effect":"cleanse","value":3},
- 36:{"name":"Ultima ordem","effect":"focus","value":5},
- 39:{"name":"Furia das cinzas","effect":"focus","value":7},
- 41:{"name":"Vigília das cinzas","effect":"focus","value":6},
- 43:{"name":"Chama do prior","effect":"heal","value":12},
- 44:{"name":"Vigilia mineral","effect":"focus","value":6},
- 47:{"name":"Motor reserva","effect":"energy","value":4},
- 49:{"name":"Reserva mineral","effect":"energy","value":3},
- 51:{"name":"Nucleo de bronze","effect":"heal","value":12},
- 52:{"name":"Instinto do cacador","effect":"focus","value":6},
- 55:{"name":"Memoria dos portadores","effect":"heal","value":10},
- 57:{"name":"Juramento rompido","effect":"focus","value":7},
- 59:{"name":"Selo do vazio","effect":"cleanse","value":3},
- 60:{"name":"Guarda do selo","effect":"focus","value":7},
- 62:{"name":"Promessa desfeita","effect":"energy","value":4},
- 64:{"name":"Ultima chama","effect":"heal","value":12},
- 65:{"name":"Último ritual","effect":"cleanse","value":2},
- 67:{"name":"Pacto final","effect":"heal","value":16}
+ 5:{"name":"Ultima vigilia","effect":"focus","value":5},
+ 11:{"name":"Fonte abissal","effect":"energy","value":3},
+ 17:{"name":"Sangue ancestral","effect":"heal","value":10},
+ 22:{"name":"Última ordem do portão","effect":"focus","value":5},
+ 24:{"name":"Último estandarte","effect":"focus","value":6},
+ 25:{"name":"Ordem de avanco","effect":"focus","value":7},
+ 30:{"name":"Juramento do capitão","effect":"heal","value":9},
+ 32:{"name":"Reserva do selo","effect":"energy","value":3},
+ 33:{"name":"Fragmento da coroa","effect":"cleanse","value":2},
+ 34:{"name":"Reflexo desperto","effect":"focus","value":5},
+ 36:{"name":"Memoria arcana","effect":"energy","value":2},
+ 38:{"name":"Memória da lâmina","effect":"focus","value":6},
+ 41:{"name":"Espelho purificado","effect":"cleanse","value":3},
+ 42:{"name":"Ultima ordem","effect":"focus","value":5},
+ 45:{"name":"Furia das cinzas","effect":"focus","value":7},
+ 47:{"name":"Vigília das cinzas","effect":"focus","value":6},
+ 49:{"name":"Chama do prior","effect":"heal","value":12},
+ 50:{"name":"Vigilia mineral","effect":"focus","value":6},
+ 53:{"name":"Motor reserva","effect":"energy","value":4},
+ 55:{"name":"Reserva mineral","effect":"energy","value":3},
+ 57:{"name":"Nucleo de bronze","effect":"heal","value":12},
+ 58:{"name":"Instinto do cacador","effect":"focus","value":6},
+ 61:{"name":"Memoria dos portadores","effect":"heal","value":10},
+ 63:{"name":"Juramento rompido","effect":"focus","value":7},
+ 65:{"name":"Selo do vazio","effect":"cleanse","value":3},
+ 66:{"name":"Guarda do selo","effect":"focus","value":7},
+ 68:{"name":"Promessa desfeita","effect":"energy","value":4},
+ 70:{"name":"Ultima chama","effect":"heal","value":12},
+ 71:{"name":"Último ritual","effect":"cleanse","value":2},
+ 73:{"name":"Pacto final","effect":"heal","value":16}
 }
 static func rank(step: int) -> String:
  if is_chapter_end(step):
@@ -168,7 +184,7 @@ static func power_description(spec: Dictionary) -> String:
  var condition: String = " e com efeito negativo ativo" if effect=="cleanse" else ""
  return "%s: uma vez, no inicio do turno com HP <= 50%%%s, %s %d." % [spec.name,condition,labels[effect],spec.value]
 
-const CHAPTER_CARD_REWARDS = {35:"action_cleanse",43:"action_mana",51:"combo_breaker",59:"action_disarm",67:"last_stand"}
+const CHAPTER_CARD_REWARDS = {41:"action_cleanse",49:"action_mana",57:"combo_breaker",65:"action_disarm",73:"last_stand"}
 
 # Cada capitulo possui sua identidade, compartilhada entre historia e combate.
 const LOCATIONS = ["Cripta do sino","Forja subterranea","Santuario do sangue","Muralha de bronze","Sala do trono","Cidade invertida","Mosteiro das cinzas","Camara da montanha","Prisao do vazio","Nucleo do selo"]

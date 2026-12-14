@@ -1,7 +1,7 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const SAVE_PATH = "user://champions.save"
-const VERSION = 11
+const VERSION = 12
 const Campaign = preload("res://scripts/duel/campaign.gd")
 const Missions = preload("res://scripts/duel/missions.gd")
 const TOWER_REWARDS = {1:"shield_break",2:"siphon",3:"iron_guard"}
@@ -78,7 +78,7 @@ func valid_profile(raw: Variant) -> bool:
     return false
  if not Missions.valid(raw.get("stats"),raw.get("claimed_missions")):
   return false
- if not raw.get("campaign_step") is int or raw.campaign_step<0 or raw.campaign_step>Campaign.TOTAL or mini(TOWER_COUNT,floori(float(raw.campaign_step)/4.0))>int(raw.tower_cleared):
+ if not raw.get("campaign_step") is int or raw.campaign_step<0 or raw.campaign_step>Campaign.TOTAL or Campaign.required_towers(int(raw.campaign_step))>int(raw.tower_cleared):
   return false
  var seen: Array[String] = []
  for entry in raw.slots:
@@ -189,6 +189,13 @@ func load_profile() -> bool:
   if raw==null or not write_profile(raw):
    readable = false
    error_message = "Falha ao migrar perfil v10; arquivo original preservado."
+   return false
+  return true
+ if raw is Dictionary and raw.get("version")==11:
+  raw = migrate_v11(raw)
+  if raw==null or not write_profile(raw):
+   readable = false
+   error_message = "Falha ao migrar perfil v11; arquivo original preservado."
    return false
   return true
  if not valid_profile(raw):
@@ -475,6 +482,19 @@ func migrate_v10(raw: Dictionary) -> Variant:
  var next: Dictionary = raw.duplicate(true)
  next.version = VERSION
  next.campaign_step = Campaign.V10_NEXT[step]
+ if not valid_profile(next):
+  return null
+ return next
+
+func migrate_v11(raw: Dictionary) -> Variant:
+ if not raw.get("campaign_step") is int:
+  return null
+ var step: int = raw.campaign_step
+ if step<0 or step>=Campaign.V11_NEXT.size():
+  return null
+ var next: Dictionary = raw.duplicate(true)
+ next.version = VERSION
+ next.campaign_step = Campaign.V11_NEXT[step]
  if not valid_profile(next):
   return null
  return next

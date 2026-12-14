@@ -135,3 +135,7 @@ Seis novos duelos nos capítulos IV–VI, com dois minichefes. Total: 60 confron
 ## 0.0.62 — O caminho até a primeira coroa
 
 Oito novos duelos nos capítulos VII–X. Total: 68 confrontos, 10 chefes e 20 minichefes. Os capítulos IV–X têm oito duelos cada. Perfil v11 migra checkpoints v7–v10 preservando os demais dados. Recursos gráficos e mecânicas existentes reutilizados; testes de execução pendentes.
+
+## 0.0.63 — Prólogo ampliado e cartas
+
+74 confrontos e 108 cartas. Seis novos duelos nos capítulos I–III, sem deslocar os desbloqueios para antes dos chefes. As torres mantêm as recompensas dos quatro encontros originais; os extras usam recompensas da campanha. Perfil v12 migra v7–v11. Os desafios das três torres passam a percorrer seis duelos. Testes Godot/Android pendentes; cartas e arte reaproveitam efeitos existentes.

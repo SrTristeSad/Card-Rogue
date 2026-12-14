@@ -53,9 +53,9 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
   return {}
  var floor_value: int = Campaign.floor_index(step)
  var legacy: int = Campaign.legacy_index(step)
- if step<Campaign.PROLOGUE_TOTAL:
-  var chapter_value: int = Campaign.chapter(step)
-  var original: Dictionary = encounter(chapter_value,Campaign.route(chapter_value)[floor_value],floor_value,level_value)
+ if Campaign.reward_tower(step)>0:
+  var chapter_value: int = Campaign.reward_tower(step)
+  var original: Dictionary = encounter(chapter_value,Campaign.route(chapter_value)[floor_value],Campaign.reward_floor(step),level_value)
   original["power"] = Campaign.power(step)
   return original
  var result: Dictionary = encounter(int(scene.base_tower),str(scene.profile),int(scene.base_floor),level_value)
@@ -63,7 +63,8 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
   return {}
  result.name = scene.name
  result.hint = scene.hint
- result.hp += mini(20,4+(maxi(step,Campaign.PROLOGUE_TOTAL)-Campaign.PROLOGUE_TOTAL)*2)
+ if step>=Campaign.PROLOGUE_TOTAL:
+  result.hp += mini(20,4+(step-Campaign.PROLOGUE_TOTAL)*2)
  result["power"] = Campaign.power(step)
  # Cada adversario novo recebe duas especialidades adequadas a sua classe.
  var additions: Array = [
@@ -77,8 +78,8 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
   ["mage_emberstorm","mage_purify"]
  ]
  var specials: Array = scene.get("specialties",[])
- if legacy>=Campaign.PROLOGUE_TOTAL and legacy-Campaign.PROLOGUE_TOTAL<additions.size():
-  specials = additions[legacy-Campaign.PROLOGUE_TOTAL]
+ if legacy>=Campaign.ORIGINAL_PROLOGUE_TOTAL and legacy-Campaign.ORIGINAL_PROLOGUE_TOTAL<additions.size():
+  specials = additions[legacy-Campaign.ORIGINAL_PROLOGUE_TOTAL]
  if legacy<0 or legacy>=28:
   result.style = str(scene.get("style",result.style))
   for id in specials:
@@ -92,7 +93,8 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
  if legacy>=20 and legacy<28:
   var defensive: Array = ["samurai_flow","hunter_tripwire","mage_nullify","mage_unbind","hunter_discover","renegade_reflex","warrior_deflect","renegade_resolve"]
   replace_defensive(result,str(defensive[legacy-20]),specials)
- add_tactical_cards(result,step,specials)
+ if step>=Campaign.PROLOGUE_TOTAL:
+  add_tactical_cards(result,step,specials)
  return result
 
 # Expansao progressiva; preserva as especialidades e o tamanho do baralho.

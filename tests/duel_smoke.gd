@@ -402,7 +402,7 @@ func test_lab_ui() -> void:
   DirAccess.remove_absolute(path+".tmp")
 
 func test_new_cards() -> void:
- check(Catalog.DATA.size()==96 and Catalog.EXCLUSIVE.size()==55,"catalogo expandido")
+ check(Catalog.DATA.size()==108 and Catalog.EXCLUSIVE.size()==65,"catalogo expandido")
  for id in Catalog.DATA:
   check(Catalog.RARITY.has(id) and not Catalog.describe(Catalog.DATA[id]).is_empty(),"metadados e descricao "+id)
  var game = fixture()
@@ -659,19 +659,23 @@ func test_actions_and_status() -> void:
 
 
 func test_campaign_data() -> void:
- check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==68 and Campaign.CHAPTERS.size()==10,"sessenta e oito cenas da campanha")
+ check(Campaign.SCENES.size()==Campaign.TOTAL and Campaign.TOTAL==74 and Campaign.CHAPTERS.size()==10,"setenta e quatro cenas da campanha")
  check(Campaign.LOCATIONS.size()==10 and Campaign.ACCENTS.size()==10,"identidade dos dez capitulos")
  for chapter_index in range(Campaign.CHAPTERS.size()):
   check(Campaign.arena(Campaign.chapter_start(chapter_index+1))==chapter_index,"cenario unico do capitulo "+str(chapter_index+1))
  check(Campaign.chapter_size(4)==8 and Campaign.chapter_size(5)==8 and Campaign.chapter_size(6)==8,"capitulos ampliados")
- check(Campaign.migrate_checkpoint(15)==15 and Campaign.legacy_index(15)==-1 and Campaign.migrate_checkpoint(16)==20 and Campaign.migrate_checkpoint(40)==68,"migracao dos checkpoints antigos")
+ check(Campaign.migrate_checkpoint(15)==21 and Campaign.legacy_index(21)==-1 and Campaign.migrate_checkpoint(16)==26 and Campaign.migrate_checkpoint(40)==74,"migracao dos checkpoints antigos")
  for number in range(4,7):
   check(Campaign.chapter_size(number)==8,"oito duelos por capitulo ampliado")
  for number in range(7,11):
   check(Campaign.chapter_size(number)==8,"oito duelos por capitulo final")
- check(Campaign.V8_NEXT.size()==47 and Campaign.V8_NEXT[46]==68,"mapeamento v8")
- check(Campaign.V9_NEXT.size()==55 and Campaign.V9_NEXT[54]==68,"mapeamento v9")
- check(Campaign.V10_NEXT.size()==61 and Campaign.V10_NEXT[60]==68,"mapeamento v10")
+ check(Campaign.V8_NEXT.size()==47 and Campaign.V8_NEXT[46]==74,"mapeamento v8")
+ check(Campaign.V9_NEXT.size()==55 and Campaign.V9_NEXT[54]==74,"mapeamento v9")
+ check(Campaign.V10_NEXT.size()==61 and Campaign.V10_NEXT[60]==74,"mapeamento v10")
+ check(Campaign.V11_NEXT.size()==69 and Campaign.V11_NEXT[68]==74,"mapeamento v11")
+ for number in range(1,4):
+  check(Campaign.chapter_size(number)==6,"prologo expandido")
+ check(Campaign.required_towers(4)==0 and Campaign.required_towers(6)==1 and Campaign.required_towers(18)==3,"desbloqueios somente apos chefes")
  check(Campaign.recap(0).is_empty() and Campaign.recap(20)==str(Campaign.scene(19).after),"resumo ao retomar sem revelar cenas futuras")
 
  var seen: Array = []
@@ -703,11 +707,11 @@ func test_campaign_data() -> void:
    if Campaign.legacy_index(i)<0 or Campaign.legacy_index(i)>=28:
     for id_new in story.specialties:
      check(encounter.deck.has(id_new),"especialidade presente "+str(i)+" "+str(id_new))
-  if i<Campaign.PROLOGUE_TOTAL and id!="boss":
+  if Campaign.reward_tower(i)>0 and id!="boss":
    check(not seen.has(id),"monstro distinto no prologo")
    seen.append(id)
  check(seen.size()==Tower.MONSTERS.size(),"todos os monstros no prologo")
- check(Campaign.reward_tower(11)==3 and Campaign.reward_tower(12)==0 and Campaign.reward_floor(12)==-1,"premios originais separados dos novos capitulos")
+ check(Campaign.reward_tower(17)==3 and Campaign.reward_floor(17)==3 and Campaign.reward_tower(18)==0 and Campaign.reward_floor(18)==-1 and Campaign.reward_tower(3)==0,"premios originais separados dos novos capitulos")
  check(Campaign.next_challenge([])==1 and Campaign.next_challenge([1,2])==3 and Campaign.next_challenge([1,2,3])==0,"desafios extras seguem ordem")
  check(Campaign.scene(-1).is_empty() and Campaign.scene(Campaign.TOTAL).is_empty(),"limites da historia")
 
@@ -788,6 +792,14 @@ func test_campaign_flow() -> void:
   old_v10.campaign_step = old_step
   var upgraded_v10: Variant = lab.profile.migrate_v10(old_v10)
   check(upgraded_v10!=null and upgraded_v10.campaign_step==Campaign.V10_NEXT[old_step] and upgraded_v10.gold==old_v10.gold and upgraded_v10.slots==old_v10.slots and upgraded_v10.collection==old_v10.collection,"preserva progresso v10 "+str(old_step))
+ var old_v11: Dictionary = lab.profile.data.duplicate(true)
+ old_v11.version = 11
+ for old_step in range(69):
+  old_v11.campaign_step = old_step
+  var upgraded_v11: Variant = lab.profile.migrate_v11(old_v11)
+  check(upgraded_v11!=null and upgraded_v11.campaign_step==Campaign.V11_NEXT[old_step] and upgraded_v11.gold==old_v11.gold and upgraded_v11.slots==old_v11.slots and upgraded_v11.collection==old_v11.collection,"preserva progresso v11 "+str(old_step))
+ old_v11.campaign_step = 69
+ check(lab.profile.migrate_v11(old_v11)==null,"rejeita checkpoint v11 invalido")
  old_v10.campaign_step = 61
  check(lab.profile.migrate_v10(old_v10)==null,"rejeita checkpoint v10 invalido")
  old_v9.campaign_step = 55
@@ -862,7 +874,7 @@ func test_boss_powers() -> void:
    check(not Campaign.power_description(spec).is_empty(),"poder anunciado")
  check(bosses==10 and minis==20,"dez chefes e vinte minichefes")
  var game = fixture()
- game.enemy_power = Campaign.power(3)
+ game.enemy_power = Campaign.power(5)
  game.sides[1].hp = 37
  game.end_turn(0)
  check(not game.enemy_power_used and game.sides[1].focus==0,"acima de metade nao ativa")
@@ -876,13 +888,13 @@ func test_boss_powers() -> void:
  game.end_turn(0)
  check(game.sides[1].focus==0,"poder nao se repete")
  game = fixture()
- game.enemy_power = Campaign.power(7)
+ game.enemy_power = Campaign.power(17)
  game.sides[1].hp = 36
  game.sides[1].energy = 8
  game.end_turn(0)
  check(game.enemy_power_used and game.sides[1].energy==9,"recarga respeita capacidade")
  game = fixture()
- game.enemy_power = Campaign.power(11)
+ game.enemy_power = Campaign.power(17)
  game.sides[1].hp = 36
  game.end_turn(0)
  check(game.enemy_power_used and game.sides[1].hp==46,"cura do chefe")
@@ -896,7 +908,7 @@ func test_boss_powers() -> void:
  game.end_turn(0)
  check(game.enemy_power_used and game.sides[1].statuses.is_empty() and game.sides[1].hp==32,"purificacao apos pulso de dano")
  game = fixture()
- game.enemy_power = Campaign.power(11)
+ game.enemy_power = Campaign.power(17)
  game.sides[1].hp = 1
  game.sides[1].statuses = {"poison":{"damage":4,"remaining":2,"source":0}}
  game.end_turn(0)

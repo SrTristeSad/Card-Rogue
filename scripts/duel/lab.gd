@@ -1510,7 +1510,7 @@ func champion_actor(id: String) -> String:
  return str({"mage":"wizard","renegade":"demon","hunter":"hunter","samurai":"samurai","warrior":"warrior"}[id])
 
 func tower_enemy_actor(id: String) -> String:
- if campaign_index>=Campaign.PROLOGUE_TOTAL:
+ if Campaign.scene(campaign_index).has("actor"):
   return str(Campaign.scene(campaign_index).actor)
  return str({"blood":"blood","demon":"demon","sentinel":"warrior","acolyte":"wizard","hunter":"hunter","eye":"eye","goblin":"goblin","mushroom":"mushroom","skeleton":"skeleton","boss":"warrior" if tower_number==1 else ("wizard" if tower_number==2 else "demon")}[id])
 
