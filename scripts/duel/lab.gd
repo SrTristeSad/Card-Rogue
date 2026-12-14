@@ -396,23 +396,23 @@ func show_impact(side: int,message: String,tint: Color) -> void:
 func show_strike(source: int,target: int,school: String) -> void:
  if not animate_motion or DisplayServer.get_name()=="headless" or arena_actors.size()!=2:
   return
- var from: Vector2 = arena_actors[source].position-Vector2(0,48)
- var to: Vector2 = arena_actors[target].position-Vector2(0,48)
+ var origin: Vector2 = arena_actors[source].position-Vector2(0,48)
+ var destination: Vector2 = arena_actors[target].position-Vector2(0,48)
  if school=="magic":
   var orb = Polygon2D.new()
   orb.polygon = PackedVector2Array([Vector2(-12,0),Vector2(0,-12),Vector2(12,0),Vector2(0,12)])
   orb.color = Color("bca5ff")
-  orb.position = from
+  orb.position = origin
   arena_layer.add_child(orb)
   var flight = orb.create_tween()
-  flight.tween_property(orb,"position",to,0.18)
+  flight.tween_property(orb,"position",destination,0.18)
   await flight.finished
   orb.queue_free()
  else:
   var actor = arena_actors[source]
   var home: Vector2 = actor.position
   var motion = actor.create_tween()
-  motion.tween_property(actor,"position:x",home.x+signf(to.x-from.x)*36.0,0.09)
+  motion.tween_property(actor,"position:x",home.x+signf(destination.x-origin.x)*36.0,0.09)
   motion.tween_property(actor,"position:x",home.x,0.10)
   await motion.finished
 
