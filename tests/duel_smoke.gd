@@ -27,6 +27,7 @@ func run() -> void:
  test_towers()
  test_tactics()
  test_playback_events()
+ await test_lab_ui()
  var game = fixture()
  check(game.sides[0].hand.size()==5 and game.sides[1].hand.size()==5,"cinco cartas iniciais")
  var second = fixture()
@@ -295,3 +296,45 @@ func test_playback_events() -> void:
  game.sides[0].hp = 1
  game.draw(0)
  check(game.events[-1].amount==1 and game.events[-1].hp_after==0,"fadiga exibe dano real")
+
+func test_lab_ui() -> void:
+ var lab = load("res://duel_lab.tscn").instantiate()
+ lab.profile.path = "user://lab-ui-test-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
+ lab.animate_motion = false
+ root.add_child(lab)
+ await process_frame
+ if not lab.profile.create_champion(0,"warrior"):
+  check(false,"criar campeao de teste da interface")
+  lab.queue_free()
+  return
+ lab.start_duel(0)
+ lab.game.sides[0].hand = ["strike","heavy","double_cut","guard","riposte","renewal","last_stand"]
+ lab.game.sides[0].energy = 1
+ lab.render()
+ await process_frame
+ await process_frame
+ check(lab.screen_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED,"combate sem rolagem vertical")
+ var minimum: Vector2 = lab.root.get_combined_minimum_size()
+ check(minimum.x<=1232 and minimum.y<=672,"campo compacto cabe no viewport 1280x720")
+ var before: Array = lab.game.sides[0].hand.duplicate()
+ lab.show_card_preview(1,"heavy")
+ check(is_instance_valid(lab.card_preview),"inspeciona carta sem energia")
+ lab.confirm_preview(1,"heavy")
+ check(lab.game.sides[0].hand==before and lab.game.sides[0].energy==1,"nao confirma carta bloqueada")
+ lab.close_preview()
+ check(not is_instance_valid(lab.card_preview),"fecha inspecao")
+ lab.show_card_preview(0,"strike")
+ lab.enemy_turn()
+ check(lab.game.active==0 and lab.game.round_number==1,"inspecao bloqueia turno")
+ lab.close_preview()
+ check(lab.game.sides[0].hand==before and lab.game.sides[0].energy==1,"cancelar nao consome carta")
+ lab.show_card_preview(0,"heavy")
+ check(not is_instance_valid(lab.card_preview),"nao inspeciona ID obsoleto")
+ lab.show_selection()
+ check(lab.screen_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_AUTO,"menus continuam rolaveis")
+ var path: String = lab.profile.path
+ lab.queue_free()
+ await process_frame
+ DirAccess.remove_absolute(path)
+ if FileAccess.file_exists(path+".tmp"):
+  DirAccess.remove_absolute(path+".tmp")
