@@ -140,7 +140,7 @@ func _draw() -> void:
    var rect = Rect2(base+Vector2(p)*CELL,Vector2(CELL,CELL))
    if cells.has(p):
     draw_rect(rect.grow(-1),Color(palette.floor).lightened(0.07 if (x+y)%2==0 else 0.0))
-    draw_rect(rect.grow(-3),Color(palette.trim,0.18),false,1)
+    draw_rect(rect.grow(-3),Color(Color(palette.trim),0.18),false,1)
     if visited.has(p):
      draw_circle(rect.get_center()+Vector2(0,15),3,Color("b9a989"))
     if p==goal:
@@ -172,8 +172,8 @@ func _gui_input(event: InputEvent) -> void:
   if not path.is_empty():
    await travel(path)
 
-func _unhandled_key_input(event: InputEvent) -> void:
- if not event.pressed or event.is_echo():
+func _input(event: InputEvent) -> void:
+ if not event is InputEventKey or not event.pressed or event.is_echo() or not is_visible_in_tree():
   return
  var direction = Vector2i.ZERO
  if event.is_action_pressed("ui_left") or event.keycode==KEY_A:
