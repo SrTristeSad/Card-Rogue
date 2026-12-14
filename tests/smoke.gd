@@ -49,8 +49,9 @@ func run() -> void:
   var expected_frames: int = roundi(32.0*30.0/float(score.bpm)*stream.mix_rate)
   check(stream.data.size()==expected_frames*2 and stream.loop_end==expected_frames and stream.loop_mode==AudioStreamWAV.LOOP_FORWARD,"loop de audio "+theme_id)
   var peak: int = 0
-  for offset in range(0,stream.data.size(),2):
-   peak = maxi(peak,absi(stream.data.decode_s16(offset)))
+  var pcm: PackedByteArray = stream.data
+  for offset in range(0,pcm.size(),2):
+   peak = maxi(peak,absi(pcm.decode_s16(offset)))
   check(peak>0 and peak<32767,"audio sem silencio total ou clipping "+theme_id)
  for cue_id in ["card","hit","guard","potion","victory","defeat"]:
   var cue: AudioStreamWAV = game.game_audio.build_effect(cue_id)
