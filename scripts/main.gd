@@ -42,6 +42,13 @@ var route_history: Array[int] = []
 var gold = 0
 var relics: Array[String] = []
 var first_damage_used: bool = false
+var active_event: String = ""
+const EVENTS = {
+ "chest": {"name":"Bau aprisionado", "story":"Um bau antigo repousa sobre uma placa de espinhos.", "choice":"Abrir o bau: perca 8 HP e receba 30 ouro"},
+ "fountain": {"name":"Fonte esquecida", "story":"Uma fonte de agua luminosa exige uma oferenda.", "choice":"Oferecer 15 ouro: recupere ate 18 HP"},
+ "altar": {"name":"Altar sombrio", "story":"Uma presenca oferece poder em troca de uma maldicao.", "choice":"Aceitar: ganhe uma reliquia e uma carta de maldicao"},
+ "gamble": {"name":"Aposta do viajante", "story":"Um viajante oferece uma aposta de resultado incerto.", "choice":"Apostar: 50% de ganhar 25 ouro; senao perca 10 HP"}
+}
 const SHOP_REMOVE_PRICE = 15
 const SHOP_UPGRADE_PRICE = 20
 const SHOP_CARD_PRICE = 20
@@ -165,7 +172,7 @@ func show_menu() -> void:
  phase = "menu"
  clear_ui(hud)
  clear_ui(hand_ui)
- panel("CARD ROGUE", "Prototipo 0.0.6  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.7  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),show_hero_selection)
  centered(modal,"PC / Android  -  toque ou clique nas cartas",Vector2(100,590),Vector2(1080,40),18)
@@ -215,6 +222,7 @@ func new_run() -> void:
  hp = max_hp
  gold = 0
  relics.clear()
+ active_event = ""
  first_damage_used = false
  stage = 0
  shop_stage = -1
@@ -229,8 +237,9 @@ func new_run() -> void:
 func generate_route() -> void:
  route_rows.clear()
  route_history.clear()
+ var event_column: int = rng.randi_range(1,2)
  for step in range(3):
-  var rooms: Array = ["blood", "demon", "rest"]
+  var rooms: Array = ["blood", "demon", "event" if step == event_column else "rest"]
   # Fisher-Yates com o RNG da expedicao.
   for i in range(rooms.size() - 1, 0, -1):
    var j: int = rng.randi_range(0, i)
@@ -265,6 +274,8 @@ func select_room(index: int) -> void:
  route_history.append(index)
  if room == "rest":
   rest()
+ elif room == "event":
+  open_event()
  else:
   start_battle(room)
 
@@ -289,7 +300,7 @@ func show_route() -> void:
     line.add_point(route_center(column, source))
     line.add_point(route_center(column + 1, target))
     modal.add_child(line)
- var names: Dictionary = {"blood":"Combate\nMonstro de sangue", "demon":"Elite\nReliquia + ouro", "rest":"Descanso\n+12 vida", "wizard":"CHEFE\nMago maligno"}
+ var names: Dictionary = {"blood":"Combate\nMonstro de sangue", "demon":"Elite\nReliquia + ouro", "rest":"Descanso\n+12 vida", "event":"Evento\nDesconhecido", "wizard":"CHEFE\nMago maligno"}
  for column in range(4):
   for index in range(route_rows[column].size()):
    var id: String = route_rows[column][index]
@@ -297,7 +308,7 @@ func show_route() -> void:
    var available: bool = route_available(column, index)
    var b: Button = button(modal, names[id], route_center(column, index) - Vector2(105, 38), Vector2(210, 76), select_room.bind(index))
    b.disabled = not available
-   var tint: Color = Color("7b4446") if id == "demon" or id == "wizard" else (Color("365b50") if id == "rest" else Color("39465c"))
+   var tint: Color = Color("7b4446") if id == "demon" or id == "wizard" else (Color("365b50") if id == "rest" else (Color("58456d") if id == "event" else Color("39465c")))
    b.add_theme_stylebox_override("normal", style(tint, GOLD))
    b.add_theme_stylebox_override("disabled", style(Color("363e47") if visited else Color("202632"), GOLD if visited else Color("424954")))
    b.add_theme_color_override("font_disabled_color", GOLD if visited else Color("87909e"))
@@ -312,6 +323,8 @@ func base_card_id(id: String) -> String:
  return id.trim_suffix("+")
 
 func card_data(id: String) -> Dictionary:
+ if base_card_id(id) == "curse":
+  return {"name":"Maldicao","cost":99,"kind":"curse","value":0,"desc":"Nao pode ser jogada. Ocupa espaco na mao.","frame":"purple"}
  var d: Dictionary = Cards.DATA[base_card_id(id)].duplicate()
  if not id.ends_with("+"):
   return d
@@ -328,6 +341,9 @@ func card_data(id: String) -> Dictionary:
   "poison": d["desc"] = "Aplique %d de sangramento." % value
   "combo": d["desc"] = "%d de dano e %d de bloqueio." % [value,value]
  return d
+
+func can_upgrade_card(id: String) -> bool:
+ return base_card_id(id) != "curse" and not id.ends_with("+")
 
 func open_shop() -> void:
  if phase != "route" or stage < 1 or stage >= 4:
@@ -380,9 +396,9 @@ func show_shop() -> void:
  if shop_upgraded:
   upgrade_button.text = "Melhoria utilizada nesta etapa"
  remove_button.disabled = shop_removed or gold < SHOP_REMOVE_PRICE or deck.size() <= MIN_DECK_SIZE
- upgrade_button.disabled = shop_upgraded or gold < SHOP_UPGRADE_PRICE or deck.is_empty() or str(deck[0]).ends_with("+")
+ upgrade_button.disabled = shop_upgraded or gold < SHOP_UPGRADE_PRICE or deck.is_empty() or not can_upgrade_card(str(deck[0]))
  selection.item_selected.connect(func(index: int):
-  upgrade_button.disabled = shop_upgraded or gold < SHOP_UPGRADE_PRICE or str(deck[index]).ends_with("+")
+  upgrade_button.disabled = shop_upgraded or gold < SHOP_UPGRADE_PRICE or not can_upgrade_card(str(deck[index]))
  )
  centered(modal,"Uma remocao e uma melhoria por etapa.",Vector2(775,510),Vector2(410,35),17)
  centered(modal,shop_message,Vector2(100,580),Vector2(1080,35),18)
@@ -413,7 +429,7 @@ func shop_service(selection: OptionButton, upgrade: bool) -> void:
   return
  var id: String = deck[index]
  if upgrade:
-  if shop_upgraded or gold < SHOP_UPGRADE_PRICE or id.ends_with("+"):
+  if shop_upgraded or gold < SHOP_UPGRADE_PRICE or not can_upgrade_card(id):
    return
   gold -= SHOP_UPGRADE_PRICE
   deck[index] = id + "+"
@@ -427,6 +443,78 @@ func shop_service(selection: OptionButton, upgrade: bool) -> void:
   shop_removed = true
   shop_message = "Carta removida: " + str(card_data(id)["name"])
  show_shop()
+
+# Eventos consomem uma etapa, mesmo quando a oferta e recusada.
+func open_event() -> void:
+ if phase != "route" or stage >= 3 or route_history.size() != stage + 1:
+  return
+ if route_rows[stage][route_history[stage]] != "event":
+  return
+ phase = "event"
+ var pool: Array = EVENTS.keys()
+ active_event = pool[rng.randi_range(0,pool.size()-1)]
+ var data: Dictionary = EVENTS[active_event]
+ panel(data["name"], "Vida %d/%d   |   Ouro %d" % [hp,max_hp,gold])
+ var story: Label = centered(modal,data["story"],Vector2(160,245),Vector2(960,65),23)
+ story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ story.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ var accept: Button = button(modal,data["choice"],Vector2(180,345),Vector2(920,76),resolve_event.bind(true))
+ if active_event == "fountain" and gold < 15:
+  accept.disabled = true
+  centered(modal,"Ouro insuficiente.",Vector2(100,425),Vector2(1080,35),18)
+ if active_event == "altar" and relics.size() >= RELICS.size():
+  accept.disabled = true
+  centered(modal,"Voce ja possui todas as reliquias.",Vector2(100,425),Vector2(1080,35),18)
+ button(modal,"Seguir sem aceitar",Vector2(380,485),Vector2(520,65),resolve_event.bind(false))
+ queue_redraw()
+
+func resolve_event(accept: bool) -> void:
+ if phase != "event" or not EVENTS.has(active_event):
+  return
+ if accept and active_event == "fountain" and gold < 15:
+  return
+ if accept and active_event == "altar" and relics.size() >= RELICS.size():
+  return
+ # Bloqueia chamadas repetidas antes de aplicar qualquer efeito.
+ phase = "event_result"
+ var result: String = "Voce seguiu em frente sem aceitar a oferta."
+ if accept:
+  match active_event:
+   "chest":
+    hp = maxi(0,hp-8)
+    gold += 30
+    result = "Os espinhos feriram voce. O bau continha 30 ouro."
+   "fountain":
+    gold -= 15
+    var healed: int = mini(18,max_hp-hp)
+    hp += healed
+    result = "A fonte recuperou %d HP." % healed
+   "altar":
+    var acquired: String = grant_elite_relic()
+    deck.append("curse")
+    result = "Reliquia obtida: %s. Uma Maldicao entrou no baralho." % RELICS[acquired]["name"]
+   "gamble":
+    if rng.randi_range(0,1) == 0:
+     gold += 25
+     result = "Voce venceu a aposta e recebeu 25 ouro."
+    else:
+     hp = maxi(0,hp-10)
+     result = "Voce perdeu a aposta e sofreu 10 de dano."
+ active_event = ""
+ if hp <= 0:
+  finish_run(false)
+  return
+ stage += 1
+ panel("Resultado do evento","Vida %d/%d   |   Ouro %d   |   Baralho: %d cartas" % [hp,max_hp,gold,deck.size()])
+ var outcome: Label = centered(modal,result,Vector2(160,265),Vector2(960,115),25,GOLD)
+ outcome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ outcome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ button(modal,"Continuar expedicao",Vector2(380,465),Vector2(520,65),finish_event)
+ queue_redraw()
+
+func finish_event() -> void:
+ if phase == "event_result":
+  show_route()
 
 func rest() -> void:
  hp = mini(max_hp,hp+12)
@@ -595,8 +683,8 @@ func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disab
  b.position = pos
  b.size = Vector2(132,222)
  b.flat = true
- b.disabled = disabled
- b.tooltip_text = "%s (%d energia)\n%s" % [data.name,data.cost,data.desc]
+ b.disabled = disabled or data.kind == "curse"
+ b.tooltip_text = "%s\n%s" % [data.name,data.desc] if data.kind == "curse" else "%s (%d energia)\n%s" % [data.name,data.cost,data.desc]
  b.pressed.connect(callback)
  parent.add_child(b)
  var tex = TextureRect.new()
@@ -613,7 +701,10 @@ func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disab
  bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
  b.add_child(bg)
  var art = TextureRect.new()
- art.texture = load("res://assets/cards/portrait_" + base_card_id(id) + ".png")
+ var portrait_id: String = "poison" if data.kind == "curse" else base_card_id(id)
+ art.texture = load("res://assets/cards/portrait_" + portrait_id + ".png")
+ if data.kind == "curse":
+  art.modulate = Color("aa8cb8")
  art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
  art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
  art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -626,7 +717,7 @@ func make_card(parent: Node, id: String, pos: Vector2, callback: Callable, disab
  var desc = centered(b,data.desc,Vector2(13,133),Vector2(106,73),14,Color("20222a"))
  desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
- var cost = centered(b,str(data.cost),Vector2(1,1),Vector2(25,25),18,Color.WHITE)
+ var cost = centered(b,"X" if data.kind == "curse" else str(data.cost),Vector2(1,1),Vector2(25,25),18,Color.WHITE)
  cost.add_theme_color_override("font_outline_color",Color("222b40"))
  cost.add_theme_constant_override("outline_size",6)
  if disabled:
@@ -682,7 +773,7 @@ func play_card(index: int) -> void:
   return
  var id: String = hand[index]
  var d: Dictionary = card_data(id)
- if d.cost > energy:
+ if d.kind == "curse" or d.cost > energy:
   return
  busy = true
  energy -= d.cost
