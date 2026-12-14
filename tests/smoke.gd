@@ -65,6 +65,28 @@ func run() -> void:
   await process_frame
   check(game.phase=="combat" and game.hand.size()==5 and game.hp==game.max_hp,"combate inicial "+hero)
   check(game.valid_checkpoint(game.read_checkpoint()),"checkpoint de combate "+hero)
+  var stable: Dictionary = game.read_checkpoint()
+  if stable.is_empty():
+   quit(1)
+   return
+  var invalid: Dictionary = stable.duplicate(true)
+  invalid["hand"].append("card_inexistente")
+  check(not game.valid_checkpoint(invalid),"rejeitar carta invalida "+hero)
+  invalid = stable.duplicate(true)
+  invalid["phase"] = "event_result"
+  invalid["stage"] = 1
+  invalid["event_outcome"] = "Resultado invalido"
+  check(not game.valid_checkpoint(invalid),"rejeitar resultado fora de evento "+hero)
+  invalid = stable.duplicate(true)
+  invalid["phase"] = "reward"
+  invalid["stage"] = 1
+  invalid["reward_options"] = ["heavy","heavy","heavy"]
+  check(not game.valid_checkpoint(invalid),"rejeitar recompensas duplicadas "+hero)
+  game.gold = -1
+  check(not game.save_checkpoint(),"impedir gravacao de estado invalido "+hero)
+  game.gold = stable.gold
+  check(game.read_checkpoint()==stable,"checkpoint anterior preservado "+hero)
+
   game.open_inspection("draw")
   check(not game.hud.visible and game.inspector.get_child_count()>0,"consulta bloqueia controles "+hero)
   game.handle_back()
