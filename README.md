@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.48
+# Card Rogue — 0.0.49
 
 RPG offline de cartas, em Godot 4.3 / GDScript, renderizador Compatibility, paisagem 1280x720. Somente o modo atual de campeoes e campanha permanece ativo. A expedicao antiga e seus scripts exclusivos foram removidos do repositorio; o historico permanece no Git.
 
@@ -78,3 +78,6 @@ Cinco capitulos e vinte duelos: as doze cenas anteriores permanecem, seguidas de
 
 ## 0.0.48 — Expansao tatica
 57 cartas (32 universais e 25 exclusivas). Quinze novas cartas: cinco universais e duas por campeao. Acoes de purificacao removem efeitos negativos por ordem de maior dano futuro, sem gastar energia quando nao ha efeito; recarga de mana respeita a capacidade. Ataques combinam penetracao, dano persistente, roubo de vida ou tres golpes. IA simula recarga e purificacao e estima somente o dano adicional de efeitos ja ativos. Os oito encontros dos capitulos IV e V utilizam novas especialidades compativeis com sua classe. Baralhos iniciais, precos por raridade, salvamentos, campanha linear, controles PC/Android e regras de uma acao/ataque por turno preservados. Novas cartas compraveis na loja; efeitos e retratos reutilizam recursos existentes. Verificacao estrutural: 57 cartas, cinco baralhos iniciais e 24 variantes avancadas. Testes GDScript adicionados; execucao e balanceamento em Godot/Android ainda pendentes.
+
+## 0.0.49 — Cidade dos espelhos e mosteiro das cinzas
+28 duelos em sete capitulos, com oito novos encontros, dois chefes e quatro minichefes. Poderes anunciados antes da luta para os sete chefes e quatro minichefes: uma unica ativacao no inicio do turno inimigo com HP <= 50%, depois dos pulsos de dano e da recuperacao normal; purificacao espera efeito negativo ativo. Foco, energia, cura e purificacao nao concedem ataque extra, nao ultrapassam limites e nao ressuscitam derrotados. A interface mostra poder pronto/usado e animacao de ativacao. Primeira conclusao dos capitulos VI e VII concede Purificacao e Reserva de mana respectivamente, ou ouro se no limite de copias; checkpoint e recompensa atomicos. Salvamentos v7 preservados, quem terminou os 20 duelos continua no 21. Arte e baralhos base reutilizados com especialidades; nao ha novos binarios. Conferencia estrutural dos 28 encontros em niveis 1, 5 e 25 (84 variantes) realizada por simulacao das substituicoes; testes GDScript adicionados, execucao e balanceamento no Godot/Android pendentes.
