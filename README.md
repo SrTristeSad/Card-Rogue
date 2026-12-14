@@ -175,3 +175,7 @@ As 16 cartas de combo existentes passam a ser aberturas de um golpe, com custo r
 ## 0.0.72 — Fusão de duas cartas
 
 Combos exigem uma carta de combo e um material compatível da mão. Seleção e prévia antes de confirmar; ambos os custos são pagos, ambas as cartas descartadas e um ataque único resolvido. Dano combinado (+2 provisório), escola da abertura, efeitos numéricos somados, maior roubo de vida e efeitos negativos distintos conservados. Atributos e reações calculados uma vez. Receitas de três etapas viram alternativas de material. IA seleciona pares reais. HUD compacto baseado nas medições do teste anterior. IDs, coleção, baralhos e perfil v15 preservados. Validação da nova versão pendente.
+
+## 0.0.73 — Fusões de ataque, armadilha e ação
+
+12 receitas adicionais e a carta de ação Encantamento flamejante (121 cartas; 75 exclusivas). Pares específicos podem gerar ataque único, armadilha oculta com dois efeitos em um espaço, ou suporte imediato. Os materiais são consumidos juntos, mas cartas comuns continuam jogáveis individualmente. A categoria resultante determina o limite de ataque/ação/campo. Ações e armadilhas fundidas preservam os dois materiais no descarte ao resolver, expirar ou desarmar. IA planeja pares completos e a inspeção mostra a receita, custo e efeitos. Valores e duração provisórios; arte existente reutilizada. A 0.0.72 passou 3601 testes e layout 1280x720; execução da nova versão pendente.

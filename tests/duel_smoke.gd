@@ -42,6 +42,7 @@ func run() -> void:
  test_full_catalog_legality()
  test_combat_visual_routes()
  test_explicit_combos()
+ test_extra_fusions()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -95,10 +96,10 @@ func run() -> void:
     break
    var actor: int = game.active
    for action in range(10):
-    var choice: int = AI.choose(game.view_for(actor))
-    if choice<0:
+    var plan: Dictionary = AI.choose_plan(game.view_for(actor))
+    if int(plan.index)<0:
      break
-    if not game.play(actor,choice,AI.choose_partner(game.view_for(actor),choice)):
+    if not game.play(actor,int(plan.index),int(plan.partner)):
      check(false,"IA retornou jogada ilegal")
      break
     if game.winner!=-1:
@@ -429,7 +430,7 @@ func test_lab_ui() -> void:
   DirAccess.remove_absolute(path+".tmp")
 
 func test_new_cards() -> void:
- check(Catalog.DATA.size()==120 and Catalog.EXCLUSIVE.size()==75,"catalogo expandido")
+ check(Catalog.DATA.size()==121 and Catalog.EXCLUSIVE.size()==75,"catalogo expandido")
  for id in Catalog.DATA:
   check(Catalog.RARITY.has(id) and not Catalog.describe(Catalog.DATA[id]).is_empty(),"metadados e descricao "+id)
  var game = fixture()
@@ -579,8 +580,8 @@ func test_enemy_profiles() -> void:
     var game = DuelEngine.new()
     game.setup(Catalog.DECKS.warrior,encounter.deck,42,72,encounter.hp,{},encounter.attributes)
     game.end_turn(0)
-    var choice: int = AI.choose(game.view_for(1),encounter.style)
-    check(choice==-1 or game.invalid_reason(1,choice).is_empty(),"jogada legal do perfil "+id)
+    var plan: Dictionary = AI.choose_plan(game.view_for(1),encounter.style)
+    check(int(plan.index)==-1 or (game.fusion_reason(1,int(plan.index),int(plan.partner)).is_empty() if int(plan.partner)>=0 else game.invalid_reason(1,int(plan.index)).is_empty()),"jogada legal do perfil "+id)
  var game = fixture()
  game.sides[0].hand = ["guard","heavy","strike"]
  game.sides[0].energy = 3
@@ -1124,3 +1125,54 @@ func test_explicit_combos() -> void:
  check(not game.view_for(1).opponent.has("hand"),"IA sem mao inimiga")
  var toxic: Dictionary = Catalog.fuse_cards("toxic_combo","bleeding_cut")
  check(Catalog.attack_statuses(toxic).size()==2,"dois efeitos negativos distintos")
+
+func test_extra_fusions() -> void:
+ check(Catalog.EXTRA_FUSIONS.size()==12,"doze receitas adicionais")
+ for key in Catalog.EXTRA_FUSIONS:
+  var parts: PackedStringArray = str(key).split("+")
+  var card: Dictionary = Catalog.fuse_cards(parts[0],parts[1])
+  check(not card.is_empty() and card==Catalog.fuse_cards(parts[1],parts[0]) or (not card.is_empty() and card.name==Catalog.fuse_cards(parts[1],parts[0]).name),"receita simetrica "+key)
+  var duel = fixture()
+  duel.sides[0].hand = [parts[0],parts[1]]
+  duel.sides[0].energy = 9
+  duel.sides[0].hp = 40
+  check(duel.fusion_reason(0,0,1).is_empty() and duel.play(0,0,1) and duel.sides[0].hand.is_empty(),"receita executavel "+key)
+  if card.type=="reaction":
+   check(duel.sides[0].field.size()==1 and duel.sides[0].discard.is_empty(),"armadilha ocupa um espaco "+key)
+  else:
+   check(duel.sides[0].discard.size()==2,"dois materiais descartados "+key)
+ var game = fixture()
+ game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].energy = 3
+ check(game.play(0,0,1) and game.sides[0].energy==0,"prepara defesa vingativa")
+ check(game.events[-1].type=="prepared" and not game.events[-1].has("material") and not game.view_for(1).opponent.has("field"),"fusao de armadilha permanece oculta")
+ game.end_turn(0)
+ game.sides[1].hand = ["heavy"]
+ check(game.play(1,0) and game.sides[0].hp==67 and game.sides[1].hp==63,"bloqueia oito e contra-ataca nove")
+ check(game.sides[0].field.is_empty() and game.sides[0].discard.has("guard") and game.sides[0].discard.has("riposte"),"dois materiais no descarte apos ativar")
+ game = fixture()
+ game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].energy = 3
+ check(game.play(0,0,1),"armadilha para expirar")
+ game.end_turn(0)
+ game.end_turn(1)
+ check(game.sides[0].field.is_empty() and game.sides[0].discard.size()==2,"expiracao conserva materiais")
+ game = fixture()
+ game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].energy = 3
+ check(game.play(0,0,1),"armadilha para desarmar")
+ game.end_turn(0)
+ game.sides[1].hand = ["action_disarm"]
+ check(game.play(1,0) and game.sides[0].discard.size()==2 and game.sides[0].field.is_empty(),"desarme conserva materiais")
+ game = fixture()
+ game.sides[0].hand = ["flame_enchantment","heavy"]
+ game.sides[0].energy = 3
+ check(game.play(0,0,1) and game.sides[1].hp==54 and game.sides[1].statuses.has("burn") and game.sides[0].attacked,"espada flamejante")
+ game = fixture()
+ game.sides[0].hand = ["action_heal","action_mana"]
+ game.sides[0].hp = 40
+ check(game.play(0,0,1) and game.sides[0].hp==45 and game.sides[0].energy==3 and game.sides[0].action_used and not game.sides[0].attacked,"suporte cura e recarrega")
+ game = fixture()
+ game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].field = [{"id":"guard","remaining":1},{"id":"guard","remaining":1},{"id":"guard","remaining":1}]
+ check(not game.play(0,0,1) and game.sides[0].hand.size()==2,"limite de armadilhas protege fusao")

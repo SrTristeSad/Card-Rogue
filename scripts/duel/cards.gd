@@ -121,13 +121,14 @@ const DATA = {
  "renegade_last_blood":{"name":"Sangue da última hora","type":"reaction","level":2,"cost":2,"duration":0,"trigger":"low_hp","effect":"energy","value":5},
  "renegade_void_reap":{"name":"Ceifa do vazio","type":"combo","level":3,"cost":3,"hits":[9],"school":"magic","lifesteal":50,"status_bonus":5,"combo_parts":["arcane","siphon","fire","renegade_reap","renegade_fangs"]},
  "watchful_guard":{"name":"Vigília","type":"reaction","level":2,"cost":1,"duration":1,"trigger":"heavy","effect":"weaken","value":8},
- "restoring_ritual":{"name":"Ritual de cura","type":"action","level":2,"cost":3,"effect":"heal","value":17}
+ "restoring_ritual":{"name":"Ritual de cura","type":"action","level":2,"cost":3,"effect":"heal","value":17},
+ "flame_enchantment":{"name":"Encantamento flamejante","type":"action","level":2,"cost":1,"effect":"focus","value":3}
 }
 
 
 const STATUS_NAMES = {"burn":"Queimadura","poison":"Veneno","bleed":"Sangramento"}
 const DECK_SIZE = 20
-const RARITY = {"strike":"common","heavy":"common","arcane":"common","fire":"common","guard":"common","double_cut":"rare","arcane_combo":"rare","riposte":"uncommon","dodge":"uncommon","ward":"uncommon","ambush":"rare","renewal":"uncommon","vengeance":"legendary","precision_cut":"uncommon","arcane_barrage":"epic","iron_guard":"rare","hunter_snare":"rare","blood_oath":"epic","samurai_flurry":"epic","warrior_bastion":"epic","last_stand":"legendary","shield_break":"rare","mana_echo":"uncommon","light_trap":"uncommon","physical_ward":"uncommon","siphon":"rare","warrior_crush":"rare","warrior_parry":"rare","mage_surge":"rare","mage_seal":"rare","renegade_fangs":"rare","renegade_hunger":"epic","hunter_arrow":"uncommon","hunter_disarm":"rare","samurai_edge":"rare","samurai_patience":"rare","action_heal":"common","action_draw":"common","action_focus":"common","burning_bolt":"uncommon","venom_dart":"uncommon","bleeding_cut":"uncommon","action_cleanse":"uncommon","action_mana":"uncommon","action_mend":"uncommon","ember_cut":"rare","toxic_combo":"rare","warrior_rally":"rare","warrior_breaker":"epic","mage_purify":"rare","mage_emberstorm":"epic","renegade_ritual":"rare","renegade_reap":"epic","hunter_antidote":"rare","hunter_venom":"rare","samurai_meditation":"rare","samurai_tri_cut":"epic","action_disarm":"rare","soften_blow":"uncommon","combo_breaker":"rare","magic_rebound":"rare","emergency_guard":"rare","warrior_wall":"epic","warrior_deflect":"rare","mage_nullify":"rare","mage_unbind":"epic","renegade_reflex":"rare","renegade_resolve":"epic","hunter_tripwire":"rare","hunter_discover":"rare","samurai_flow":"rare","samurai_return":"epic","warrior_hammerfall":"rare","warrior_second_wind":"rare","mage_frost_seal":"rare","mage_astral_reading":"rare","hunter_crippling_shot":"rare","hunter_reserve":"rare","samurai_crosscut":"epic","samurai_stillness":"rare","renegade_bloodbrand":"epic","renegade_dark_bargain":"rare","quick_study":"uncommon","silent_guard":"rare","warrior_execution":"rare","warrior_rend_guard":"rare","mage_channel":"rare","mage_affliction":"rare","hunter_finish":"rare","hunter_opportunist":"rare","samurai_breath":"rare","samurai_sever":"rare","renegade_sacrifice":"rare","renegade_regeneration":"rare","field_regeneration":"uncommon","desperate_reserve":"uncommon","warrior_iron_finish":"rare","warrior_hold_line":"rare","mage_arcane_harvest":"rare","mage_ward_cleanse":"rare","hunter_stalking_arrow":"rare","hunter_bitter_trap":"rare","samurai_last_edge":"rare","samurai_quiet_step":"rare","renegade_blood_return":"rare","renegade_flesh_bargain":"rare","field_salve":"uncommon","open_path":"uncommon","warrior_crown_bastion":"epic","warrior_iron_march":"rare","mage_shattered_prism":"epic","mage_restoring_seal":"rare","hunter_dawn_arrow":"rare","hunter_venom_ambush":"epic","samurai_steel_discipline":"rare","samurai_echo_blade":"epic","renegade_last_blood":"rare","renegade_void_reap":"epic","watchful_guard":"uncommon","restoring_ritual":"rare"}
+const RARITY = {"strike":"common","heavy":"common","arcane":"common","fire":"common","guard":"common","double_cut":"rare","arcane_combo":"rare","riposte":"uncommon","dodge":"uncommon","ward":"uncommon","ambush":"rare","renewal":"uncommon","vengeance":"legendary","precision_cut":"uncommon","arcane_barrage":"epic","iron_guard":"rare","hunter_snare":"rare","blood_oath":"epic","samurai_flurry":"epic","warrior_bastion":"epic","last_stand":"legendary","shield_break":"rare","mana_echo":"uncommon","light_trap":"uncommon","physical_ward":"uncommon","siphon":"rare","warrior_crush":"rare","warrior_parry":"rare","mage_surge":"rare","mage_seal":"rare","renegade_fangs":"rare","renegade_hunger":"epic","hunter_arrow":"uncommon","hunter_disarm":"rare","samurai_edge":"rare","samurai_patience":"rare","action_heal":"common","action_draw":"common","action_focus":"common","burning_bolt":"uncommon","venom_dart":"uncommon","bleeding_cut":"uncommon","action_cleanse":"uncommon","action_mana":"uncommon","action_mend":"uncommon","ember_cut":"rare","toxic_combo":"rare","warrior_rally":"rare","warrior_breaker":"epic","mage_purify":"rare","mage_emberstorm":"epic","renegade_ritual":"rare","renegade_reap":"epic","hunter_antidote":"rare","hunter_venom":"rare","samurai_meditation":"rare","samurai_tri_cut":"epic","action_disarm":"rare","soften_blow":"uncommon","combo_breaker":"rare","magic_rebound":"rare","emergency_guard":"rare","warrior_wall":"epic","warrior_deflect":"rare","mage_nullify":"rare","mage_unbind":"epic","renegade_reflex":"rare","renegade_resolve":"epic","hunter_tripwire":"rare","hunter_discover":"rare","samurai_flow":"rare","samurai_return":"epic","warrior_hammerfall":"rare","warrior_second_wind":"rare","mage_frost_seal":"rare","mage_astral_reading":"rare","hunter_crippling_shot":"rare","hunter_reserve":"rare","samurai_crosscut":"epic","samurai_stillness":"rare","renegade_bloodbrand":"epic","renegade_dark_bargain":"rare","quick_study":"uncommon","silent_guard":"rare","warrior_execution":"rare","warrior_rend_guard":"rare","mage_channel":"rare","mage_affliction":"rare","hunter_finish":"rare","hunter_opportunist":"rare","samurai_breath":"rare","samurai_sever":"rare","renegade_sacrifice":"rare","renegade_regeneration":"rare","field_regeneration":"uncommon","desperate_reserve":"uncommon","warrior_iron_finish":"rare","warrior_hold_line":"rare","mage_arcane_harvest":"rare","mage_ward_cleanse":"rare","hunter_stalking_arrow":"rare","hunter_bitter_trap":"rare","samurai_last_edge":"rare","samurai_quiet_step":"rare","renegade_blood_return":"rare","renegade_flesh_bargain":"rare","field_salve":"uncommon","open_path":"uncommon","warrior_crown_bastion":"epic","warrior_iron_march":"rare","mage_shattered_prism":"epic","mage_restoring_seal":"rare","hunter_dawn_arrow":"rare","hunter_venom_ambush":"epic","samurai_steel_discipline":"rare","samurai_echo_blade":"epic","renegade_last_blood":"rare","renegade_void_reap":"epic","watchful_guard":"uncommon","restoring_ritual":"rare","flame_enchantment":"uncommon"}
 const EXCLUSIVE = {"arcane_barrage":"mage","hunter_snare":"hunter","blood_oath":"renegade","samurai_flurry":"samurai","warrior_bastion":"warrior","warrior_crush":"warrior","warrior_parry":"warrior","mage_surge":"mage","mage_seal":"mage","renegade_fangs":"renegade","renegade_hunger":"renegade","hunter_arrow":"hunter","hunter_disarm":"hunter","samurai_edge":"samurai","samurai_patience":"samurai","warrior_rally":"warrior","warrior_breaker":"warrior","mage_purify":"mage","mage_emberstorm":"mage","renegade_ritual":"renegade","renegade_reap":"renegade","hunter_antidote":"hunter","hunter_venom":"hunter","samurai_meditation":"samurai","samurai_tri_cut":"samurai","warrior_wall":"warrior","warrior_deflect":"warrior","mage_nullify":"mage","mage_unbind":"mage","renegade_reflex":"renegade","renegade_resolve":"renegade","hunter_tripwire":"hunter","hunter_discover":"hunter","samurai_flow":"samurai","samurai_return":"samurai","warrior_hammerfall":"warrior","warrior_second_wind":"warrior","mage_frost_seal":"mage","mage_astral_reading":"mage","hunter_crippling_shot":"hunter","hunter_reserve":"hunter","samurai_crosscut":"samurai","samurai_stillness":"samurai","renegade_bloodbrand":"renegade","renegade_dark_bargain":"renegade","warrior_execution":"warrior","warrior_rend_guard":"warrior","mage_channel":"mage","mage_affliction":"mage","hunter_finish":"hunter","hunter_opportunist":"hunter","samurai_breath":"samurai","samurai_sever":"samurai","renegade_sacrifice":"renegade","renegade_regeneration":"renegade","warrior_iron_finish":"warrior","warrior_hold_line":"warrior","mage_arcane_harvest":"mage","mage_ward_cleanse":"mage","hunter_stalking_arrow":"hunter","hunter_bitter_trap":"hunter","samurai_last_edge":"samurai","samurai_quiet_step":"samurai","renegade_blood_return":"renegade","renegade_flesh_bargain":"renegade","warrior_crown_bastion":"warrior","warrior_iron_march":"warrior","mage_shattered_prism":"mage","mage_restoring_seal":"mage","hunter_dawn_arrow":"hunter","hunter_venom_ambush":"hunter","samurai_steel_discipline":"samurai","samurai_echo_blade":"samurai","renegade_last_blood":"renegade","renegade_void_reap":"renegade"}
 const PRICES = {"common":100,"uncommon":250,"rare":500,"epic":1000,"legendary":2500}
 const COPY_LIMITS = {"common":3,"uncommon":3,"rare":2,"epic":2,"legendary":1}
@@ -170,16 +171,41 @@ static func is_offensive(card: Dictionary) -> bool:
  return card.type=="attack" or card.type=="combo"
 
 const FUSION_BONUS = 2
+# Receitas adicionais sao simetricas. Os IDs de origem continuam nas maos,
+# nos montes e no descarte; o resultado nao entra na colecao.
+const EXTRA_FUSIONS = {"strike+heavy":{"name":"Investida cortante","type":"combo","hits":[22],"school":"physical"},"action_focus+heavy":{"name":"Investida concentrada","type":"combo","hits":[19],"school":"physical"},"action_focus+fire":{"name":"Chama concentrada","type":"combo","hits":[24],"school":"magic"},"flame_enchantment+heavy":{"name":"Espada flamejante","type":"combo","hits":[18],"school":"physical","status":"burn","tick_damage":4,"ticks":2},"guard+riposte":{"name":"Defesa vingativa","type":"reaction","trigger":"attack","duration":1,"effect":"shield","value":8,"fusion_effects":[{"effect":"shield","value":8},{"effect":"counter","value":9}]},"guard+renewal":{"name":"Guarda restauradora","type":"reaction","trigger":"attack","duration":1,"effect":"shield","value":8,"fusion_effects":[{"effect":"shield","value":8},{"effect":"heal","value":8}]},"ward+mana_echo":{"name":"Barreira absorvente","type":"reaction","trigger":"magic","duration":2,"effect":"shield","value":16,"fusion_effects":[{"effect":"shield","value":16},{"effect":"energy","value":3}]},"action_heal+guard":{"name":"Guarda medicinal","type":"reaction","trigger":"attack","duration":1,"effect":"shield","value":8,"fusion_effects":[{"effect":"shield","value":8},{"effect":"heal","value":5}]},"action_mana+ward":{"name":"Barreira de reserva","type":"reaction","trigger":"magic","duration":3,"effect":"shield","value":16,"fusion_effects":[{"effect":"shield","value":16},{"effect":"energy","value":2}]},"action_heal+action_mana":{"name":"Revigoramento","type":"action","effect":"heal","value":5,"fusion_effects":[{"effect":"heal","value":5},{"effect":"energy","value":2}]},"action_heal+action_mend":{"name":"Tratamento intensivo","type":"action","effect":"heal","value":16,"fusion_effects":[{"effect":"heal","value":16}]},"action_draw+action_focus":{"name":"Preparacao concentrada","type":"action","effect":"draw","value":2,"fusion_effects":[{"effect":"draw","value":2},{"effect":"focus","value":4}]}}
+
+static func extra_recipe(first: String,second: String) -> Dictionary:
+ return EXTRA_FUSIONS.get(first+"+"+second,EXTRA_FUSIONS.get(second+"+"+first,{}))
+
+static func can_fuse(first: String,second: String) -> bool:
+ if not DATA.has(first) or not DATA.has(second):
+  return false
+ return not extra_recipe(first,second).is_empty() or (DATA[first].type=="combo" and second in DATA[first].combo_parts)
+
+static func extra_recipe_text(id: String) -> String:
+ var names: Array[String] = []
+ for key in EXTRA_FUSIONS:
+  var parts: PackedStringArray = str(key).split("+")
+  if id in parts:
+   var other: String = parts[1] if parts[0]==id else parts[0]
+   names.append(str(DATA[other].name)+" = "+str(EXTRA_FUSIONS[key].name))
+ return " / ".join(names)
+
+static func effect_list(card: Dictionary) -> Array:
+ return card.get("fusion_effects",[card])
+
+static func field_card(entry: Dictionary) -> Dictionary:
+ var material: String = str(entry.get("material",""))
+ return DATA[entry.id].duplicate(true) if material.is_empty() else fuse_cards(str(entry.id),material)
 
 static func combo_partners(hand: Array,index: int,energy: int = -1) -> Array:
  var result: Array = []
  if index<0 or index>=hand.size():
   return result
  var starter: Dictionary = DATA[hand[index]]
- if starter.type!="combo":
-  return result
  for i in range(hand.size()):
-  if i!=index and hand[i] in starter.combo_parts:
+  if i!=index and can_fuse(str(hand[index]),str(hand[i])):
    if energy<0 or int(starter.cost)+int(DATA[hand[i]].cost)<=energy:
     result.append(i)
  return result
@@ -203,6 +229,13 @@ static func fuse_cards(starter_id: String,material_id: String) -> Dictionary:
   return {}
  var starter: Dictionary = DATA[starter_id]
  var material: Dictionary = DATA[material_id]
+ var recipe: Dictionary = extra_recipe(starter_id,material_id)
+ if not recipe.is_empty():
+  var fused: Dictionary = recipe.duplicate(true)
+  fused.cost = int(starter.cost)+int(material.cost)
+  fused.level = maxi(int(starter.level),int(material.level))
+  fused.fusion_material = material_id
+  return fused
  if starter.type!="combo" or material_id not in starter.combo_parts:
   return {}
  var result: Dictionary = starter.duplicate(true)
@@ -231,6 +264,13 @@ static func fuse_cards(starter_id: String,material_id: String) -> Dictionary:
  return result
 
 static func effect_text(card: Dictionary) -> String:
+ if card.has("fusion_effects"):
+  var labels: Array[String] = []
+  for item in card.fusion_effects:
+   var single: Dictionary = item.duplicate()
+   single.type = card.type
+   labels.append(effect_text(single))
+  return " + ".join(labels)
  if card.type=="action":
   var action_labels: Dictionary = {"heal":"Cura","draw":"Compra cartas","focus":"Proximo ataque +","cleanse":"Remove efeitos negativos","energy":"Recupera energia","dispel":"Descarta reacoes inimigas"}
   if card.effect=="regen":
@@ -272,7 +312,7 @@ static func describe(card: Dictionary) -> String:
   var duration: String = "ate ativar" if int(card.duration)==0 else "%d turno(s)" % int(card.duration)
   if card.effect=="weaken":
    result += " (total do ataque, antes do bloqueio)"
-  return result+" | "+str(triggers[card.trigger])+" | "+duration
+  return result+" | "+str(triggers[card.trigger])+" | "+duration+(" | 1 espaco, 2 cartas" if card.has("fusion_material") else "")
  result += " | "+("Magico" if card.school=="magic" else "Fisico")
  if int(card.get("pierce",0))>0:
   result += " | Ignora ate %d de bloqueio" % int(card.pierce)

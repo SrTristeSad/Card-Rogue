@@ -441,7 +441,7 @@ func render() -> void:
  root.add_child(hand_header)
  var available: int = 0
  for i in range(own.hand.size()):
-  if not own.attacked and not Catalog.combo_partners(own.hand,i,int(own.energy)).is_empty():
+  if not game.fusion_partners(0,i).is_empty():
    available += 1
  var hand_label: Label = inline_line(hand_header,"CARTAS %d/7 | %d fusao(oes) disponivel(is)" % [own.hand.size(),available],14,true)
  hand_label.modulate = Color("f0d39b") if available>0 else Color("b3bacb")
@@ -539,7 +539,7 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
    if occupied:
     if side==0:
      var entry: Dictionary = own.field[i]
-     value = "%s | %s" % [Catalog.DATA[entry.id].name,"Ate ativar" if int(entry.remaining)==0 else "%d turno(s)" % int(entry.remaining)]
+     value = "%s | %s" % [Catalog.field_card(entry).name,"Ate ativar" if int(entry.remaining)==0 else "%d turno(s)" % int(entry.remaining)]
     else:
      value = "? | Oculta"
    var slot_label: Label = inline_line(slot,value,12,true)
@@ -572,6 +572,8 @@ func compact_effect(id: String) -> String:
  var value: String = Catalog.effect_text(c)
  if c.type=="combo":
   value += "\nEscolha 1 material"
+ elif not Catalog.extra_recipe_text(id).is_empty():
+  value += "\nPode fundir"
  if c.has("status"):
   value += "\n%s %dx%d" % [Catalog.STATUS_NAMES[c.status],c.tick_damage,c.ticks]
  if c.has("pierce"):
@@ -583,14 +585,15 @@ func compact_effect(id: String) -> String:
 func add_hand_card(parent: Node,index: int,id: String) -> void:
  var c: Dictionary = game.effective_card(0,id)
  var why: String = game.invalid_reason(0,index)
+ var can_fuse: bool = not game.fusion_partners(0,index).is_empty()
  var tile = Button.new()
  tile.custom_minimum_size = HAND_CARD_SIZE
  tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
  tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
  tile.disabled = playback_busy
  tile.tooltip_text = Catalog.describe(c) if why.is_empty() else why
- var edge: Color = Color("f0d39b") if c.type=="combo" and why.is_empty() else card_type_color(c)
- tile.add_theme_stylebox_override("normal",card_style(Color("252e3d") if why.is_empty() else Color("1c222d"),edge))
+ var edge: Color = Color("f0d39b") if can_fuse else card_type_color(c)
+ tile.add_theme_stylebox_override("normal",card_style(Color("252e3d") if why.is_empty() or can_fuse else Color("1c222d"),edge))
  tile.add_theme_stylebox_override("hover",card_style(Color("344456"),edge.lightened(0.25)))
  tile.add_theme_stylebox_override("pressed",card_style(Color("18212c"),edge))
  tile.add_theme_stylebox_override("disabled",card_style(Color("1c222d"),Color("596473")))
@@ -618,9 +621,9 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  effect.max_lines_visible = 3
  effect.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
  effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
- var footer: Label = inline_line(content,("COMBINAR 2 CARTAS" if c.type=="combo" else "TOQUE PARA USAR") if why.is_empty() else "BLOQUEADA | VER",11,true)
+ var footer: Label = inline_line(content,("FUSAO DISPONIVEL" if can_fuse else ("TOQUE PARA USAR" if why.is_empty() else "BLOQUEADA | VER")),11,true)
  footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- footer.modulate = Color("8fd7b3") if why.is_empty() else Color("aab1bf")
+ footer.modulate = Color("f0d39b") if can_fuse else (Color("8fd7b3") if why.is_empty() else Color("aab1bf"))
  ignore_card_children(inset)
 
 func ignore_card_children(node: Node) -> void:
@@ -692,34 +695,37 @@ func show_card_preview(index: int,id: String) -> void:
  line(content,"%s | Nivel %d | Custo %d energia" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost],22)
  add_card_art(content,id,92)
  line(content,description(id),22)
+ var recipe_text: String = Catalog.extra_recipe_text(id)
+ if not recipe_text.is_empty():
+  line(content,"Receitas: "+recipe_text,17).modulate = Color("f0d39b")
  if c.type=="reaction":
-  line(content,"Reacao preparada: ocupa 1 dos 3 espacos e paga energia agora.",18)
+  line(content,"Reacao preparada: ocupa 1 dos 3 espacos.",18)
  elif c.type=="action":
-  line(content,"Acao imediata: nao consome o ataque. Uma acao por turno.",18)
+  line(content,"Acao imediata: nao consome o ataque. Uma por turno.",18)
  elif c.type=="combo":
-  line(content,"Escolha a segunda carta da mao. Nada e gasto ate confirmar.",18)
-  var partners: Array = Catalog.combo_partners(game.sides[0].hand,index)
-  if partners.is_empty():
-   line(content,"Nenhum material compativel na mao.",18)
+  line(content,"Esta carta exige material.",18)
+ var partners: Array = Catalog.combo_partners(game.sides[0].hand,index)
+ if c.type=="combo" and partners.is_empty():
+  line(content,"Nenhum material compativel na mao.",18)
+ if not partners.is_empty():
+  line(content,"FUSAO: selecione uma segunda carta",18).modulate = Color("f0d39b")
   for partner in partners:
    var material: Dictionary = Catalog.DATA[game.sides[0].hand[partner]]
    var combined: Dictionary = game.fusion_card(0,index,int(partner))
-   var choice: Button = action(content,"%s | Fusao: %d EN, %d dano" % [material.name,combined.cost,combined.hits[0]],select_fusion_material.bind(int(partner)),not game.fusion_reason(0,index,int(partner)).is_empty())
-   choice.tooltip_text = Catalog.describe(material)
+   var choice: Button = action(content,"%s | %s | %d EN" % [material.name,combined.name,combined.cost],select_fusion_material.bind(int(partner)),not game.fusion_reason(0,index,int(partner)).is_empty())
+   choice.tooltip_text = Catalog.describe(combined)
   fusion_summary = line(content,"Resultado: selecione um material.",18)
   fusion_summary.modulate = Color("f0d39b")
- else:
-  line(content,"Usa o ataque do turno.",18)
  var why: String = game.invalid_reason(0,index)
  if not why.is_empty():
   line(content,why,18)
  var buttons = HBoxContainer.new()
  shell.add_child(buttons)
- if c.type=="combo":
-  fusion_confirm = action(buttons,"Confirmar fusao",confirm_preview.bind(index,id),true)
+ if c.type!="combo":
+  action(buttons,"Usar so esta carta",confirm_preview.bind(index,id,0),not why.is_empty()).custom_minimum_size.y = 60
+ if c.type=="combo" or not partners.is_empty():
+  fusion_confirm = action(buttons,"Confirmar fusao",confirm_preview.bind(index,id,1),true)
   fusion_confirm.custom_minimum_size.y = 60
- else:
-  action(buttons,"Preparar reacao" if c.type=="reaction" else ("Usar acao" if c.type=="action" else "Confirmar ataque"),confirm_preview.bind(index,id),not why.is_empty()).custom_minimum_size.y = 60
  var cancel_button: Button = action(buttons,"Cancelar",close_preview)
  cancel_button.custom_minimum_size.y = 60
  cancel_button.grab_focus()
@@ -734,14 +740,17 @@ func select_fusion_material(partner: int) -> void:
  fusion_confirm.text = "Fundir | %d EN" % int(card.cost)
  fusion_confirm.disabled = false
 
-func confirm_preview(index: int,id: String) -> void:
- if screen_mode!="combat" or not is_instance_valid(card_preview) or preview_index!=index or preview_id!=id or playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id or not game.invalid_reason(0,index).is_empty():
+func confirm_preview(index: int,id: String,mode: int = -1) -> void:
+ if screen_mode!="combat" or not is_instance_valid(card_preview) or preview_index!=index or preview_id!=id or playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id:
   return
  var partner: int = preview_partner
- if Catalog.DATA[id].type=="combo":
+ var fused: bool = Catalog.DATA[id].type=="combo" or mode==1 or (mode==-1 and partner>=0)
+ if fused:
   if not game.fusion_reason(0,index,partner).is_empty() or str(game.sides[0].hand[partner])!=preview_partner_id:
    return
  else:
+  if not game.invalid_reason(0,index).is_empty():
+   return
   partner = -1
  close_preview()
  play_card(index,partner)
@@ -897,11 +906,13 @@ func playback_events() -> void:
     play_sfx("prepare")
     await pause_visual(0.20)
    "action":
-    var action_card: Dictionary = Catalog.DATA[event.id]
+    var material: String = str(event.get("material",""))
+    var action_card: Dictionary = Catalog.DATA[event.id] if material.is_empty() else Catalog.fuse_cards(str(event.id),material)
     show_message(who+" usou "+str(action_card.name))
-    await reveal_public_card(str(event.id),side)
-    if action_card.effect=="focus" or action_card.effect=="draw":
-     await play_vfx("focus" if action_card.effect=="focus" else "energy",side)
+    await reveal_public_card(str(event.id),side,material)
+    for item in Catalog.effect_list(action_card):
+     if item.effect=="focus" or item.effect=="draw":
+      await play_vfx("focus" if item.effect=="focus" else "energy",side)
     await pause_visual(0.15)
    "sacrifice":
     update_health(side,int(event.hp_after))
@@ -925,16 +936,17 @@ func playback_events() -> void:
     show_impact(side,"+%d CARTA(S)" % int(event.amount),Color("94c9f4"))
     await pause_visual(0.15)
    "attack":
-    var card: Dictionary = Catalog.DATA[event.id]
     var material: String = str(event.get("material",""))
-    show_message(who+" fundiu "+str(card.name)+" + "+str(Catalog.DATA[material].name) if not material.is_empty() else who+" declarou "+str(card.name))
+    var card: Dictionary = Catalog.DATA[event.id] if material.is_empty() else Catalog.fuse_cards(str(event.id),material)
+    show_message(who+" fundiu "+str(card.name) if not material.is_empty() else who+" declarou "+str(card.name))
     await reveal_public_card(str(event.id),side,material)
     actor_act(side,"special" if card.type=="combo" or card.school=="magic" else "attack")
     play_sfx("combo" if card.type=="combo" else "attack")
     await pause_visual(0.28)
    "reaction":
-    show_message(who+" revelou "+str(Catalog.DATA[event.id].name))
-    await reveal_public_card(str(event.id),side)
+    show_message(who+" revelou "+str(event.get("name",Catalog.DATA[event.id].name)))
+    if event.get("first",true):
+     await reveal_public_card(str(event.id),side,str(event.get("material","")))
     actor_act(side,"special")
     var reaction_label: String = str({"shield":"BLOQUEIO","counter":"CONTRA-ATAQUE","heal":"RECUPERACAO","cancel":"ATAQUE CANCELADO","energy":"RECARGA","drain_energy":"DRENO","weaken":"DANO REDUZIDO"}.get(event.effect,"REACAO"))
     show_impact(side,reaction_label,Color("d8bcff"))
@@ -944,8 +956,10 @@ func playback_events() -> void:
      await play_vfx(reaction_fx,side)
     await pause_visual(0.32)
    "dispel":
-    show_message(who+" perdeu uma reacao: "+str(Catalog.DATA[event.id].name))
-    await reveal_public_card(str(event.id),side)
+    var material: String = str(event.get("material",""))
+    var removed: Dictionary = Catalog.DATA[event.id] if material.is_empty() else Catalog.fuse_cards(str(event.id),material)
+    show_message(who+" perdeu uma reacao: "+str(removed.name))
+    await reveal_public_card(str(event.id),side,material)
     show_impact(side,"DESARMADO",Color("d8bcff"))
     await play_vfx("counter",side)
    "weaken":
@@ -1057,8 +1071,8 @@ func enemy_turn() -> void:
  for i in range(8):
   if game.winner!=-1:
    break
-  var choice: int = AI.choose(game.view_for(1),rival_style)
-  if choice<0 or not game.play(1,choice,AI.choose_partner(game.view_for(1),choice,rival_style)):
+  var plan: Dictionary = AI.choose_plan(game.view_for(1),rival_style)
+  if int(plan.index)<0 or not game.play(1,int(plan.index),int(plan.partner)):
    break
   if game.winner!=-1:
    save_result()

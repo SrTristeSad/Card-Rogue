@@ -71,50 +71,72 @@ func damage(side: int, amount: int) -> int:
   winner = 1-side
  return actual
 
-func invalid_reason(side: int, index: int) -> String:
+func hand_reason(side: int,index: int) -> String:
  if sides.size()!=2 or winner!=-1:
   return "Duelo encerrado ou nao iniciado"
  if side!=active:
   return "Aguarde seu turno"
- var s: Dictionary = sides[side]
- if index<0 or index>=s.hand.size():
+ if index<0 or index>=sides[side].hand.size():
   return "Carta inexistente"
- var card: Dictionary = Catalog.DATA[s.hand[index]]
+ return ""
+
+func card_reason(side: int,card: Dictionary) -> String:
+ var s: Dictionary = sides[side]
  if int(card.cost)>int(s.energy):
   return "Energia insuficiente"
  if card.type=="reaction" and s.field.size()>=REACTION_LIMIT:
   return "Tres espacos de reacao ocupados"
  if card.type=="action" and s.action_used:
   return "Acao deste turno ja utilizada"
- if card.type=="action" and card.effect=="draw" and (s.draw.is_empty() or s.hand.size()>HAND_LIMIT):
-  return "Sem cartas para comprar"
- if card.type=="action" and card.effect=="cleanse" and s.statuses.is_empty():
-  return "Nenhum efeito negativo ativo"
- if card.type=="action" and card.effect=="dispel" and sides[1-side].field.is_empty():
-  return "Nenhuma reacao inimiga preparada"
- if card.type=="action" and card.effect=="sacrifice" and int(s.hp)<=int(card.hp_cost):
-  return "HP insuficiente para sacrificio"
- if card.type=="action" and card.effect=="regen" and int(s.regen_ticks)>0:
-  return "Regeneracao ja ativa"
+ if card.type=="action":
+  for item in Catalog.effect_list(card):
+   if item.effect=="draw" and (s.draw.is_empty() or s.hand.size()>HAND_LIMIT):
+    return "Sem cartas para comprar"
+   if item.effect=="cleanse" and s.statuses.is_empty():
+    return "Nenhum efeito negativo ativo"
+   if item.effect=="dispel" and sides[1-side].field.is_empty():
+    return "Nenhuma reacao inimiga preparada"
+   if item.effect=="sacrifice" and int(s.hp)<=int(item.hp_cost):
+    return "HP insuficiente para sacrificio"
+   if item.effect=="regen" and int(s.regen_ticks)>0:
+    return "Regeneracao ja ativa"
  if Catalog.is_offensive(card) and s.attacked:
   return "Ataque deste turno ja utilizado"
+ return ""
+
+func invalid_reason(side: int,index: int) -> String:
+ var why: String = hand_reason(side,index)
+ if not why.is_empty():
+  return why
+ var card: Dictionary = Catalog.DATA[sides[side].hand[index]]
+ why = card_reason(side,card)
+ if not why.is_empty():
+  return why
  if card.type=="combo":
-  if Catalog.combo_partners(s.hand,index).is_empty():
+  if Catalog.combo_partners(sides[side].hand,index).is_empty():
    return "Nenhum material compativel na mao"
-  if Catalog.combo_partners(s.hand,index,int(s.energy)).is_empty():
+  if fusion_partners(side,index).is_empty():
    return "Energia insuficiente para as duas cartas"
  return ""
 
 func fusion_reason(side: int,index: int,partner: int) -> String:
- var why: String = invalid_reason(side,index)
+ var why: String = hand_reason(side,index)
  if not why.is_empty():
   return why
  var state: Dictionary = sides[side]
  if partner not in Catalog.combo_partners(state.hand,index):
   return "Selecione outra carta compativel da mao"
- if partner not in Catalog.combo_partners(state.hand,index,int(state.energy)):
-  return "Energia insuficiente para as duas cartas"
- return ""
+ var result: Dictionary = fusion_card(side,index,partner)
+ return card_reason(side,result)
+
+func fusion_partners(side: int,index: int) -> Array:
+ var available: Array = []
+ if not hand_reason(side,index).is_empty():
+  return available
+ for partner in Catalog.combo_partners(sides[side].hand,index):
+  if fusion_reason(side,index,int(partner)).is_empty():
+   available.append(partner)
+ return available
 
 func fusion_card(side: int,index: int,partner: int) -> Dictionary:
  var state: Dictionary = sides[side]
@@ -124,13 +146,13 @@ func fusion_card(side: int,index: int,partner: int) -> Dictionary:
  return apply_bonuses(side,result) if not result.is_empty() else {}
 
 func play(side: int,index: int,partner: int = -1) -> bool:
- if not invalid_reason(side,index).is_empty():
+ if not hand_reason(side,index).is_empty():
   return false
  var s: Dictionary = sides[side]
  var id: String = s.hand[index]
  var material: String = ""
  var card: Dictionary = effective_card(side,id)
- if card.type=="combo":
+ if partner!=-1 or card.type=="combo":
   if not fusion_reason(side,index,partner).is_empty():
    return false
   material = str(s.hand[partner])
@@ -138,51 +160,24 @@ func play(side: int,index: int,partner: int = -1) -> bool:
   s.hand.remove_at(maxi(index,partner))
   s.hand.remove_at(mini(index,partner))
  else:
-  if partner!=-1:
+  if not invalid_reason(side,index).is_empty():
    return false
   s.hand.remove_at(index)
  s.energy -= int(card.cost)
  if card.type=="reaction":
-  s.field.append({"id":id,"remaining":int(card.duration)})
+  var entry: Dictionary = {"id":id,"remaining":int(card.duration)}
+  if not material.is_empty():
+   entry.material = material
+  s.field.append(entry)
   events.append({"type":"prepared","side":side,"energy_after":s.energy})
  elif card.type=="action":
   s.action_used = true
   s.discard.append(id)
-  events.append({"type":"action","side":side,"id":id,"energy_after":s.energy})
-  match card.effect:
-   "heal":
-    var recovered: int = mini(int(s.max_hp)-int(s.hp),int(card.value))
-    s.hp += recovered
-    events.append({"type":"heal","side":side,"amount":recovered,"hp_after":s.hp})
-   "draw":
-    var amount: int = mini(int(card.value),mini(s.draw.size(),HAND_LIMIT-s.hand.size()))
-    for i in range(amount):
-     draw(side)
-    events.append({"type":"action_draw","side":side,"amount":amount})
-   "focus":
-    s.focus = maxi(int(s.focus),int(card.value))
-   "energy":
-    change_energy(side,int(card.value))
-   "cleanse":
-    var removed: Array = Catalog.cleanse_order(s.statuses,int(card.value))
-    for effect in removed:
-     s.statuses.erase(effect)
-    events.append({"type":"cleanse","side":side,"removed":removed})
-   "sacrifice":
-    s.hp -= int(card.hp_cost)
-    events.append({"type":"sacrifice","side":side,"amount":int(card.hp_cost),"hp_after":s.hp})
-    change_energy(side,int(card.value))
-   "regen":
-    s.regen_value = int(card.value)
-    s.regen_ticks = int(card.ticks)
-    events.append({"type":"regen_start","side":side,"amount":s.regen_value,"remaining":s.regen_ticks})
-   "dispel":
-    var opponent: Dictionary = sides[1-side]
-    var count: int = mini(int(card.value),opponent.field.size())
-    for i in range(count):
-     var removed: Dictionary = opponent.field.pop_front()
-     opponent.discard.append(removed.id)
-     events.append({"type":"dispel","side":1-side,"id":removed.id})
+  if not material.is_empty():
+   s.discard.append(material)
+  events.append({"type":"action","side":side,"id":id,"material":material,"name":card.name,"energy_after":s.energy})
+  for item in Catalog.effect_list(card):
+   resolve_action(side,item)
  else:
   s.attacked = true
   s.attack_history.total += 1
@@ -197,9 +192,51 @@ func play(side: int,index: int,partner: int = -1) -> bool:
    s.discard.append(material)
   s.focus = 0
   card["id"] = id
-  events.append({"type":"attack","side":side,"id":id,"material":material,"cost":int(card.cost),"energy_after":s.energy})
+  events.append({"type":"attack","side":side,"id":id,"material":material,"name":card.name,"school":card.school,"cost":int(card.cost),"energy_after":s.energy})
   resolve_attack(side,card)
  return true
+
+func resolve_action(side: int,card: Dictionary) -> void:
+ var s: Dictionary = sides[side]
+ match card.effect:
+  "heal":
+   var recovered: int = mini(int(s.max_hp)-int(s.hp),int(card.value))
+   s.hp += recovered
+   events.append({"type":"heal","side":side,"amount":recovered,"hp_after":s.hp})
+  "draw":
+   var amount: int = mini(int(card.value),mini(s.draw.size(),HAND_LIMIT-s.hand.size()))
+   for i in range(amount):
+    draw(side)
+   events.append({"type":"action_draw","side":side,"amount":amount})
+  "focus":
+   s.focus = maxi(int(s.focus),int(card.value))
+  "energy":
+   change_energy(side,int(card.value))
+  "cleanse":
+   var removed: Array = Catalog.cleanse_order(s.statuses,int(card.value))
+   for effect in removed:
+    s.statuses.erase(effect)
+   events.append({"type":"cleanse","side":side,"removed":removed})
+  "sacrifice":
+   s.hp -= int(card.hp_cost)
+   events.append({"type":"sacrifice","side":side,"amount":int(card.hp_cost),"hp_after":s.hp})
+   change_energy(side,int(card.value))
+  "regen":
+   s.regen_value = int(card.value)
+   s.regen_ticks = int(card.ticks)
+   events.append({"type":"regen_start","side":side,"amount":s.regen_value,"remaining":s.regen_ticks})
+  "dispel":
+   var opponent: Dictionary = sides[1-side]
+   var count: int = mini(int(card.value),opponent.field.size())
+   for i in range(count):
+    var removed: Dictionary = opponent.field.pop_front()
+    discard_field(opponent,removed)
+    events.append({"type":"dispel","side":1-side,"id":removed.id,"material":removed.get("material","")})
+
+func discard_field(state: Dictionary,entry: Dictionary) -> void:
+ state.discard.append(entry.id)
+ if not str(entry.get("material","")).is_empty():
+  state.discard.append(entry.material)
 
 func matches_reaction(reaction: Dictionary, attack: Dictionary, defender: int) -> bool:
  match reaction.trigger:
@@ -222,29 +259,34 @@ func resolve_attack(attacker: int, card: Dictionary) -> bool:
  var index: int = 0
  while index<target.field.size() and winner==-1 and not cancelled:
   var entry: Dictionary = target.field[index]
-  var reaction: Dictionary = effective_card(defender,entry.id)
+  var reaction: Dictionary = apply_bonuses(defender,Catalog.field_card(entry))
   if not matches_reaction(reaction,card,defender):
    index += 1
    continue
   target.field.remove_at(index)
-  target.discard.append(entry.id)
-  events.append({"type":"reaction","side":defender,"id":entry.id,"effect":reaction.effect,"value":reaction.value})
-  match reaction.effect:
-   "shield": protection += int(reaction.value)
-   "weaken": reduction += int(reaction.value)
-   "counter":
-    var dealt: int = damage(attacker,int(reaction.value))
-    target.damage_dealt += dealt
-    events.append({"type":"damage","side":attacker,"amount":dealt,"source":defender,"school":"counter","blocked":0,"hp_after":sides[attacker].hp,"hit":1,"hit_count":1})
-   "heal":
-    var healed: int = mini(int(target.max_hp)-int(target.hp),int(reaction.value))
-    target.hp += healed
-    events.append({"type":"heal","side":defender,"amount":healed,"hp_after":target.hp})
-   "energy":
-    change_energy(defender,int(reaction.value))
-   "drain_energy":
-    change_energy(attacker,-int(reaction.value))
-   "cancel": cancelled = true
+  discard_field(target,entry)
+  var first: bool = true
+  for item in Catalog.effect_list(reaction):
+   if winner!=-1:
+    break
+   events.append({"type":"reaction","side":defender,"id":entry.id,"material":entry.get("material",""),"name":reaction.name,"first":first,"effect":item.effect,"value":item.value})
+   first = false
+   match item.effect:
+    "shield": protection += int(item.value)
+    "weaken": reduction += int(item.value)
+    "counter":
+     var dealt: int = damage(attacker,int(item.value))
+     target.damage_dealt += dealt
+     events.append({"type":"damage","side":attacker,"amount":dealt,"source":defender,"school":"counter","blocked":0,"hp_after":sides[attacker].hp,"hit":1,"hit_count":1})
+    "heal":
+     var healed: int = mini(int(target.max_hp)-int(target.hp),int(item.value))
+     target.hp += healed
+     events.append({"type":"heal","side":defender,"amount":healed,"hp_after":target.hp})
+    "energy":
+     change_energy(defender,int(item.value))
+    "drain_energy":
+     change_energy(attacker,-int(item.value))
+    "cancel": cancelled = true
  if winner!=-1 or cancelled:
   events.append({"type":"interrupted","side":attacker,"reason":"counter" if winner!=-1 else "dodge"})
   return false
@@ -290,8 +332,8 @@ func resolve_attack(attacker: int, card: Dictionary) -> bool:
    change_energy(attacker,int(card.energy_on_hit))
   for i in range(mini(int(card.get("rupture",0)),target.field.size())):
    var removed: Dictionary = target.field.pop_front()
-   target.discard.append(removed.id)
-   events.append({"type":"dispel","side":defender,"id":removed.id})
+   discard_field(target,removed)
+   events.append({"type":"dispel","side":defender,"id":removed.id,"material":removed.get("material","")})
  var steal: int = int(card.get("lifesteal",0))
  if steal>0 and total_dealt>0:
   var source: Dictionary = sides[attacker]
@@ -318,9 +360,9 @@ func end_turn(side: int) -> bool:
    continue
   entry.remaining -= 1
   if entry.remaining==0:
-   other.discard.append(entry.id)
+   discard_field(other,entry)
    other.field.remove_at(i)
-   events.append({"type":"expired","side":1-side,"id":entry.id})
+   events.append({"type":"expired","side":1-side,"id":entry.id,"material":entry.get("material","")})
  active = 1-side
  if active==0:
   round_number += 1
@@ -357,6 +399,12 @@ func effective_card(side: int,id: String) -> Dictionary:
 
 func apply_bonuses(side: int,card: Dictionary) -> Dictionary:
  var bonus: Dictionary = sides[side].bonuses
+ if card.has("fusion_effects"):
+  for item in card.fusion_effects:
+   if item.effect in ["shield","counter","heal"]:
+    item.value += int(bonus.get(item.effect,0))
+  card.value = card.fusion_effects[0].value
+  return card
  if card.type=="reaction":
   match card.effect:
    "shield": card.value += int(bonus.shield)
