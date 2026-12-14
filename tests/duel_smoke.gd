@@ -402,7 +402,7 @@ func test_lab_ui() -> void:
   DirAccess.remove_absolute(path+".tmp")
 
 func test_new_cards() -> void:
- check(Catalog.DATA.size()==72 and Catalog.EXCLUSIVE.size()==35,"catalogo expandido")
+ check(Catalog.DATA.size()==84 and Catalog.EXCLUSIVE.size()==45,"catalogo expandido")
  for id in Catalog.DATA:
   check(Catalog.RARITY.has(id) and not Catalog.describe(Catalog.DATA[id]).is_empty(),"metadados e descricao "+id)
  var game = fixture()
@@ -441,6 +441,29 @@ func test_new_cards() -> void:
  for id in Tower.MONSTERS:
   var encounter: Dictionary = Tower.encounter(3,id,1,10)
   check(encounter.deck.size()==20,"baralho avancado de monstro "+id)
+
+ var expanded = fixture()
+ expanded.sides[0].hand = ["quick_study","strike"]
+ expanded.sides[0].draw = ["guard"]
+ expanded.sides[0].energy = 0
+ check(expanded.play(0,0) and expanded.sides[0].energy==0 and expanded.sides[0].hand.has("guard") and expanded.sides[0].action_used,"estudo rapido gratuito usa acao")
+ expanded = fixture()
+ expanded.sides[0].hand = ["double_cut"]
+ expanded.sides[0].energy = 4
+ expanded.sides[1].field = [{"id":"mage_frost_seal","remaining":3}]
+ check(expanded.play(0,0) and expanded.sides[1].hp==72,"selo de gelo cancela combo")
+ expanded = fixture()
+ expanded.sides[0].hand = ["hunter_crippling_shot"]
+ expanded.sides[0].energy = 3
+ check(expanded.play(0,0) and expanded.sides[1].statuses.has("bleed") and expanded.sides[1].statuses.bleed.remaining==3,"flecha serrilhada aplica sangramento")
+ expanded = fixture()
+ expanded.sides[0].hand = ["renegade_bloodbrand"]
+ expanded.sides[0].energy = 5
+ expanded.sides[0].hp = 40
+ check(expanded.play(0,0) and expanded.sides[0].hp==50 and expanded.sides[1].hp==58,"marca rubra cura dano real")
+ for id in ["warrior_hammerfall","warrior_second_wind","mage_frost_seal","mage_astral_reading","hunter_crippling_shot","hunter_reserve","samurai_crosscut","samurai_stillness","renegade_bloodbrand","renegade_dark_bargain","quick_study","silent_guard"]:
+  var card: Dictionary = Catalog.DATA[id]
+  check(card.cost>=0 and card.cost<=9 and Catalog.price(id)>0,"energia e preco validos "+id)
 
 func test_enemy_profiles() -> void:
  check(Tower.PROFILES.size()==12,"doze perfis de adversarios")

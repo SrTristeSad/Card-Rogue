@@ -111,3 +111,7 @@ Quarenta confrontos em dez capitulos. O capitulo X encerra o arco da primeira co
 ## 0.0.56 — Expansão dos capítulos VII–X
 
 Oito confrontos novos, quatro minichefes e 54 duelos na campanha. Os capítulos IV–X possuem seis duelos cada. Perfil v9 migra checkpoints v7/v8, preservando economia e personagens. Novas cenas reutilizam arte e habilidades existentes. Testes de Godot e Android pendentes.
+
+## 0.0.57 — Cartas táticas
+
+84 cartas, 45 exclusivas. Doze novas cartas disponíveis no catálogo e na loja existente: duas para cada campeão e duas universais. Reutilizam efeitos e ícones existentes; custos e balanceamento provisórios. Testes de Godot e Android pendentes.
