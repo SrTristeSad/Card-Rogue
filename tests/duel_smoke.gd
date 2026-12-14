@@ -215,9 +215,14 @@ func test_towers() -> void:
  var identity: String = profile.data.slots[0].id
  check(profile.record_duel(0,identity,"skip",true,false,3,3)==-1,"torre bloqueada")
  for number in range(1,4):
-  var route: Array = Campaign.route(number)
-  check(route.size()==4 and route[3]=="boss" and route[0]!=route[1] and route[1]!=route[2] and route[0]!=route[2],"rota distinta "+str(number))
-  check(route==Campaign.route(number),"rota deterministica")
+  var expanded_route: Array = Campaign.route(number)
+  var route: Array = []
+  var start: int = Campaign.chapter_start(number)
+  for floor in range(expanded_route.size()):
+   if Campaign.reward_tower(start+floor)==number:
+    route.append(expanded_route[floor])
+  check(expanded_route.size()==6 and route.size()==4 and route[3]=="boss" and route[0]!=route[1] and route[1]!=route[2] and route[0]!=route[2],"rota original distinta "+str(number))
+  check(expanded_route==Campaign.route(number),"rota deterministica")
   for floor_index in range(4):
    var encounter: Dictionary = Tower.encounter(number,route[floor_index],floor_index,10)
    var game = DuelEngine.new()
@@ -402,7 +407,7 @@ func test_lab_ui() -> void:
   DirAccess.remove_absolute(path+".tmp")
 
 func test_new_cards() -> void:
- check(Catalog.DATA.size()==108 and Catalog.EXCLUSIVE.size()==65,"catalogo expandido")
+ check(Catalog.DATA.size()==120 and Catalog.EXCLUSIVE.size()==75,"catalogo expandido")
  for id in Catalog.DATA:
   check(Catalog.RARITY.has(id) and not Catalog.describe(Catalog.DATA[id]).is_empty(),"metadados e descricao "+id)
  var game = fixture()
@@ -498,6 +503,35 @@ func test_new_cards() -> void:
  mechanics.sides[0].hand = ["hunter_opportunist"]
  mechanics.sides[1].statuses = {"burn":{"damage":1,"remaining":2,"source":0}}
  check(mechanics.play(0,0) and mechanics.sides[1].hp==52,"dano oportunista")
+
+ var final_cards = fixture()
+ final_cards.sides[0].hand = ["warrior_iron_march"]
+ final_cards.sides[1].field = [{"id":"guard","remaining":1}]
+ check(final_cards.play(0,0) and final_cards.sides[1].hp==61 and final_cards.sides[0].energy==1,"marcha perfura e recupera energia")
+ final_cards = fixture()
+ final_cards.sides[0].hand = ["mage_shattered_prism"]
+ final_cards.sides[0].energy = 5
+ final_cards.sides[1].field = [{"id":"physical_ward","remaining":2},{"id":"physical_ward","remaining":2}]
+ check(final_cards.play(0,0) and final_cards.sides[1].field.is_empty() and final_cards.sides[1].hp==50,"prisma remove duas reacoes restantes")
+ final_cards = fixture()
+ final_cards.sides[0].hand = ["hunter_dawn_arrow"]
+ final_cards.sides[1].hp = 24
+ check(final_cards.play(0,0) and final_cards.sides[1].hp==11,"flecha da alvorada executa")
+ final_cards = fixture()
+ final_cards.sides[0].hand = ["samurai_steel_discipline","strike"]
+ check(final_cards.play(0,0) and final_cards.play(0,0) and final_cards.sides[1].hp==59,"disciplina fortalece ataque")
+ final_cards = fixture()
+ final_cards.sides[0].hand = ["renegade_void_reap"]
+ final_cards.sides[0].energy = 5
+ final_cards.sides[0].hp = 40
+ final_cards.sides[1].statuses = {"burn":{"damage":1,"remaining":1,"source":0}}
+ check(final_cards.play(0,0) and final_cards.sides[0].hp==52 and final_cards.sides[1].hp==47,"ceifa aproveita condicao e cura")
+ final_cards = fixture()
+ final_cards.sides[0].hand = ["restoring_ritual"]
+ final_cards.sides[0].hp = 40
+ check(final_cards.play(0,0) and final_cards.sides[0].hp==57,"ritual recupera vida")
+ for id in ["warrior_crown_bastion","warrior_iron_march","mage_shattered_prism","mage_restoring_seal","hunter_dawn_arrow","hunter_venom_ambush","samurai_steel_discipline","samurai_echo_blade","renegade_last_blood","renegade_void_reap","watchful_guard","restoring_ritual"]:
+  check(Catalog.DATA.has(id) and Catalog.price(id)>0 and Catalog.copy_limit(id)>0,"carta final registrada "+id)
 
 func test_enemy_profiles() -> void:
  check(Tower.PROFILES.size()==12,"doze perfis de adversarios")
@@ -888,7 +922,7 @@ func test_boss_powers() -> void:
  game.end_turn(0)
  check(game.sides[1].focus==0,"poder nao se repete")
  game = fixture()
- game.enemy_power = Campaign.power(17)
+ game.enemy_power = Campaign.power(Campaign.LEGACY_INDEX.find(7))
  game.sides[1].hp = 36
  game.sides[1].energy = 8
  game.end_turn(0)

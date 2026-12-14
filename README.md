@@ -139,3 +139,7 @@ Oito novos duelos nos capítulos VII–X. Total: 68 confrontos, 10 chefes e 20 m
 ## 0.0.63 — Prólogo ampliado e cartas
 
 74 confrontos e 108 cartas. Seis novos duelos nos capítulos I–III, sem deslocar os desbloqueios para antes dos chefes. As torres mantêm as recompensas dos quatro encontros originais; os extras usam recompensas da campanha. Perfil v12 migra v7–v11. Os desafios das três torres passam a percorrer seis duelos. Testes Godot/Android pendentes; cartas e arte reaproveitam efeitos existentes.
+
+## 0.0.64 — Catálogo completo
+
+120 cartas (75 exclusivas e 45 universais), com 12 novas cartas táticas de classe e universais. Novos testes de combinações de efeitos; corrigidos testes de rota das torres e de recarga do chefe do segundo capítulo após a expansão do prólogo. Recursos gráficos existentes reutilizados. Os registros anteriores do Actions indicam falha sem jobs disponíveis; execução Godot e Android ainda não confirmada.
