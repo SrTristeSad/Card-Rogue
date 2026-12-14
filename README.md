@@ -159,3 +159,7 @@ Oito novos duelos nos capítulos VII–X. Total: 68 confrontos, 10 chefes e 20 m
 ## 0.0.68 — Estabilidade e diagnóstico
 
 Corrigido o workflow: o contexto runner não é permitido em jobs.<job_id>.env; os diretórios de teste agora são definidos em uma etapa via GITHUB_ENV. O teste de avanço inicial acompanha a rota ampliada. As especialidades dos adversários são protegidas contra substituição pela próxima especialidade. Acrescentados testes de execução de todas as 120 cartas, limites de HP/energia e conservação da mão/monte/descarte/campo. Para executar localmente no Windows, use `testar_windows.bat` com o executável console do Godot 4.3 como argumento. Os logs ficam na pasta temporária exibida ao final. O conteúdo da campanha e os salvamentos v15 não foram modificados.
+
+## 0.0.69 — Polimento de impacto e projéteis
+
+Flechas e magias percorrem a arena com rastro e cor por efeito. Golpes físicos têm antecipação e deslocamento conforme o tipo; personagens recebem recuo curto no momento do dano. Barras de vida, reação de dano, texto e VFX aparecem em sequência mais coerente. Combos usam intervalos menores. Indicadores longos ficam dentro da arena, com destaque para críticos. As opções de desativar animações e execução headless são preservadas. Arte e áudio já existentes foram reutilizados; nenhum conteúdo ou regra de combate mudou. Novos testes cobrem a classificação visual das cartas ofensivas. A versão 0.0.68 teve 3344 verificações aprovadas no Godot 4.3; a revisão visual interativa e a execução Android da versão atual ainda são necessárias.

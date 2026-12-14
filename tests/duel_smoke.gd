@@ -40,6 +40,7 @@ func run() -> void:
  test_campaign_data()
  test_specialty_preservation()
  test_full_catalog_legality()
+ test_combat_visual_routes()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -1045,3 +1046,22 @@ func test_full_catalog_legality() -> void:
   var enemy: Dictionary = game.sides[1]
   check(own.hand.size()+own.draw.size()+own.discard.size()+own.field.size()==owned_before,"conservacao das cartas "+id)
   check(own.energy>=0 and own.energy<=own.cap and own.hp>=0 and own.hp<=own.max_hp and enemy.hp>=0 and enemy.hp<=enemy.max_hp,"limites apos carta "+id)
+
+# Classificacao visual deve cobrir todo ataque, inclusive cartas antigas.
+func test_combat_visual_routes() -> void:
+ var lab = load("res://duel_lab.tscn").instantiate()
+ for id in Catalog.DATA:
+  var card: Dictionary = Catalog.DATA[id]
+  if not Catalog.is_offensive(card):
+   continue
+  var event: Dictionary = {"id":id,"school":card.school,"hit_count":card.hits.size()}
+  var kind: String = lab.strike_kind(event)
+  check(kind in ["magic","arrow","heavy","combo","melee"],"rota visual "+id)
+  if card.school=="magic":
+   check(kind=="magic","magia usa projetil "+id)
+  elif id.begins_with("hunter_") or id=="venom_dart":
+   check(kind=="arrow","flecha usa projetil "+id)
+ check(lab.strike_kind({"school":"counter"})=="counter","contra-ataque distinto")
+ check(lab.strike_kind({"id":"warrior_iron_finish","school":"physical"})=="heavy","golpe pesado distinto")
+ check(lab.projectile_tint({"id":"hunter_venom_ambush","school":"physical"})==Color("9cdb79"),"projetil de veneno")
+ lab.free()

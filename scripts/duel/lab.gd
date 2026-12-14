@@ -726,40 +726,105 @@ func show_impact(side: int,message: String,tint: Color) -> void:
  popup.add_theme_color_override("font_outline_color",Color("141923"))
  popup.add_theme_constant_override("outline_size",6)
  popup.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- popup.position = arena_actors[side].position+Vector2(-90,-120)
- popup.size = Vector2(180,45)
+ var width: float = minf(260.0,arena_layer.size.x)
+ popup.add_theme_font_size_override("font_size",22 if message.length()>12 else 30)
+ popup.position = Vector2(clampf(arena_actors[side].position.x-width*0.5,0.0,maxf(0.0,arena_layer.size.x-width)),maxf(24.0,arena_actors[side].position.y-105.0))
+ popup.size = Vector2(width,40)
+ popup.z_index = 6
  popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
  arena_layer.add_child(popup)
  if not animate_motion or DisplayServer.get_name()=="headless":
   popup.queue_free()
   return
  var tween = popup.create_tween().set_parallel(true)
- tween.tween_property(popup,"position:y",popup.position.y-28,0.42)
+ tween.tween_property(popup,"position:y",maxf(5.0,popup.position.y-18.0),0.42)
  tween.tween_property(popup,"modulate:a",0.0,0.42)
  tween.chain().tween_callback(popup.queue_free)
 
-func show_strike(source: int,target: int,school: String) -> void:
- if not animate_motion or DisplayServer.get_name()=="headless" or arena_actors.size()!=2:
-  return
- var origin: Vector2 = arena_actors[source].position-Vector2(0,48)
- var destination: Vector2 = arena_actors[target].position-Vector2(0,48)
+# A apresentacao usa apenas os eventos publicos, sem modificar o duelo.
+func strike_kind(event: Dictionary) -> String:
+ var id: String = str(event.get("id",""))
+ var school: String = str(event.get("school","physical"))
+ if school=="counter":
+  return "counter"
  if school=="magic":
-  var orb = Polygon2D.new()
-  orb.polygon = PackedVector2Array([Vector2(-12,0),Vector2(0,-12),Vector2(12,0),Vector2(0,12)])
-  orb.color = Color("bca5ff")
-  orb.position = origin
-  arena_layer.add_child(orb)
-  var flight = orb.create_tween()
-  flight.tween_property(orb,"position",destination,0.18)
+  return "magic"
+ if id.begins_with("hunter_") or id=="venom_dart":
+  return "arrow"
+ if hit_vfx(event)=="heavy":
+  return "heavy"
+ if int(event.get("hit_count",1))>1:
+  return "combo"
+ return "melee"
+
+func projectile_tint(event: Dictionary) -> Color:
+ match hit_vfx(event):
+  "fire": return Color("ffb45e")
+  "poison": return Color("9cdb79")
+  "lightning": return Color("9edbff")
+  "bleed": return Color("e68598")
+  "arrow": return Color("e8d9a9")
+ return Color("bca5ff")
+
+func show_strike(source: int,target: int,event: Dictionary) -> void:
+ if not animate_motion or DisplayServer.get_name()=="headless" or arena_actors.size()!=2 or not is_instance_valid(arena_layer):
+  return
+ var actor: AnimatedSprite2D = arena_actors[source]
+ var origin: Vector2 = actor.position-Vector2(0,48)
+ var destination: Vector2 = arena_actors[target].position-Vector2(0,48)
+ var direction: float = signf(destination.x-origin.x)
+ var kind: String = strike_kind(event)
+ if kind=="magic" or kind=="arrow":
+  var projectile = Node2D.new()
+  projectile.position = origin
+  projectile.rotation = origin.angle_to_point(destination)
+  projectile.z_index = 4
+  arena_layer.add_child(projectile)
+  var tint: Color = projectile_tint(event)
+  var trail = Line2D.new()
+  trail.points = PackedVector2Array([Vector2(-38,0),Vector2(-15,0),Vector2.ZERO])
+  trail.width = 4.0 if kind=="magic" else 2.0
+  trail.default_color = Color(tint.r,tint.g,tint.b,0.55)
+  trail.antialiased = true
+  projectile.add_child(trail)
+  var core = Polygon2D.new()
+  core.color = tint
+  if kind=="arrow":
+   core.polygon = PackedVector2Array([Vector2(-24,-1.5),Vector2(3,-1.5),Vector2(3,-5),Vector2(12,0),Vector2(3,5),Vector2(3,1.5),Vector2(-24,1.5)])
+  else:
+   core.polygon = PackedVector2Array([Vector2(-12,0),Vector2(-5,-9),Vector2(5,-9),Vector2(12,0),Vector2(5,9),Vector2(-5,9)])
+   var shine = Polygon2D.new()
+   shine.polygon = PackedVector2Array([Vector2(-5,0),Vector2(0,-5),Vector2(5,0),Vector2(0,5)])
+   shine.color = Color("fff5de")
+   core.add_child(shine)
+  projectile.add_child(core)
+  var flight = projectile.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+  var duration: float = clampf(origin.distance_to(destination)/(2300.0 if kind=="arrow" else 1750.0),0.12,0.34)
+  flight.tween_property(projectile,"position",destination,duration)
   await flight.finished
-  orb.queue_free()
+  if is_instance_valid(projectile):
+   projectile.queue_free()
  else:
-  var actor = arena_actors[source]
   var home: Vector2 = actor.position
+  var distance: float = 58.0 if kind=="heavy" else (40.0 if kind=="combo" else 34.0)
+  var windup: float = 0.10 if kind=="heavy" else 0.055
   var motion = actor.create_tween()
-  motion.tween_property(actor,"position:x",home.x+signf(destination.x-origin.x)*36.0,0.09)
-  motion.tween_property(actor,"position:x",home.x,0.10)
+  motion.tween_property(actor,"position:x",home.x-direction*8.0,windup).set_trans(Tween.TRANS_SINE)
+  motion.tween_property(actor,"position:x",home.x+direction*distance,0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+  motion.tween_property(actor,"position:x",home.x,0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
   await motion.finished
+
+# Recuo breve no momento do dano. Nao altera a posicao de repouso.
+func recoil_actor(side: int,amount: int,heavy: bool) -> void:
+ if amount<=0 or not animate_motion or DisplayServer.get_name()=="headless" or arena_actors.size()!=2:
+  return
+ var actor: AnimatedSprite2D = arena_actors[side]
+ var home: Vector2 = actor.position
+ var direction: float = -1.0 if side==0 else 1.0
+ var distance: float = 18.0 if heavy else 10.0
+ var motion = actor.create_tween()
+ motion.tween_property(actor,"position:x",home.x+direction*distance,0.065).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+ motion.tween_property(actor,"position:x",home.x,0.12).set_trans(Tween.TRANS_SINE)
 
 func playback_events() -> void:
  while event_cursor<game.events.size():
@@ -839,15 +904,17 @@ func playback_events() -> void:
     var hit_count: int = int(event.get("hit_count",1))
     var prefix: String = "Combo %d/%d | " % [int(event.hit),hit_count] if hit_count>1 else ""
     if event.has("source"):
-     await show_strike(int(event.source),side,str(event.get("school","physical")))
-     await play_vfx("shield" if amount==0 and blocked>0 else hit_vfx(event),side,int(event.source)==1)
+     await show_strike(int(event.source),side,event)
     update_health(side,int(event.hp_after))
     if amount>0:
      actor_act(side,"hurt")
+     recoil_actor(side,amount,strike_kind(event)=="heavy")
      play_sfx("damage")
     show_impact(side,"-%d" % amount if amount>0 else "BLOQUEADO",Color("ffb1a0") if amount>0 else Color("94c9f4"))
     show_message(prefix+"%s perdeu %d HP" % [who,amount]+(" | %d bloqueado" % blocked if blocked>0 else ""))
-    await pause_visual(0.32)
+    if event.has("source"):
+     await play_vfx("shield" if amount==0 else hit_vfx(event),side,int(event.source)==1)
+    await pause_visual(0.22 if hit_count>1 else 0.30)
    "heal":
     update_health(side,int(event.hp_after))
     show_message("%s recuperou %d HP" % [who,event.amount])
@@ -884,7 +951,8 @@ func playback_events() -> void:
     await pause_visual(0.22)
    "critical":
     show_message(who+" acertou um critico!")
-    await pause_visual(0.22)
+    show_impact(side,"CRITICO!",Color("ffd273"))
+    await pause_visual(0.18)
    "expired":
     show_message(who+" perdeu uma reacao expirada.")
     await pause_visual(0.15)
@@ -1464,7 +1532,7 @@ func status_vfx(id: String) -> String:
 
 func hit_vfx(event: Dictionary) -> String:
  var id: String = str(event.get("id",""))
- var mapping: Dictionary = {"fire":"fire","burning_bolt":"fire","venom_dart":"poison","bleeding_cut":"bleed","hunter_arrow":"arrow","renegade_fangs":"bleed","renegade_hunger":"bleed","siphon":"bleed","warrior_crush":"heavy","heavy":"heavy","shield_break":"heavy","arcane_barrage":"lightning","arcane_combo":"arcane","arcane":"arcane","ember_cut":"fire","toxic_combo":"poison","mage_emberstorm":"fire","renegade_reap":"bleed","hunter_venom":"poison","warrior_breaker":"heavy","samurai_tri_cut":"slash","warrior_hammerfall":"heavy","hunter_crippling_shot":"arrow","samurai_crosscut":"slash","renegade_bloodbrand":"bleed","warrior_execution":"heavy","warrior_rend_guard":"heavy","mage_channel":"arcane","mage_affliction":"lightning","hunter_finish":"arrow","hunter_opportunist":"arrow","samurai_breath":"slash","samurai_sever":"slash","warrior_iron_march":"heavy","mage_shattered_prism":"arcane","hunter_dawn_arrow":"arrow","hunter_venom_ambush":"poison","samurai_echo_blade":"slash","renegade_void_reap":"bleed"}
+ var mapping: Dictionary = {"fire":"fire","burning_bolt":"fire","venom_dart":"poison","bleeding_cut":"bleed","hunter_arrow":"arrow","renegade_fangs":"bleed","renegade_hunger":"bleed","siphon":"bleed","warrior_crush":"heavy","heavy":"heavy","shield_break":"heavy","arcane_barrage":"lightning","arcane_combo":"arcane","arcane":"arcane","ember_cut":"fire","toxic_combo":"poison","mage_emberstorm":"fire","renegade_reap":"bleed","hunter_venom":"poison","warrior_breaker":"heavy","samurai_tri_cut":"slash","warrior_hammerfall":"heavy","hunter_crippling_shot":"arrow","samurai_crosscut":"slash","renegade_bloodbrand":"bleed","warrior_execution":"heavy","warrior_rend_guard":"heavy","mage_channel":"arcane","mage_affliction":"lightning","hunter_finish":"arrow","hunter_opportunist":"arrow","samurai_breath":"slash","samurai_sever":"slash","warrior_iron_march":"heavy","mage_shattered_prism":"arcane","hunter_dawn_arrow":"arrow","hunter_venom_ambush":"poison","samurai_echo_blade":"slash","renegade_void_reap":"bleed","hunter_stalking_arrow":"arrow","warrior_iron_finish":"heavy","mage_arcane_harvest":"arcane","samurai_last_edge":"slash","renegade_blood_return":"bleed","open_path":"heavy"}
  return str(mapping.get(id,"counter" if event.get("school")=="counter" else ("arcane" if event.get("school")=="magic" else "slash")))
 
 func play_vfx(id: String,side: int,flipped: bool = false) -> void:
