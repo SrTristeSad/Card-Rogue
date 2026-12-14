@@ -1,5 +1,6 @@
 extends RefCounted
 # Quatro encontros por torre: tres adversarios distintos e um chefe.
+const Campaign = preload("res://scripts/duel/campaign.gd")
 const COUNT = 3
 const MONSTERS = {
  "blood":{"name":"Monstro de sangue","hp":59,"deck":"renegade","focus":["cunning","vitality","recovery"]},
@@ -42,3 +43,29 @@ static func encounter(tower: int,id: String,floor_index: int,level_value: int) -
   if index>=0:
    deck[index] = pair[1]
  return {"name":template.name,"hp":int(template.hp)+4*(tower-1)+floor_index,"deck":deck,"attributes":attrs,"style":profile.style,"hint":profile.hint,"class":profile.hero}
+
+# Novos capitulos reaproveitam a arte, mas possuem nomes e baralhos de combate proprios.
+static func story_encounter(step: int,level_value: int) -> Dictionary:
+ var scene: Dictionary = Campaign.scene(step)
+ if scene.is_empty():
+  return {}
+ var floor_value: int = Campaign.floor_index(step)
+ if step<Campaign.PROLOGUE_TOTAL:
+  var chapter_value: int = Campaign.chapter(step)
+  return encounter(chapter_value,Campaign.route(chapter_value)[floor_value],floor_value,level_value)
+ var result: Dictionary = encounter(int(scene.base_tower),str(scene.profile),int(scene.base_floor),level_value)
+ if result.is_empty():
+  return {}
+ result.name = scene.name
+ result.hint = scene.hint
+ result.hp += 4+(step-Campaign.PROLOGUE_TOTAL)*2
+ # Troca uma carta por uma especialidade adicional sem violar limites de copias.
+ var additions: Array = ["hunter_disarm","physical_ward","mage_seal","shield_break","arcane_barrage","venom_dart","warrior_crush","mage_surge"]
+ var new_id: String = str(additions[step-Campaign.PROLOGUE_TOTAL])
+ if Catalog.allowed(new_id,result["class"]) and result.deck.count(new_id)<Catalog.copy_limit(new_id):
+  for i in range(result.deck.size()-1,-1,-1):
+   var old_id: String = str(result.deck[i])
+   if old_id!=new_id and Catalog.is_offensive(Catalog.DATA[old_id])==Catalog.is_offensive(Catalog.DATA[new_id]):
+    result.deck[i] = new_id
+    break
+ return result
