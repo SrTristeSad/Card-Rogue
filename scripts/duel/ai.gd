@@ -1,13 +1,26 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const MAX_DEPTH = 4
+const STYLES = {
+ "balanced":{"attack":1.0,"shield":1.0,"counter":1.0,"heal":1.0,"cancel":1.0,"energy":1.0,"drain_energy":1.0,"reserve":1.0},
+ "aggressive":{"attack":1.22,"shield":0.85,"counter":1.05,"heal":0.85,"cancel":0.90,"energy":1.0,"drain_energy":0.95,"reserve":0.85},
+ "defensive":{"attack":0.98,"shield":1.30,"counter":1.10,"heal":1.05,"cancel":1.12,"energy":1.05,"drain_energy":1.0,"reserve":1.08},
+ "control":{"attack":1.0,"shield":1.02,"counter":0.90,"heal":1.0,"cancel":1.0,"energy":1.35,"drain_energy":1.40,"reserve":1.22},
+ "trickster":{"attack":1.0,"shield":0.90,"counter":1.25,"heal":0.90,"cancel":1.25,"energy":1.0,"drain_energy":1.20,"reserve":1.10},
+ "sustain":{"attack":1.0,"shield":1.12,"counter":1.0,"heal":1.40,"cancel":1.0,"energy":1.0,"drain_energy":0.95,"reserve":1.05},
+ "counter":{"attack":1.03,"shield":1.0,"counter":1.35,"heal":0.90,"cancel":1.10,"energy":1.0,"drain_energy":1.0,"reserve":1.08}
+}
 
 # Avalia sequencias legais do proprio turno, sem consultar cartas ocultas.
-static func choose(view: Dictionary) -> int:
+static func choose(view: Dictionary, style: String = "balanced") -> int:
  if int(view.winner)!=-1:
   return -1
- var own: Dictionary = view.own
+ var own: Dictionary = view.own.duplicate(true)
+ own["weights"] = STYLES.get(style,STYLES.balanced)
  var opponent: Dictionary = view.opponent
+ var lethal: int = guaranteed_lethal(own,opponent)
+ if lethal>=0:
+  return lethal
  var plan: Dictionary = search(own.hand.duplicate(),int(own.energy),bool(own.attacked),own.field.duplicate(true),own,opponent,0)
  return int(plan.index)
 
@@ -45,7 +58,7 @@ static func search(hand: Array, energy: int, attacked: bool, field: Array, own: 
 static func reserve_value(energy: int, own: Dictionary, enemy: Dictionary) -> float:
  # Valor de poupar recursos ate a proxima recuperacao.
  var usable: int = mini(energy,maxi(0,int(own.cap)-3))
- return float(usable)*(1.6 if int(own.hp)>20 else 0.8)
+ return float(usable)*(1.6 if int(own.hp)>20 else 0.8)*weight(own,"reserve")
 
 static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -> float:
  var bonus: Dictionary = own.get("bonuses",{})
@@ -63,9 +76,9 @@ static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -
   risk += float(hidden)*1.5
  risk = maxf(0.0,risk-minf(float(card.get("pierce",0)),float(hidden)*2.0))
  var expected: float = maxf(0.0,damage-risk)
- var score: float = minf(expected,float(enemy.hp))*0.9
+ var score: float = minf(expected,float(enemy.hp))*0.9*weight(own,"attack")
  var heal: float = minf(float(own.max_hp)-float(own.hp),minf(expected,float(enemy.hp))*float(card.get("lifesteal",0))/100.0)
- score += heal*0.85
+ score += heal*0.85*weight(own,"heal")
  if damage>=float(enemy.hp):
   score += 22.0/(1.0+float(hidden)*1.8)
  if hidden>0 and int(own.hp)<=hidden*9:
@@ -100,7 +113,7 @@ static func reaction_score(card: Dictionary,id: String,field: Array,own: Diction
   "energy": value = minf(value,maxf(0.0,float(own.cap)-float(own.energy)+float(card.cost)))*2.4
   "drain_energy": value = minf(value,maxf(0.0,float(enemy.energy)+3.0-2.0))*2.6
   "cancel": value = 17.0*urgency
- var score: float = value*exposure*0.85
+ var score: float = value*exposure*0.85*weight(own,str(card.effect))
  for entry in field:
   var prepared: Dictionary = Catalog.DATA[entry.id]
   if entry.id==id:
@@ -114,3 +127,31 @@ static func reaction_score(card: Dictionary,id: String,field: Array,own: Diction
  if int(enemy.energy)<1:
   score *= 0.7
  return score
+
+static func weight(own: Dictionary,key: String) -> float:
+ var weights: Dictionary = own.get("weights",STYLES.balanced)
+ return float(weights.get(key,1.0))
+
+# Finalizacao garantida usa apenas HP publico e ausencia de reacoes.
+# Nao depende de critico, nem consulta a mao/monte adversario.
+static func guaranteed_lethal(own: Dictionary,enemy: Dictionary) -> int:
+ if own.attacked or int(enemy.field_count)>0:
+  return -1
+ var best: int = -1
+ var cheapest: int = 999
+ var bonus: Dictionary = own.get("bonuses",{})
+ for i in range(own.hand.size()):
+  var card: Dictionary = Catalog.DATA[own.hand[i]]
+  var cost: int = int(card.cost)
+  if card.type=="reaction" or cost>int(own.energy) or cost>=cheapest:
+   continue
+  var amount: int = 0
+  for hit in card.hits:
+   amount += int(hit)
+  amount += int(bonus.get("magic" if card.school=="magic" else "physical",0))
+  if card.type=="combo":
+   amount += int(bonus.get("combo",0))
+  if amount>=int(enemy.hp):
+   best = i
+   cheapest = cost
+ return best
