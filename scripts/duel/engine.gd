@@ -1,5 +1,6 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
+const Champions = preload("res://scripts/duel/champions.gd")
 const INITIAL_HAND = 5
 const HAND_LIMIT = 7
 const REACTION_LIMIT = 3
@@ -12,7 +13,7 @@ var winner: int = -1
 var events: Array[Dictionary] = []
 var rng = RandomNumberGenerator.new()
 
-func setup(first_deck: Array, second_deck: Array, seed_value: int, first_hp: int = 72, second_hp: int = 72) -> bool:
+func setup(first_deck: Array, second_deck: Array, seed_value: int, first_hp: int = 72, second_hp: int = 72, first_attrs: Dictionary = {}, second_attrs: Dictionary = {}) -> bool:
  if first_hp<=0 or second_hp<=0:
   return false
  for deck in [first_deck,second_deck]:
@@ -27,22 +28,24 @@ func setup(first_deck: Array, second_deck: Array, seed_value: int, first_hp: int
  active = 0
  round_number = 1
  winner = -1
- sides.append(make_side(first_deck,first_hp))
- sides.append(make_side(second_deck,second_hp))
+ sides.append(make_side(first_deck,first_hp,first_attrs))
+ sides.append(make_side(second_deck,second_hp,second_attrs))
  for i in range(2):
   for j in range(INITIAL_HAND):
    draw(i)
  sides[0].started = true
  return true
 
-func make_side(deck: Array, life: int) -> Dictionary:
+func make_side(deck: Array, life: int, attrs: Dictionary = {}) -> Dictionary:
+ var bonuses: Dictionary = Champions.bonuses(attrs)
+ life += int(bonuses.hp)
  var pile: Array = deck.duplicate()
  for i in range(pile.size()-1,0,-1):
   var j: int = rng.randi_range(0,i)
   var temp = pile[i]
   pile[i] = pile[j]
   pile[j] = temp
- return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT,"attacked":false,"started":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
+ return {"hp":life,"max_hp":life,"energy":ENERGY_GAIN,"cap":ENERGY_LIMIT+int(bonuses.capacity),"bonuses":bonuses,"damage_dealt":0,"attacked":false,"started":false,"hand":[],"draw":pile,"discard":[],"field":[],"fatigue":0}
 
 func draw(side: int) -> void:
  var s: Dictionary = sides[side]
@@ -85,7 +88,7 @@ func play(side: int,index: int) -> bool:
   return false
  var s: Dictionary = sides[side]
  var id: String = s.hand[index]
- var card: Dictionary = Catalog.DATA[id]
+ var card: Dictionary = effective_card(side,id)
  s.energy -= int(card.cost)
  s.hand.remove_at(index)
  if card.type=="reaction":
@@ -116,7 +119,7 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
  var index: int = 0
  while index<target.field.size() and winner==-1 and not cancelled:
   var entry: Dictionary = target.field[index]
-  var reaction: Dictionary = Catalog.DATA[entry.id]
+  var reaction: Dictionary = effective_card(defender,entry.id)
   if not matches_reaction(reaction,card,defender):
    index += 1
    continue
@@ -127,14 +130,25 @@ func resolve_attack(attacker: int, card: Dictionary) -> void:
    "shield": protection += int(reaction.value)
    "counter":
     var dealt: int = damage(attacker,int(reaction.value))
+    target.damage_dealt += dealt
     events.append({"type":"damage","side":attacker,"amount":dealt})
+   "heal":
+    var healed: int = mini(int(target.max_hp)-int(target.hp),int(reaction.value))
+    target.hp += healed
+    events.append({"type":"heal","side":defender,"amount":healed})
    "cancel": cancelled = true
  if winner!=-1 or cancelled:
   return
- for hit in card.hits:
+ var hits: Array = card.hits.duplicate()
+ var critical: int = int(sides[attacker].bonuses.critical)
+ if critical>0 and rng.randi_range(1,100)<=critical:
+  hits[0] += floori(float(hits[0])*0.5)
+  events.append({"type":"critical","side":attacker})
+ for hit in hits:
   var blocked: int = mini(protection,int(hit))
   protection -= blocked
   var dealt: int = damage(defender,int(hit)-blocked)
+  sides[attacker].damage_dealt += dealt
   events.append({"type":"damage","side":defender,"amount":dealt,"blocked":blocked})
   if winner!=-1:
    break
@@ -170,4 +184,20 @@ func end_turn(side: int) -> bool:
 func view_for(side: int) -> Dictionary:
  var own: Dictionary = sides[side]
  var opponent: Dictionary = sides[1-side]
- return {"active":active,"winner":winner,"round":round_number,"own":{"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"draw_count":own.draw.size()},"opponent":{"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"field_count":opponent.field.size(),"draw_count":opponent.draw.size()}}
+ return {"active":active,"winner":winner,"round":round_number,"own":{"bonuses":own.bonuses.duplicate(),"hp":own.hp,"max_hp":own.max_hp,"energy":own.energy,"cap":own.cap,"hand":own.hand.duplicate(),"field":own.field.duplicate(true),"attacked":own.attacked,"draw_count":own.draw.size()},"opponent":{"hp":opponent.hp,"max_hp":opponent.max_hp,"energy":opponent.energy,"hand_count":opponent.hand.size(),"field_count":opponent.field.size(),"draw_count":opponent.draw.size()}}
+
+# A mesma formula serve para o texto da carta e a resolucao real.
+func effective_card(side: int,id: String) -> Dictionary:
+ var card: Dictionary = Catalog.DATA[id].duplicate(true)
+ var bonus: Dictionary = sides[side].bonuses
+ if card.type=="reaction":
+  match card.effect:
+   "shield": card.value += int(bonus.shield)
+   "counter": card.value += int(bonus.counter)
+   "heal": card.value += int(bonus.heal)
+   "cancel": card.duration += int(bonus.dodge_duration)
+ else:
+  card.hits[0] += int(bonus.magic if card.school=="magic" else bonus.physical)
+  if card.type=="combo":
+   card.hits[0] += int(bonus.combo)
+ return card
