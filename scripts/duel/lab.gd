@@ -7,7 +7,7 @@ const Missions = preload("res://scripts/duel/missions.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
 const Campaign = preload("res://scripts/duel/campaign.gd")
 const Actor = preload("res://scripts/actor.gd")
-const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg")]
+const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg"),preload("res://assets/arenas/bronze_gate.svg"),preload("res://assets/arenas/empty_throne.svg"),preload("res://assets/arenas/mirror_city.svg"),preload("res://assets/arenas/ash_monastery.svg")]
 const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify","cleanse":"portrait_heal","dispel":"portrait_quick","weaken":"portrait_guard"}
 var anim_state: Array[String] = ["idle","idle"]
 var playback_busy: bool = false
@@ -279,7 +279,7 @@ func start_campaign(slot: int) -> void:
  challenge_valid = false
  campaign_replay = int(profile.data.campaign_step)==Campaign.TOTAL
  campaign_index = 0 if campaign_replay else int(profile.data.campaign_step)
- story_transition = ""
+ story_transition = Campaign.recap(campaign_index)
  hand_position = 0
  prepare_campaign_scene()
 
@@ -1168,17 +1168,10 @@ func retry_campaign_scene() -> void:
 func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  var arena = Control.new()
  arena_layer = arena
- arena.custom_minimum_size = Vector2(0,120)
+ arena.custom_minimum_size = Vector2(0,156)
  arena.clip_contents = true
  root.add_child(arena)
- var backdrop = TextureRect.new()
- backdrop.texture = ARENAS[Campaign.arena(campaign_index)]
- backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
- backdrop.stretch_mode = TextureRect.STRETCH_SCALE
- backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
- backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
- arena.add_child(backdrop)
+ add_stage_backdrop(arena,campaign_index)
  var player_id: String = champion_actor(champion)
  var enemy_id: String = "wizard" if rival=="mage" else "warrior"
  if tower_number>0:
@@ -1188,7 +1181,10 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
   arena.add_child(sprite)
   var requested: String = player_id if side==0 else enemy_id
   sprite.configure(available_actor(requested),side==1)
-  sprite.scale *= 0.38
+  sprite.scale *= 0.46
+  if side==1:
+   style_enemy_actor(sprite)
+  add_actor_shadow(sprite)
   sprite.position = Vector2(arena.size.x*(0.23 if side==0 else 0.77),arena.custom_minimum_size.y-18)
   sprite.act("death" if game.winner==1-side else "idle")
   arena_actors.append(sprite)
@@ -1525,41 +1521,50 @@ func show_story() -> void:
   segment.color = Color("71c8ab") if i<tower_number-1 else (Color("e0b76b") if i==tower_number-1 else Color("303d51"))
   track.add_child(segment)
  var stage = Control.new()
- stage.custom_minimum_size.y = 250
+ stage.custom_minimum_size.y = 252
  stage.clip_contents = true
  root.add_child(stage)
- var backdrop = TextureRect.new()
- backdrop.texture = ARENAS[Campaign.arena(campaign_index)]
- backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
- backdrop.stretch_mode = TextureRect.STRETCH_SCALE
- backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
- stage.add_child(backdrop)
+ add_stage_backdrop(stage,campaign_index)
  var actors: Array[AnimatedSprite2D] = []
  for side in range(2):
   var actor = Actor.new()
   stage.add_child(actor)
   actor.configure(available_actor(champion_actor(champion) if side==0 else tower_enemy_actor(tower_route[tower_floor])),side==1)
-  actor.scale *= 0.60
+  actor.scale *= 0.65
+  if side==1:
+   style_enemy_actor(actor)
+  add_actor_shadow(actor)
   actors.append(actor)
  stage.resized.connect(position_story_actors.bind(stage,actors))
  position_story_actors(stage,actors)
- var body: VBoxContainer = menu_panel(root,Color("b69a65"))
+ var accent: Color = Campaign.accent(campaign_index)
+ line(root,Campaign.location(campaign_index),17).modulate = accent
+ var encounter_row = HBoxContainer.new()
+ encounter_row.add_theme_constant_override("separation",12)
+ root.add_child(encounter_row)
+ var body: VBoxContainer = menu_panel(encounter_row,accent)
+ body.get_parent().size_flags_stretch_ratio = 1.6
  if not story_transition.is_empty():
-  var recap: Label = line(body,story_transition,17)
-  recap.modulate = Color("b3bacb")
- var rank_label: Label = line(body,Campaign.rank(campaign_index)+" | "+str(scene.title),26)
- rank_label.modulate = Color("e9c16e") if Campaign.rank(campaign_index)!="CONFRONTO" else Color("f0d39b")
- line(body,str(scene.intro),21)
+  line(body,"ANTERIORMENTE",15).modulate = accent
+  line(body,story_transition,17).modulate = Color("b3bacb")
+ line(body,str(scene.title),26).modulate = accent
+ line(body,str(scene.intro),20)
+ var tactics: VBoxContainer = menu_panel(encounter_row,Color("596473"))
  var enemy_data: Dictionary = Tower.story_encounter(campaign_index,tower_level)
- line(body,"Adversario: %s | %s" % [enemy_data.name,enemy_data.hint],18).modulate = Color("f0d39b")
+ line(tactics,Campaign.rank(campaign_index),15).modulate = accent
+ line(tactics,str(enemy_data.name),24)
+ line(tactics,str(enemy_data.hint),18).modulate = Color("b3bacb")
  if not enemy_data.power.is_empty():
-  line(body,Campaign.power_description(enemy_data.power),18).modulate = Color("e9c16e")
+  line(tactics,"PODER ESPECIAL",15).modulate = Color("e9c16e")
+  line(tactics,Campaign.power_description(enemy_data.power),18)
  if challenge_active:
-  line(body,"Desafio: "+str(Champions.CHALLENGE_RULES[tower_number]),18)
+  line(tactics,"Desafio: "+str(Champions.CHALLENGE_RULES[tower_number]),18)
+ elif not campaign_replay and Campaign.CHAPTER_CARD_REWARDS.has(campaign_index):
+  var reward_id: String = Campaign.CHAPTER_CARD_REWARDS[campaign_index]
+  line(tactics,"Primeira vitoria: "+str(Catalog.DATA[reward_id].name),17).modulate = Color("71c8ab")
  var controls = HBoxContainer.new()
  root.add_child(controls)
- action(controls,"Iniciar duelo",begin_encounter.bind(selected_slot))
+ action(controls,"Iniciar duelo",begin_encounter.bind(selected_slot)).custom_minimum_size.y = 56
  action(controls,"Voltar aos campeoes",show_selection)
 
 func position_story_actors(stage: Control,actors: Array[AnimatedSprite2D]) -> void:
@@ -1700,3 +1705,46 @@ func cached_vfx(id: String) -> SpriteFrames:
   frames.add_frame("effect",frame_texture)
  vfx_cache[id] = frames
  return frames
+
+# Mantem a proporcao do cenario e o piso junto aos pes dos personagens.
+func add_stage_backdrop(stage: Control,step: int) -> void:
+ var backdrop = TextureRect.new()
+ backdrop.texture = ARENAS[Campaign.arena(step)]
+ backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+ backdrop.stretch_mode = TextureRect.STRETCH_SCALE
+ backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+ backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ stage.add_child(backdrop)
+ stage.resized.connect(fit_stage_backdrop.bind(stage,backdrop))
+ fit_stage_backdrop(stage,backdrop)
+
+func fit_stage_backdrop(stage: Control,backdrop: TextureRect) -> void:
+ if backdrop.texture==null:
+  return
+ var source: Vector2 = backdrop.texture.get_size()
+ if source.x<=0.0 or source.y<=0.0:
+  return
+ var fit: float = maxf(stage.size.x/source.x,stage.size.y/source.y)
+ backdrop.size = source*fit
+ backdrop.position = Vector2((stage.size.x-backdrop.size.x)*0.5,stage.size.y-backdrop.size.y)
+
+func style_enemy_actor(actor: AnimatedSprite2D) -> void:
+ if campaign_index>=Campaign.PROLOGUE_TOTAL:
+  actor.modulate = Color.WHITE.lerp(Campaign.accent(campaign_index),0.24)
+ if Campaign.rank(campaign_index)=="CHEFE":
+  actor.scale *= 1.13
+ elif Campaign.rank(campaign_index)=="MINICHEFE":
+  actor.scale *= 1.06
+
+func add_actor_shadow(actor: AnimatedSprite2D) -> void:
+ var shadow = Polygon2D.new()
+ var points = PackedVector2Array()
+ var horizontal: float = 29.0/maxf(absf(actor.scale.x),0.01)
+ var vertical: float = 5.0/maxf(absf(actor.scale.y),0.01)
+ for i in range(16):
+  var angle: float = TAU*float(i)/16.0
+  points.append(Vector2(cos(angle)*horizontal,sin(angle)*vertical))
+ shadow.polygon = points
+ shadow.color = Color(0.02,0.025,0.04,0.45)
+ shadow.show_behind_parent = true
+ actor.add_child(shadow)
