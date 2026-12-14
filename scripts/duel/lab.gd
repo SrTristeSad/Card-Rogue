@@ -814,8 +814,9 @@ func show_deck_editor() -> void:
  split.add_theme_constant_override("separation",12)
  root.add_child(split)
  var deck_body: VBoxContainer = menu_panel(split,Color("b69a65"))
- deck_body.custom_minimum_size.x = 380
- deck_body.size_flags_stretch_ratio = 0.8
+ var deck_panel: Control = deck_body.get_parent() as Control
+ deck_panel.custom_minimum_size.x = 380
+ deck_panel.size_flags_stretch_ratio = 0.8
  line(deck_body,"CARTAS DO BARALHO",22)
  for id in Catalog.DATA:
   var count: int = draft_deck.count(id)
@@ -830,7 +831,8 @@ func show_deck_editor() -> void:
   remove_button.size_flags_horizontal = Control.SIZE_SHRINK_END
   remove_button.custom_minimum_size.x = 48
  var collection: VBoxContainer = menu_panel(split,Color("637f9f"))
- collection.size_flags_stretch_ratio = 1.5
+ var collection_panel: Control = collection.get_parent() as Control
+ collection_panel.size_flags_stretch_ratio = 1.5
  line(collection,"COLECAO DISPONIVEL",22)
  add_filters(collection,deck_filter,true)
  var ids: Array[String] = filtered_cards(deck_filter,entry["class"],true)
