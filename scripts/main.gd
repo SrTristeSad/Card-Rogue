@@ -3,10 +3,20 @@ const Cards = preload("res://scripts/cards.gd")
 const Actor = preload("res://scripts/actor.gd")
 const GOLD = Color("dfbb77")
 const INK = Color("eae3d5")
+# Configuracao de herois: manter o guerreiro original e reutilizar os sprites ja integrados.
+const HEROES = {
+ "warrior": {"name":"Guerreiro", "hp":72, "actor":"warrior",
+  "summary":"Equilibrado: golpes fortes, guarda e cura.",
+  "deck":["strike","strike","strike","strike","guard","guard","guard","guard","heavy","heal"]},
+ "mage": {"name":"Mago", "hp":62, "actor":"wizard",
+  "summary":"Fragil: sangramento, compra de cartas e magia.",
+  "deck":["strike","strike","strike","guard","guard","draw","draw","poison","poison","heavy"]}
+}
 var deck: Array = []
 var draw_pile: Array = []
 var discard: Array = []
 var hand: Array = []
+var hero_id: String = "warrior"
 var hp = 72
 var max_hp = 72
 var enemy_hp = 0
@@ -135,14 +145,53 @@ func show_menu() -> void:
  phase = "menu"
  clear_ui(hud)
  clear_ui(hand_ui)
- panel("CARD ROGUE", "Prototipo 0.0.3  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.4  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
- button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),new_run)
+ button(modal,"Iniciar expedicao",Vector2(460,350),Vector2(360,70),show_hero_selection)
  centered(modal,"PC / Android  -  toque ou clique nas cartas",Vector2(100,590),Vector2(1080,40),18)
  queue_redraw()
 
+func show_hero_selection() -> void:
+ phase = "hero_selection"
+ clear_ui(hud)
+ clear_ui(hand_ui)
+ remove_actors()
+ panel("Escolha seu heroi", "Cada classe possui um baralho inicial e vida diferentes.")
+ var ids: Array[String] = ["warrior", "mage"]
+ for i in range(ids.size()):
+  var id: String = ids[i]
+  var hero: Dictionary = HEROES[id]
+  var x: float = 350.0 + i * 580.0
+  var backdrop = Panel.new()
+  backdrop.position = Vector2(x - 255, 235)
+  backdrop.size = Vector2(510, 355)
+  backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+  backdrop.add_theme_stylebox_override("panel", style(Color("242b38"), Color("716046")))
+  modal.add_child(backdrop)
+  centered(modal, hero.name, Vector2(x-230, 248), Vector2(460, 42), 28, GOLD)
+  var preview = Actor.new()
+  modal.add_child(preview)
+  preview.position = Vector2(x, 423)
+  preview.configure(hero.actor, false)
+  preview.scale *= 0.58
+  if id == "mage":
+   preview.modulate = Color("c2ddff")
+  centered(modal, "%d VIDA  |  10 CARTAS  |  3 ENERGIA" % hero.hp, Vector2(x-230, 432), Vector2(460, 35), 19)
+  centered(modal, hero.summary, Vector2(x-245, 470), Vector2(490, 35), 17)
+  button(modal, "Jogar com " + hero.name, Vector2(x-190, 517), Vector2(380, 55), choose_hero.bind(id))
+ button(modal, "Voltar", Vector2(510, 615), Vector2(260, 55), show_menu)
+ queue_redraw()
+
+func choose_hero(id: String) -> void:
+ if phase != "hero_selection" or not HEROES.has(id):
+  return
+ hero_id = id
+ new_run()
+
 func new_run() -> void:
- deck = Cards.START.duplicate()
+ var hero: Dictionary = HEROES[hero_id]
+ deck = hero.deck.duplicate()
+ max_hp = hero.hp
  hp = max_hp
  gold = 0
  stage = 0
@@ -264,7 +313,9 @@ func start_battle(id: String) -> void:
  add_child(player_actor)
  move_child(player_actor,0)
  player_actor.position = Vector2(300,350)
- player_actor.configure("warrior",false)
+ player_actor.configure(HEROES[hero_id]["actor"],false)
+ if hero_id == "mage":
+  player_actor.modulate = Color("c2ddff")
  enemy_actor = Actor.new()
  add_child(enemy_actor)
  move_child(enemy_actor,0)
@@ -312,7 +363,7 @@ func refresh() -> void:
  label(hud,"EXPEDICAO  %d/4" % (stage+1),Vector2(25,15),Vector2(280,34),22,GOLD)
  centered(hud,"TURNO %d" % turn,Vector2(480,15),Vector2(320,35),22,GOLD)
  label(hud,"OURO %d" % gold,Vector2(1080,15),Vector2(180,35),22,GOLD)
- centered(hud,"Guerreiro  %d/%d" % [hp,max_hp],Vector2(185,366),Vector2(230,28),19)
+ centered(hud,"%s  %d/%d" % [HEROES[hero_id]["name"],hp,max_hp],Vector2(185,366),Vector2(230,28),19)
  bar(hud,Vector2(185,397),hp,max_hp,Color("73ad83"))
  centered(hud,"Bloqueio: %d" % block,Vector2(185,414),Vector2(230,30),18,Color("a8cde3"))
  centered(hud,"%s  %d/%d" % [enemy_name,enemy_hp,enemy_max],Vector2(830,366),Vector2(280,28),19)
@@ -434,7 +485,7 @@ func play_card(index: int) -> void:
   "attack", "combo", "poison":
    player_actor.act("special" if id == "heavy" or id == "combo" else "attack")
    var tween = create_tween()
-   tween.tween_property(player_actor,"position:x",815.0,0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+   tween.tween_property(player_actor,"position:x",350.0 if hero_id == "mage" else 815.0,0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
    tween.tween_property(player_actor,"position:x",300.0,0.25).set_delay(0.15)
    await get_tree().create_timer(0.22).timeout
    if d.kind == "poison":
@@ -560,6 +611,6 @@ func finish_run(won: bool) -> void:
  clear_ui(hand_ui)
  remove_actors()
  panel("Expedicao concluida!" if won else "Voce foi derrotado", "Ouro: %d  |  Cartas: %d  |  Etapas: %d/4" % [gold,deck.size(),stage])
- button(modal,"Nova expedicao",Vector2(460,330),Vector2(360,65),new_run)
+ button(modal,"Nova expedicao",Vector2(460,330),Vector2(360,65),show_hero_selection)
  button(modal,"Menu",Vector2(460,415),Vector2(360,65),show_menu)
  queue_redraw()
