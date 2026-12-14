@@ -1,7 +1,7 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const SAVE_PATH = "user://champions.save"
-const VERSION = 5
+const VERSION = 6
 const Missions = preload("res://scripts/duel/missions.gd")
 const TOWER_REWARDS = {1:"shield_break",2:"siphon",3:"iron_guard"}
 const CHALLENGE_REWARDS = {1:"precision_cut",2:"physical_ward",3:"last_stand"}
@@ -146,6 +146,13 @@ func load_profile() -> bool:
    error_message = "Falha ao migrar perfil v4; arquivo original preservado."
    return false
   return true
+ if raw is Dictionary and raw.get("version")==5:
+  raw = migrate_v5(raw)
+  if raw==null or not write_profile(raw):
+   readable = false
+   error_message = "Falha ao migrar perfil v5; arquivo original preservado."
+   return false
+  return true
  if not valid_profile(raw):
   readable = false
   error_message = "Arquivo de campeoes invalido; preservado."
@@ -285,7 +292,7 @@ func migrate_v3(raw: Dictionary) -> Variant:
 
 func migrate_v4(raw: Dictionary) -> Variant:
  var next: Dictionary = raw.duplicate(true)
- next.version = VERSION
+ next.version = 5
  next.stats = Missions.empty_stats()
  next.claimed_missions = []
  # Apenas o nivel atual e recuperavel; nao inventar historico de vitorias.
@@ -294,6 +301,17 @@ func migrate_v4(raw: Dictionary) -> Variant:
  for entry in next.slots:
   if entry is Dictionary and entry.get("xp") is int:
    next.stats.peak_level = maxi(int(next.stats.peak_level),level_for(int(entry.xp)))
+ return migrate_v5(next)
+
+func migrate_v5(raw: Dictionary) -> Variant:
+ var next: Dictionary = raw.duplicate(true)
+ next.version = VERSION
+ if not next.get("collection") is Dictionary:
+  return null
+ # Preserva todos os baralhos customizados; oferece as novas cartas iniciais gratuitamente.
+ for id in Catalog.starter_collection():
+  if not next.collection.has(id):
+   next.collection[id] = int(Catalog.starter_collection()[id])
  if not valid_profile(next):
   return null
  return next
