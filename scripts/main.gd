@@ -52,9 +52,21 @@ var active_event: String = ""
 var event_outcome: String = ""
 var reward_options: Array = []
 var reward_relic: String = ""
+const POTION_CAPACITY = 3
+const POTION_PRICE = 15
+const MAX_COMBAT_ENERGY = 6
+const POTIONS = {
+ "heal": {"name":"Cura", "desc":"Recupera ate 12 HP.", "value":12, "color":"73ad83"},
+ "energy": {"name":"Energia", "desc":"+2 energia neste turno (maximo 6).", "value":2, "color":"dfbb77"},
+ "guard": {"name":"Protecao", "desc":"+12 bloqueio neste turno.", "value":12, "color":"91c7ef"},
+ "power": {"name":"Poder", "desc":"+8 de dano na proxima carta de dano direto.", "value":8, "color":"e396ac"}
+}
+var potions: Array[String] = []
+var shop_potion: String = ""
+var reward_potion: String = ""
 const SAVE_PATH = "user://expedition.save"
 const SAVE_TEMP = "user://expedition.tmp"
-const SAVE_VERSION = 3
+const SAVE_VERSION = 4
 var save_error: String = ""
 const EVENTS = {
  "chest": {"name":"Bau aprisionado", "story":"Um bau antigo repousa sobre uma placa de espinhos.", "choice":"Abrir o bau: perca 8 HP e receba 30 ouro"},
@@ -228,7 +240,7 @@ func show_menu() -> void:
  clear_ui(hud)
  clear_ui(hand_ui)
  remove_actors()
- panel("CARD ROGUE", "Prototipo 0.0.13  |  Roguelike de cartas")
+ panel("CARD ROGUE", "Prototipo 0.0.14  |  Roguelike de cartas")
  centered(modal,"Monte seu baralho. Escolha seu caminho. Sobreviva.",Vector2(100,260),Vector2(1080,50),24)
  var saved: Dictionary = read_checkpoint()
  if not saved.is_empty():
@@ -291,6 +303,9 @@ func new_run() -> void:
  hp = max_hp
  gold = 0
  relics.clear()
+ potions.assign(["heal"])
+ shop_potion = ""
+ reward_potion = ""
  active_event = ""
  event_outcome = ""
  reward_options.clear()
@@ -365,6 +380,7 @@ func show_route() -> void:
  clear_ui(hand_ui)
  remove_actors()
  panel("Mapa da expedicao", "Vida %d/%d   |   Ouro %d   |   Baralho: %d cartas" % [hp,max_hp,gold,deck.size()])
+ button(modal,"Pocoes %d/%d" % [potions.size(),POTION_CAPACITY],Vector2(945,30),Vector2(270,50),open_potion_inventory)
  var node_width: float = minf(210.0,route_column_width()-14.0)
  for column in range(route_rows.size()):
   centered(modal, "ETAPA %d" % (column + 1), Vector2(route_center(column,0).x-node_width/2.0,225), Vector2(node_width,30), 17, GOLD)
@@ -460,6 +476,7 @@ func open_shop() -> void:
   var choices: Array = Cards.rewards_for(hero_id)
   shuffle_run(choices)
   shop_stock = choices.slice(0,3)
+  shop_potion = random_potion()
   shop_removed = false
   shop_upgraded = false
   shop_message = "Estoque desta etapa. Escolha com cuidado."
@@ -469,6 +486,12 @@ func show_shop() -> void:
  phase = "shop"
  save_checkpoint()
  panel("Mercador", "Ouro: %d   |   Baralho: %d cartas" % [gold,deck.size()])
+ var potion_offer: String = "Pocao vendida" if shop_potion.is_empty() else "%s | %d ouro" % [POTIONS[shop_potion]["name"],POTION_PRICE]
+ var potion_button: Button = button(modal,potion_offer,Vector2(65,30),Vector2(270,50),buy_shop_potion)
+ potion_button.disabled = shop_potion.is_empty() or gold < POTION_PRICE or potions.size() >= POTION_CAPACITY
+ if not shop_potion.is_empty():
+  potion_button.tooltip_text = POTIONS[shop_potion]["desc"]
+ button(modal,"Pocoes %d/%d" % [potions.size(),POTION_CAPACITY],Vector2(945,30),Vector2(270,50),open_potion_inventory)
  centered(modal, "Cartas a venda", Vector2(80,225),Vector2(660,36),23,GOLD)
  for i in range(shop_stock.size()):
   var id: String = shop_stock[i]
@@ -865,6 +888,9 @@ func refresh() -> void:
   pile_button.disabled = busy
  end_button = button(hud,"Encerrar\nturno",Vector2(1120,530),Vector2(140,82),end_turn)
  end_button.disabled = busy
+ var potion_button: Button = button(hud,"Pocoes %d/%d" % [potions.size(),POTION_CAPACITY],Vector2(1120,625),Vector2(140,58),open_potion_inventory)
+ potion_button.add_theme_font_size_override("font_size",16)
+ potion_button.disabled = busy
  var menu_button: Button = button(hud,"Salvar e menu",Vector2(1100,135),Vector2(155,44),save_and_menu)
  menu_button.disabled = busy
  var spacing: float = minf(145.0, (924.0-132.0)/float(maxi(1,hand.size()-1)))
@@ -1169,6 +1195,10 @@ func win_battle() -> void:
  if stage >= route_rows.size():
   finish_run(true)
   return
+ reward_potion = ""
+ if potions.size() < POTION_CAPACITY and (enemy_id == "demon" or rng.randi_range(1,100) <= 40):
+  reward_potion = random_potion()
+  potions.append(reward_potion)
  var options: Array = Cards.rewards_for(hero_id)
  shuffle_run(options)
  reward_options = options.slice(0,3)
@@ -1187,6 +1217,8 @@ func show_reward() -> void:
   centered(modal,RELICS[reward_relic]["desc"],Vector2(100,242),Vector2(1080,25),16)
  for i in range(reward_options.size()):
   make_card(modal,reward_options[i],Vector2(420+i*154,270),take_reward.bind(reward_options[i]))
+ if not reward_potion.is_empty():
+  centered(modal,"Pocao obtida: " + str(POTIONS[reward_potion]["name"]),Vector2(100,505),Vector2(1080,30),19,Color(POTIONS[reward_potion]["color"]))
  button(modal,"Pular recompensa",Vector2(490,555),Vector2(300,60),skip_reward)
  button(modal,"Salvar e menu",Vector2(490,630),Vector2(300,55),save_and_menu)
  button(modal,"Ver baralho",Vector2(830,555),Vector2(260,60),open_inspection.bind("deck"))
@@ -1195,6 +1227,7 @@ func skip_reward() -> void:
  if phase == "reward":
   reward_options.clear()
   reward_relic = ""
+  reward_potion = ""
   show_route()
 
 func take_reward(id: String) -> void:
@@ -1240,6 +1273,7 @@ func save_checkpoint() -> bool:
   "shop_upgraded":shop_upgraded, "shop_message":shop_message,
   "active_event":active_event, "event_outcome":event_outcome,
   "reward_options":reward_options, "reward_relic":reward_relic,
+  "potions":potions, "shop_potion":shop_potion, "reward_potion":reward_potion,
   "rng_seed":rng.seed, "rng_state":rng.state, "enemy_id":enemy_id, "enemy_hp":enemy_hp,
   "enemy_max":enemy_max, "turn":turn, "energy":energy, "block":block,
   "bleed":bleed, "first_damage_used":first_damage_used, "intent":intent,
@@ -1282,11 +1316,11 @@ func valid_card_list(items: Variant) -> bool:
 func valid_checkpoint(d: Dictionary) -> bool:
  if d.get("version",-1) != SAVE_VERSION:
   return false
- var keys: Array = ["phase","hero","hp","max_hp","gold","stage","deck","relics","route_rows","route_history","shop_stage","shop_stock","shop_removed","shop_upgraded","shop_message","active_event","event_outcome","reward_options","reward_relic","rng_seed","rng_state","enemy_id","enemy_hp","enemy_max","turn","energy","block","bleed","first_damage_used","intent","intent_kind","enemy_block","boss_phase","focus_bonus","enemy_weak","hand","draw_pile","discard","combat_log"]
+ var keys: Array = ["phase","hero","hp","max_hp","gold","stage","deck","relics","route_rows","route_history","shop_stage","shop_stock","shop_removed","shop_upgraded","shop_message","active_event","event_outcome","reward_options","reward_relic","potions","shop_potion","reward_potion","rng_seed","rng_state","enemy_id","enemy_hp","enemy_max","turn","energy","block","bleed","first_damage_used","intent","intent_kind","enemy_block","boss_phase","focus_bonus","enemy_weak","hand","draw_pile","discard","combat_log"]
  for key in keys:
   if not d.has(key):
    return false
- for key in ["phase","hero","shop_message","active_event","event_outcome","reward_relic","enemy_id","combat_log","intent_kind"]:
+ for key in ["phase","hero","shop_message","active_event","event_outcome","reward_relic","enemy_id","combat_log","intent_kind","shop_potion","reward_potion"]:
   if not d[key] is String:
    return false
  for key in ["hp","max_hp","gold","stage","shop_stage","rng_seed","rng_state","enemy_hp","enemy_max","turn","energy","block","bleed","intent","enemy_block","boss_phase","focus_bonus","enemy_weak"]:
@@ -1298,6 +1332,15 @@ func valid_checkpoint(d: Dictionary) -> bool:
  if not HEROES.has(d.hero) or d.phase not in ["route","shop","event","event_result","reward","combat"]:
   return false
  if d.stage < 0 or d.stage >= NEW_ROUTE_LENGTH or d.max_hp != HEROES[d.hero]["hp"] or d.hp <= 0 or d.hp > d.max_hp or d.gold < 0:
+  return false
+ if not d.potions is Array or d.potions.size() > POTION_CAPACITY:
+  return false
+ for id in d.potions:
+  if not id is String or not POTIONS.has(id):
+   return false
+ if d.shop_potion != "" and not POTIONS.has(d.shop_potion):
+  return false
+ if d.reward_potion != "" and not POTIONS.has(d.reward_potion):
   return false
  if not valid_card_list(d.deck) or d.deck.size() < MIN_DECK_SIZE:
   return false
@@ -1368,7 +1411,7 @@ func valid_checkpoint(d: Dictionary) -> bool:
    return false
   if d.enemy_id not in ["blood","demon","wizard"] or d.route_rows[d.stage][d.route_history[d.stage]] != d.enemy_id:
    return false
-  if d.enemy_hp <= 0 or d.enemy_hp > d.enemy_max or d.turn < 1 or d.energy < 0 or d.energy > 4 or d.block < 0 or d.bleed < 0 or d.intent < 0:
+  if d.enemy_hp <= 0 or d.enemy_hp > d.enemy_max or d.turn < 1 or d.energy < 0 or d.energy > MAX_COMBAT_ENERGY or d.block < 0 or d.bleed < 0 or d.intent < 0:
    return false
   if not valid_card_list(d.hand) or not valid_card_list(d.draw_pile) or not valid_card_list(d.discard) or d.hand.size() > 7:
    return false
@@ -1399,9 +1442,14 @@ func read_checkpoint() -> Dictionary:
   raw["enemy_block"] = 0
   raw["boss_phase"] = 1
  if raw is Dictionary and raw.get("version",-1) == 2:
-  raw["version"] = SAVE_VERSION
+  raw["version"] = 3
   raw["focus_bonus"] = 0
   raw["enemy_weak"] = 0
+ if raw is Dictionary and raw.get("version",-1) == 3:
+  raw["version"] = SAVE_VERSION
+  raw["potions"] = []
+  raw["shop_potion"] = ""
+  raw["reward_potion"] = ""
  if not raw is Dictionary or not valid_checkpoint(raw):
   save_error = "Salvamento invalido ou incompativel."
   return {}
@@ -1443,6 +1491,9 @@ func resume_run() -> void:
  event_outcome = d.event_outcome
  reward_options = d.reward_options.duplicate()
  reward_relic = d.reward_relic
+ potions.assign(d.potions)
+ shop_potion = d.shop_potion
+ reward_potion = d.reward_potion
  rng.seed = d.rng_seed
  rng.state = d.rng_state
  busy = false
@@ -1585,3 +1636,106 @@ func animate_discard(count: int) -> void:
   flight.tween_property(back,"scale",Vector2(0.13,0.13),0.28).set_delay(delay)
   flight.tween_property(back,"modulate:a",0.0,0.14).set_delay(delay+0.14)
   flight.chain().tween_callback(back.queue_free)
+
+
+# Consumiveis: somente durante o turno do jogador, sem custo de energia.
+func random_potion() -> String:
+ var ids: Array = POTIONS.keys()
+ return ids[rng.randi_range(0,ids.size()-1)]
+
+func buy_shop_potion() -> void:
+ if phase != "shop" or shop_stage != stage or inspector.get_child_count()>0:
+  return
+ if not POTIONS.has(shop_potion) or gold < POTION_PRICE or potions.size() >= POTION_CAPACITY:
+  return
+ gold -= POTION_PRICE
+ potions.append(shop_potion)
+ shop_message = "Comprou pocao de " + str(POTIONS[shop_potion]["name"]) + "."
+ shop_potion = ""
+ show_shop()
+
+func can_use_potion(id: String) -> bool:
+ if phase != "combat" or busy or not POTIONS.has(id):
+  return false
+ if id == "heal":
+  return hp < max_hp
+ if id == "energy":
+  return energy < MAX_COMBAT_ENERGY
+ return true
+
+func open_potion_inventory() -> void:
+ if phase not in ["route","shop","combat"] or (phase == "combat" and busy):
+  return
+ clear_ui(inspector)
+ hud.hide()
+ hand_ui.hide()
+ modal.hide()
+ var cover = ColorRect.new()
+ cover.size = Vector2(1280,720)
+ cover.color = Color(0.035,0.045,0.07,0.98)
+ cover.mouse_filter = Control.MOUSE_FILTER_STOP
+ inspector.add_child(cover)
+ centered(cover,"Bolsa de pocoes",Vector2(100,45),Vector2(1080,60),36,GOLD)
+ centered(cover,"%d / %d espacos | Uso apenas durante o combate" % [potions.size(),POTION_CAPACITY],Vector2(100,115),Vector2(1080,40),20)
+ for i in range(POTION_CAPACITY):
+  var x: float = 145.0+float(i)*340.0
+  var slot = Panel.new()
+  slot.position = Vector2(x,190)
+  slot.size = Vector2(310,330)
+  slot.add_theme_stylebox_override("panel",style(Color("242b38"),Color("716046")))
+  cover.add_child(slot)
+  if i >= potions.size():
+   centered(slot,"Espaco vazio",Vector2(15,120),Vector2(280,65),22)
+   continue
+  var id: String = potions[i]
+  var data: Dictionary = POTIONS[id]
+  var tint: Color = Color(data["color"])
+  var bottle = Panel.new()
+  bottle.position = Vector2(117,54)
+  bottle.size = Vector2(76,100)
+  bottle.add_theme_stylebox_override("panel",style(tint,Color("d9dce1")))
+  slot.add_child(bottle)
+  centered(slot,"+",Vector2(117,54),Vector2(76,100),42,Color("202632"))
+  centered(slot,data["name"],Vector2(15,12),Vector2(280,36),24,tint)
+  var description: Label = centered(slot,data["desc"],Vector2(15,166),Vector2(280,70),19)
+  description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+  description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+  var use_button: Button = button(slot,"Usar pocao",Vector2(35,250),Vector2(240,56),use_potion.bind(i))
+  use_button.disabled = not can_use_potion(id)
+ var close_button: Button = button(cover,"Voltar",Vector2(490,610),Vector2(300,60),close_inspection)
+ close_button.grab_focus()
+
+func use_potion(index: int) -> void:
+ if phase != "combat" or busy or inspector.get_child_count() == 0:
+  return
+ if index < 0 or index >= potions.size():
+  return
+ var id: String = potions[index]
+ if not can_use_potion(id):
+  return
+ var data: Dictionary = POTIONS[id]
+ var amount: int = int(data["value"])
+ # Consome exatamente uma unidade, antes do efeito e do checkpoint.
+ potions.remove_at(index)
+ var feedback: String = ""
+ match id:
+  "heal":
+   var healed: int = mini(amount,max_hp-hp)
+   hp += healed
+   feedback = "+%d vida" % healed
+  "energy":
+   var gained: int = mini(amount,MAX_COMBAT_ENERGY-energy)
+   energy += gained
+   feedback = "+%d energia" % gained
+  "guard":
+   block += amount
+   feedback = "+%d bloqueio" % amount
+  "power":
+   focus_bonus += amount
+   feedback = "+%d foco" % amount
+ combat_log = "Pocao de " + str(data["name"])
+ close_inspection()
+ status_ring(Vector2(300,350),Color(data["color"]))
+ float_feedback(feedback,Vector2(300,185),Color(data["color"]))
+ save_checkpoint()
+ refresh()
