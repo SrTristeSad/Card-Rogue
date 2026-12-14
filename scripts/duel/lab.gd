@@ -8,6 +8,12 @@ const Actor = preload("res://scripts/actor.gd")
 const ARENAS = [preload("res://assets/arenas/crypt.svg"),preload("res://assets/arenas/forge.svg"),preload("res://assets/arenas/sanctum.svg")]
 const PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick"}
 var anim_state: Array[String] = ["idle","idle"]
+var playback_busy: bool = false
+var animate_motion: bool = true
+var arena_actors: Array[AnimatedSprite2D] = []
+var arena_bars: Array[ProgressBar] = []
+var arena_layer: Control
+var combat_caption: Label
 var sfx: AudioStreamPlayer
 var sfx_volume: int = 65
 var tower_number: int = 0
@@ -36,6 +42,9 @@ var event_cursor: int = 0
 func _ready() -> void:
  var config = ConfigFile.new()
  if config.load("user://settings.cfg")==OK:
+  var stored_motion: Variant = config.get_value("video","card_motion",true)
+  if stored_motion is bool:
+   animate_motion = stored_motion
   var stored: Variant = config.get_value("audio","effects",65)
   if stored is int:
    sfx_volume = clampi(stored,0,100)
@@ -244,6 +253,8 @@ func description(id: String) -> String:
 
 func render() -> void:
  clear()
+ arena_actors.clear()
+ arena_bars.clear()
  var view: Dictionary = game.view_for(0)
  var own: Dictionary = view.own
  var enemy: Dictionary = view.opponent
@@ -253,6 +264,14 @@ func render() -> void:
   line(root,"TORRE %d | %s %d/4" % [tower_number,"Chefe" if tower_floor==3 else "Encontro",tower_floor+1],20)
  line(root,"%s: %d/%d HP | Energia %d | Mao %d | Reacoes ocultas %d/3" % [rival_name,enemy.hp,enemy.max_hp,enemy.energy,enemy.hand_count,enemy.field_count],22)
  add_arena(own,enemy)
+ combat_caption = line(root,status,19)
+ combat_caption.custom_minimum_size.y = 46
+ var hidden_row = HBoxContainer.new()
+ root.add_child(hidden_row)
+ line(hidden_row,"Reacoes inimigas",17)
+ for i in range(3):
+  var hidden: Label = line(hidden_row,"[ ? ]" if i<int(enemy.field_count) else "[ - ]",21)
+  hidden.modulate = Color("b7a0df") if i<int(enemy.field_count) else Color("727b8b")
  var field = HBoxContainer.new()
  root.add_child(field)
  for i in range(3):
@@ -313,7 +332,6 @@ func render() -> void:
   line(card_box,"%s | Nv.%d | %d energia" % [c.name,c.level,c.cost],19)
   line(card_box,description(id),16)
   action(card_box,("Preparar" if c.type=="reaction" else "Atacar") if why.is_empty() else why,play_card.bind(i),not why.is_empty())
- line(root,status,17)
  if game.winner!=-1:
   save_result()
   if result_saved:
@@ -327,67 +345,192 @@ func render() -> void:
    action(root,"Tentar salvar novamente",render)
 
 
-func collect_events() -> void:
- var lines: Array[String] = []
- anim_state = ["idle","idle"]
- var cue: String = ""
- var priority: int = 0
- var cues: Dictionary = {"prepared":["prepare",1],"attack":["attack",3],"reaction":["reaction",4],"damage":["damage",2],"heal":["heal",4],"turn":["turn",1]}
+# O motor resolve a jogada imediatamente. A interface reproduz seus eventos
+# em ordem sem recalcular dano, energia, RNG ou resultados.
+func lock_buttons(node: Node) -> void:
+ if node is Button:
+  node.disabled = true
+ for child in node.get_children():
+  lock_buttons(child)
+
+func show_message(message: String) -> void:
+ status = message
+ if is_instance_valid(combat_caption):
+  combat_caption.text = message
+
+func actor_act(side: int,animation: String) -> void:
+ if side<0 or side>=arena_actors.size():
+  return
+ var actor = arena_actors[side]
+ if is_instance_valid(actor):
+  actor.stop()
+  actor.act(animation)
+
+func pause_visual(seconds: float) -> void:
+ if DisplayServer.get_name()=="headless" or not animate_motion:
+  return
+ await get_tree().create_timer(seconds).timeout
+
+func show_impact(side: int,message: String,tint: Color) -> void:
+ if not is_instance_valid(arena_layer) or arena_actors.size()!=2:
+  return
+ var popup = Label.new()
+ popup.text = message
+ popup.add_theme_font_size_override("font_size",30)
+ popup.add_theme_color_override("font_color",tint)
+ popup.add_theme_color_override("font_outline_color",Color("141923"))
+ popup.add_theme_constant_override("outline_size",6)
+ popup.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ popup.position = arena_actors[side].position+Vector2(-90,-120)
+ popup.size = Vector2(180,45)
+ popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ arena_layer.add_child(popup)
+ if not animate_motion or DisplayServer.get_name()=="headless":
+  popup.queue_free()
+  return
+ var tween = popup.create_tween().set_parallel(true)
+ tween.tween_property(popup,"position:y",popup.position.y-28,0.42)
+ tween.tween_property(popup,"modulate:a",0.0,0.42)
+ tween.chain().tween_callback(popup.queue_free)
+
+func show_strike(source: int,target: int,school: String) -> void:
+ if not animate_motion or DisplayServer.get_name()=="headless" or arena_actors.size()!=2:
+  return
+ var from: Vector2 = arena_actors[source].position-Vector2(0,48)
+ var to: Vector2 = arena_actors[target].position-Vector2(0,48)
+ if school=="magic":
+  var orb = Polygon2D.new()
+  orb.polygon = PackedVector2Array([Vector2(-12,0),Vector2(0,-12),Vector2(12,0),Vector2(0,12)])
+  orb.color = Color("bca5ff")
+  orb.position = from
+  arena_layer.add_child(orb)
+  var flight = orb.create_tween()
+  flight.tween_property(orb,"position",to,0.18)
+  await flight.finished
+  orb.queue_free()
+ else:
+  var actor = arena_actors[source]
+  var home: Vector2 = actor.position
+  var motion = actor.create_tween()
+  motion.tween_property(actor,"position:x",home.x+signf(to.x-from.x)*36.0,0.09)
+  motion.tween_property(actor,"position:x",home.x,0.10)
+  await motion.finished
+
+func playback_events() -> void:
  while event_cursor<game.events.size():
   var event: Dictionary = game.events[event_cursor]
   event_cursor += 1
-  var who: String = "Voce" if int(event.side)==0 else "Inimigo"
-  if cues.has(event.type) and int(cues[event.type][1])>=priority:
-   priority = int(cues[event.type][1])
-   cue = str(cues[event.type][0])
-   if event.type=="attack" and Catalog.DATA[event.id].type=="combo":
-    cue = "combo"
+  var side: int = int(event.side)
+  var who: String = "Voce" if side==0 else rival_name
   match event.type:
-   "prepared": lines.append(who+" preparou uma reacao")
+   "prepared":
+    show_message(who+" preparou uma reacao oculta.")
+    play_sfx("prepare")
+    await pause_visual(0.20)
    "attack":
-    anim_state[int(event.side)] = "special" if Catalog.DATA[event.id].type=="combo" else "attack"
-    lines.append(who+" usou "+str(Catalog.DATA[event.id].name))
+    var card: Dictionary = Catalog.DATA[event.id]
+    show_message(who+" declarou "+str(card.name))
+    actor_act(side,"special" if card.type=="combo" or card.school=="magic" else "attack")
+    play_sfx("combo" if card.type=="combo" else "attack")
+    await pause_visual(0.28)
    "reaction":
-    anim_state[int(event.side)] = "special"
-    lines.append(who+" ativou "+str(Catalog.DATA[event.id].name))
+    show_message(who+" revelou "+str(Catalog.DATA[event.id].name))
+    actor_act(side,"special")
+    show_impact(side,"REACAO",Color("d8bcff"))
+    play_sfx("reaction")
+    await pause_visual(0.32)
+   "interrupted":
+    show_message("Golpe interrompido por "+("esquiva." if event.reason=="dodge" else "contra-ataque."))
+    show_impact(side,"CANCELADO",Color("cfdbf6"))
+    await pause_visual(0.22)
    "damage":
-    if int(event.amount)>0:
-     anim_state[int(event.side)] = "hurt"
-    lines.append("%s perdeu %d HP" % [who,event.amount])
-   "expired": lines.append(who+" perdeu reacao expirada")
-   "fatigue": lines.append(who+" sofreu fadiga")
-   "overflow": lines.append(who+" descartou compra: mao cheia")
-   "heal": lines.append("%s recuperou %d HP" % [who,event.amount])
-   "critical": lines.append(who+" acertou um critico")
+    var amount: int = int(event.amount)
+    var blocked: int = int(event.get("blocked",0))
+    var hit_count: int = int(event.get("hit_count",1))
+    var prefix: String = "Combo %d/%d | " % [int(event.hit),hit_count] if hit_count>1 else ""
+    if event.has("source"):
+     await show_strike(int(event.source),side,str(event.get("school","physical")))
+    if side<arena_bars.size():
+     arena_bars[side].value = float(event.hp_after)
+    if amount>0:
+     actor_act(side,"hurt")
+     play_sfx("damage")
+    show_impact(side,"-%d" % amount if amount>0 else "BLOQUEADO",Color("ffb1a0") if amount>0 else Color("94c9f4"))
+    show_message(prefix+"%s perdeu %d HP" % [who,amount]+(" | %d bloqueado" % blocked if blocked>0 else ""))
+    await pause_visual(0.32)
+   "heal":
+    if side<arena_bars.size():
+     arena_bars[side].value = float(event.hp_after)
+    show_message("%s recuperou %d HP" % [who,event.amount])
+    show_impact(side,"+%d" % int(event.amount),Color("a8e5ad"))
+    play_sfx("heal")
+    await pause_visual(0.25)
+   "critical":
+    show_message(who+" acertou um critico!")
+    await pause_visual(0.22)
+   "expired":
+    show_message(who+" perdeu uma reacao expirada.")
+    await pause_visual(0.15)
+   "fatigue":
+    if side<arena_bars.size():
+     arena_bars[side].value = float(event.hp_after)
+    show_message("%s sofreu %d de fadiga" % [who,event.amount])
+    show_impact(side,"-%d" % int(event.amount),Color("ffb1a0"))
+    await pause_visual(0.25)
+   "overflow":
+    show_message(who+" descartou a compra: mao cheia.")
+    await pause_visual(0.12)
+   "turn":
+    show_message("Seu turno." if side==0 else "Turno inimigo.")
+    play_sfx("turn")
+    await pause_visual(0.18)
  if game.winner!=-1:
-  lines.append("VITORIA!" if game.winner==0 else "DERROTA!")
-  cue = "victory" if game.winner==0 else "defeat"
- if not cue.is_empty():
-  play_sfx(cue)
- status = " | ".join(lines) if not lines.is_empty() else "Novo turno."
- if status.length()>350:
-  status = status.right(350)
+  show_message("VITORIA!" if game.winner==0 else "DERROTA!")
+  play_sfx("victory" if game.winner==0 else "defeat")
+  actor_act(1-game.winner,"death")
+  await pause_visual(0.55)
+
+func finish_playback() -> void:
+ playback_busy = false
+ render()
 
 func play_card(index: int) -> void:
- if game.play(0,index):
-  collect_events()
-  render()
+ if playback_busy or not game.play(0,index):
+  return
+ playback_busy = true
+ lock_buttons(root)
+ if game.winner!=-1:
+  save_result()
+ await playback_events()
+ finish_playback()
 
 func enemy_turn() -> void:
- if not game.end_turn(0):
+ if playback_busy or not game.end_turn(0):
   return
+ playback_busy = true
+ lock_buttons(root)
+ if game.winner!=-1:
+  save_result()
+ await playback_events()
  for i in range(8):
   if game.winner!=-1:
    break
   var choice: int = AI.choose(game.view_for(1))
   if choice<0 or not game.play(1,choice):
    break
+  if game.winner!=-1:
+   save_result()
+  await playback_events()
  if game.winner==-1:
   game.end_turn(1)
- collect_events()
- render()
+  if game.winner!=-1:
+   save_result()
+  await playback_events()
+ finish_playback()
 
 func leave() -> void:
+ if playback_busy:
+  return
  get_tree().change_scene_to_file("res://main.tscn")
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -569,6 +712,7 @@ func next_tower_floor() -> void:
 
 func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  var arena = Control.new()
+ arena_layer = arena
  arena.custom_minimum_size = Vector2(0,158)
  arena.clip_contents = true
  root.add_child(arena)
@@ -592,7 +736,8 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
   sprite.configure(available_actor(requested),side==1)
   sprite.scale *= 0.45
   sprite.position = Vector2(270 if side==0 else 875,136)
-  sprite.act("death" if game.winner==1-side else anim_state[side])
+  sprite.act("death" if game.winner==1-side else "idle")
+  arena_actors.append(sprite)
  var bars = HBoxContainer.new()
  bars.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
  bars.offset_left = 18
@@ -612,6 +757,7 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
   fill.set_corner_radius_all(3)
   bar.add_theme_stylebox_override("fill",fill)
   bars.add_child(bar)
+  arena_bars.append(bar)
 
 func available_actor(id: String) -> String:
  if ResourceLoader.exists("res://assets/actors/"+id+"/idle.png"):
