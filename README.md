@@ -1,4 +1,4 @@
-# Card Rogue — 0.0.50
+# Card Rogue — 0.0.51
 
 RPG offline de cartas, em Godot 4.3 / GDScript, renderizador Compatibility, paisagem 1280x720. Somente o modo atual de campeoes e campanha permanece ativo. A expedicao antiga e seus scripts exclusivos foram removidos do repositorio; o historico permanece no Git.
 
@@ -84,3 +84,14 @@ Cinco capitulos e vinte duelos: as doze cenas anteriores permanecem, seguidas de
 
 ## 0.0.50 — Defesa e controle
 72 cartas (37 universais e 35 exclusivas). Quinze novas cartas: cinco universais e duas por classe. Reacoes de reducao diminuem o dano total do ataque antes do escudo, consumindo a reducao entre os golpes do combo; penetracao nao ignora essa reducao. Acoes de desarme descartam as reacoes mais antigas sem ativacao, ate o limite da carta, com custo e limite de acao normais; sem armadilhas nao consomem energia. A IA usa apenas a quantidade publica de reacoes e considera desarme antes de atacar. Oito encontros dos capitulos VI/VII incluem novas cartas defensivas. Interface mostra reacoes inimigas, desarme, reducao e atualiza HP numerico durante os efeitos. Baralhos iniciais, campanha, precos e salvamentos preservados. Conferencia estrutural de 84 variantes de inimigos e cinco baralhos iniciais; testes GDScript adicionados. O workflow da versao anterior falhou sem jobs/logs retornados pelo conector; execucao no Godot e Android nao confirmada. Valores provisorios e arte reutilizada.
+
+## 0.0.51 — Estabilidade e interface de toque
+A carta inteira tornou-se um botao de 210x182 unidades logicas, com nome na cor da raridade, tipo, energia, efeito resumido e indicador de disponibilidade. A inspecao possui descricao rolavel e botoes de confirmar/cancelar com 60 unidades logicas de altura. O combate conserva a mao horizontal e permite rolagem vertical de contingencia para nao esconder controles. Confirmacao exige a carta efetivamente inspecionada; modal de abandono bloqueia ataques e encerramento de turno; o comando Voltar do Android fecha o modal ou usa o fluxo de saida. VFX utiliza cache de SpriteFrames, rejeita folhas invalidas e tem espera de duracao limitada. Nenhuma alteracao de regras, campanha, cartas ou saves. As 14 folhas do pacote 0.0.44 foram verificadas quanto a dimensoes e divisibilidade dos quadros. Testes de interface, confirmacao, modal e recurso ausente foram atualizados. A execucao 49378890123 da versao 0.0.50 falhou e nao retornou jobs nem artefatos; a causa segue desconhecida. Godot nao instalado no ambiente de desenvolvimento; testes de execucao e toque real ainda pendentes.
+
+### Diagnostico local (Godot 4.3)
+No terminal, dentro da pasta do projeto, usando o executavel de console do Godot (ajuste o caminho conforme sua instalacao):
+```bat
+"C:\Godot\Godot_v4.3-stable_win64_console.exe" --headless --path . --editor --import > import.log 2>&1
+"C:\Godot\Godot_v4.3-stable_win64_console.exe" --headless --path . --script res://tests/duel_smoke.gd > duel.log 2>&1
+```
+Se houver erro, preserve import.log e duel.log para diagnostico. O teste aprovado deve terminar com CARD_ROGUE_DUEL e 0 failures; mensagens SCRIPT ERROR tambem precisam ser investigadas.
