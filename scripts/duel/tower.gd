@@ -62,8 +62,9 @@ const STORY_BALANCE = {
  39:{"hp_percent":60,"attr_percent":75},
  # Coroa Vazia: preservar atributos quando o ajuste de HP basta.
  42:{"hp_percent":60,"attr_percent":100},
- 45:{"hp_percent":60,"attr_percent":75},
- 48:{"hp_percent":60,"attr_percent":100}
+ 45:{"hp_percent":60,"attr_percent":50},
+ 48:{"hp_percent":60,"attr_percent":100},
+ 49:{"hp_percent":85,"attr_percent":100}
 }
 
 static func adjust_story_encounter(result: Dictionary,step: int,enabled: bool) -> Dictionary:
