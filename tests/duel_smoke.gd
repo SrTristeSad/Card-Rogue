@@ -1225,6 +1225,51 @@ func test_campaign_flow() -> void:
    lab.save_result()
    lab.exit_training()
    check(lab.screen_mode=="story" and lab.campaign_index==i and lab.profile.data==boss_before and FileAccess.get_sha256(lab.profile.path)==boss_hash,"derrota de treino de chefe preserva campanha")
+   lab.open_story_preparation("editor")
+   check(lab.root.find_child("DraftStoryPractice",true,false) is Button and lab.editor_story_step()==i,"editor vinculado oferece treino do chefe")
+   var draft_removed: String = str(lab.draft_deck[0])
+   var replacement: String = ""
+   for card_id in Catalog.DATA:
+    if card_id==draft_removed or not Catalog.allowed(card_id,"warrior") or lab.draft_deck.count(card_id)>=mini(int(lab.profile.data.collection.get(card_id,0)),Catalog.copy_limit(card_id)):
+     continue
+    var candidate: Array = lab.draft_deck.duplicate()
+    candidate[0] = card_id
+    if Catalog.valid_deck(candidate,"warrior",lab.profile.data.collection):
+     replacement = str(card_id)
+     break
+   check(not replacement.is_empty(),"alternativa legal para rascunho de chefe")
+   lab.remove_draft(draft_removed)
+   lab.open_training(0,true,true)
+   check(lab.screen_mode=="deck_editor" and not lab.training_active,"rascunho incompleto nao inicia treino")
+   if not replacement.is_empty():
+    lab.add_draft(replacement)
+   else:
+    lab.add_draft(draft_removed)
+   var boss_draft: Array = lab.draft_deck.duplicate()
+   lab.open_training(0,true,true)
+   check(lab.screen_mode=="training_setup" and lab.training_story_step==i and lab.training_from_draft and lab.training_deck==boss_draft,"treino usa rascunho nao salvo")
+   lab.begin_training()
+   var trial_cards: Array = lab.game.sides[0].hand+lab.game.sides[0].draw
+   trial_cards.sort()
+   var draft_sorted: Array = boss_draft.duplicate()
+   draft_sorted.sort()
+   check(lab.training_active and trial_cards==draft_sorted and lab.game.enemy_power==boss_enemy.power and lab.rival_style==boss_enemy.style,"motor recebe rascunho e chefe real")
+   lab.game.winner = 1
+   lab.game.events.append({"type":"damage","side":1,"source":0,"amount":5,"blocked":12,"hp_after":40})
+   lab.event_cursor = lab.game.events.size()
+   lab.render()
+   check(lab.root.find_child("ResultReviewDeck",true,false) is Button,"diagnostico disponivel no treino de rascunho")
+   lab.open_review_editor()
+   check(lab.screen_mode=="deck_editor" and lab.draft_deck==boss_draft and lab.deck_filter=="tactical" and lab.editor_story_step()==i,"diagnostico retorna ao mesmo rascunho")
+   check(lab.profile.data==boss_before and FileAccess.get_sha256(lab.profile.path)==boss_hash,"treino e diagnostico preservam o save")
+   lab.open_training(0,true,true)
+   lab.begin_training()
+   lab.game.winner = 0
+   lab.save_result()
+   lab.exit_training()
+   check(lab.screen_mode=="deck_editor" and lab.draft_deck==boss_draft and lab.profile.data==boss_before,"vitoria de treino preserva rascunho sem recompensa")
+   lab.return_from_preparation()
+   check(lab.screen_mode=="story" and lab.campaign_index==i and lab.profile.data.slots[0].deck==boss_before.slots[0].deck,"descartar apos treino retorna ao confronto sem salvar")
   lab.begin_encounter(0)
   lab.game.winner = 0
   lab.save_result()
@@ -1327,6 +1372,14 @@ func test_campaign_flow() -> void:
  lab.return_from_preparation()
  check(lab.screen_mode=="story" and lab.challenge_active and lab.challenge_valid and lab.tower_number==1 and lab.campaign_index==0 and not lab.campaign_replay,"preparacao restaura desafio apos treino")
  check(lab.profile.data==challenge_prep,"treino e preparacao nao concedem premios")
+ lab.open_story_preparation("editor")
+ lab.open_training(0,true,true)
+ lab.begin_training()
+ check(lab.training_active and lab.training_story_step==0 and not lab.challenge_active,"treino de rascunho nao executa desafio oficial")
+ lab.exit_training()
+ check(lab.screen_mode=="deck_editor" and lab.editor_story_step()==0,"ensaio do desafio retorna ao editor")
+ lab.return_from_preparation()
+ check(lab.screen_mode=="story" and lab.challenge_active and lab.challenge_valid and lab.profile.data==challenge_prep,"ensaio preserva meta e premios do desafio")
  var save_path: String = lab.profile.path
  lab.queue_free()
  await process_frame

@@ -476,7 +476,19 @@ func training_entry() -> Dictionary:
   return {}
  return entry
 
-func open_training(slot: int,from_draft: bool = false) -> void:
+# Apenas o editor vinculado a uma preparacao valida pode ensaiar seu confronto.
+func editor_story_step() -> int:
+ if preparation_context.is_empty() or not profile.readable or editor_slot<0 or editor_slot>=profile.data.slots.size():
+  return -1
+ var entry: Dictionary = profile.data.slots[editor_slot]
+ if entry.is_empty() or str(entry.id)!=editor_identity:
+  return -1
+ if int(preparation_context.get("checkpoint",-1))!=int(profile.data.campaign_step) or int(preparation_context.get("slot",-1))!=editor_slot or str(preparation_context.get("identity",""))!=editor_identity:
+  return -1
+ var step: int = int(preparation_context.get("step",-1))
+ return step if step>=0 and step<Campaign.TOTAL else -1
+
+func open_training(slot: int,from_draft: bool = false,story_practice: bool = false) -> void:
  if playback_busy or training_active or not profile.readable or slot<0 or slot>=2:
   return
  var entry: Dictionary = profile.data.slots[slot]
@@ -485,8 +497,15 @@ func open_training(slot: int,from_draft: bool = false) -> void:
  var chosen: Array = draft_deck if from_draft else entry.deck
  if not Catalog.valid_deck(chosen,entry["class"],profile.data.collection):
   return
+ var story_step: int = -1
+ if story_practice:
+  if not from_draft or screen_mode!="deck_editor":
+   return
+  story_step = editor_story_step()
+  if story_step<0:
+   return
  training_from_draft = from_draft
- training_story_step = -1
+ training_story_step = story_step
  training_slot = slot
  training_identity = str(entry.id)
  training_deck = chosen.duplicate()
@@ -541,7 +560,7 @@ func show_training_setup() -> void:
   var story_buttons = HBoxContainer.new()
   root.add_child(story_buttons)
   action(story_buttons,"Iniciar treino",begin_training)
-  action(story_buttons,"Voltar ao confronto",exit_training)
+  action(story_buttons,"Voltar ao rascunho" if training_from_draft else "Voltar ao confronto",exit_training)
   return
  line(body,"Adversario",20)
  var opponent = OptionButton.new()
@@ -688,16 +707,18 @@ func exit_training() -> void:
   return
  var restore_draft: bool = training_from_draft and editor_slot==training_slot and editor_identity==training_identity and not training_entry().is_empty()
  var restore_story: bool = training_story_step>=0
+ if restore_story and editor_story_step()!=training_story_step:
+  restore_draft = false
  training_story_step = -1
  training_active = false
  training_from_draft = false
  training_slot = -1
  training_identity = ""
  training_deck.clear()
- if restore_story:
-  return_from_preparation()
- elif restore_draft:
+ if restore_draft:
   show_deck_editor()
+ elif restore_story:
+  return_from_preparation()
  else:
   show_selection()
 
@@ -1055,7 +1076,10 @@ func render_duel_result() -> void:
  elif not challenge_active:
   action(controls,"Tentar novamente",retry_campaign_scene)
  add_history_button(controls)
- action(controls,("Voltar ao confronto" if training_story_step>=0 else "Sair do treino") if training_active else "Voltar aos campeões",leave,not result_saved)
+ var exit_label: String = "Voltar aos campeões"
+ if training_active:
+  exit_label = "Voltar ao rascunho" if training_from_draft else ("Voltar ao confronto" if training_story_step>=0 else "Sair do treino")
+ action(controls,exit_label,leave,not result_saved)
  for child in controls.get_children():
   if child is Button:
    child.add_theme_font_size_override("font_size",16)
@@ -1084,6 +1108,13 @@ func open_review_editor() -> void:
  var old_step: int = campaign_index
  var old_slot: int = selected_slot
  var old_identity: String = selected_identity
+ if training_active and training_from_draft:
+  exit_training()
+  if screen_mode=="deck_editor" and editor_story_step()==old_step and editor_slot==old_slot and editor_identity==old_identity:
+   preparation_context["review_topics"] = topics.duplicate()
+   deck_search = ""
+   set_filter("tactical",true)
+  return
  if training_active:
   exit_training()
  else:
@@ -2551,6 +2582,9 @@ func show_deck_editor() -> void:
  action(tools_row,("Ocultar" if deck_recipes_open else "Ver")+" receitas (%d)" % recipes.size(),toggle_deck_recipes)
  action(tools_row,"Testar rascunho",open_training.bind(editor_slot,true),not Catalog.valid_deck(draft_deck,entry["class"],profile.data.collection))
  action(tools_row,"Grimório",open_grimoire.bind("editor",str(entry["class"])))
+ if editor_story_step()>=0:
+  var practice: Button = action(root,"Testar rascunho contra o confronto atual",open_training.bind(editor_slot,true,true),not Catalog.valid_deck(draft_deck,entry["class"],profile.data.collection))
+  practice.name = "DraftStoryPractice"
  if entry["class"]=="mage":
   add_mage_balance_hint(root)
  if deck_analysis_open:
