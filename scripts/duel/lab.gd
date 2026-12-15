@@ -1052,11 +1052,18 @@ func render_duel_result() -> void:
  elif not challenge_active:
   action(controls,"Tentar novamente",retry_campaign_scene)
  add_history_button(controls)
- action(controls,"Sair do treino" if training_active else "Voltar aos campeões",leave,not result_saved)
+ action(controls,("Voltar ao confronto" if training_story_step>=0 else "Sair do treino") if training_active else "Voltar aos campeões",leave,not result_saved)
  for child in controls.get_children():
   if child is Button:
    child.add_theme_font_size_override("font_size",16)
    child.clip_text = true
+ var review: Array = DuelResult.tactical_review(report)
+ if not review.is_empty():
+  var tips: VBoxContainer = menu_panel(root,Color("82b9ae"))
+  tips.name = "ResultTacticalReview"
+  line(tips,"O QUE EXPERIMENTAR NA PRÓXIMA TENTATIVA",18).modulate = Color("82d8cc")
+  for item in review:
+   line(tips,str(item.label),16)
 
 func add_result_fighter(parent: Node,side: int,stats: Dictionary) -> void:
  var tint: Color = Color("82b9ae") if side==0 else Color("bf777c")
@@ -2603,7 +2610,7 @@ func retry_campaign_scene() -> void:
  if training_active or screen_mode!="combat" or not result_saved or game.winner!=1 or challenge_active or playback_busy or is_instance_valid(card_preview):
   return
  story_transition = "A derrota nao encerra a historia. Prepare-se para tentar novamente."
- show_story()
+ prepare_campaign_scene()
 
 # Layout de combate separado da apresentacao das cenas da historia.
 func arena_pose(stage_size: Vector2,side: int) -> Dictionary:

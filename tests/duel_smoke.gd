@@ -1128,7 +1128,27 @@ func test_campaign_flow() -> void:
  lab.open_story_preparation("editor")
  lab.return_from_preparation()
  check(lab.screen_mode=="story" and lab.campaign_index==0 and lab.story_transition==retry_recap,"preserva texto de nova tentativa")
+ var near_level: Dictionary = lab.profile.data.duplicate(true)
+ near_level.slots[0].xp = Champions.threshold(2)-10
+ check(lab.profile.write_profile(near_level),"perfil proximo ao nivel seguinte")
+ lab.start_campaign(0)
+ check(lab.tower_level==1,"primeira tentativa usa nivel anterior")
  lab.begin_encounter(0)
+ lab.game.round_number = 3
+ lab.game.sides[0].damage_dealt = 15
+ lab.game.winner = 1
+ lab.game.events.append({"type":"damage","side":1,"source":0,"amount":15,"blocked":12,"hp_after":40})
+ lab.event_cursor = lab.game.events.size()
+ lab.render()
+ check(lab.result_saved and lab.result_receipt.xp==10 and lab.result_receipt.level_after==2 and lab.profile.data.campaign_step==0,"derrota elegivel concede XP sem avancar historia")
+ check(is_instance_valid(lab.root.find_child("ResultTacticalReview",true,false)),"dica visivel apos derrota com dano bloqueado")
+ lab.retry_campaign_scene()
+ var retried: Dictionary = Tower.story_encounter(0,2)
+ var retry_hp = lab.root.find_child("StoryEnemyHP",true,false)
+ check(lab.screen_mode=="story" and lab.campaign_index==0 and lab.tower_level==2,"nova tentativa recalcula nivel")
+ check(retry_hp is Label and retry_hp.text==("Vida inicial: %d HP" % int(Tower.public_preview(retried).hp)),"previsao usa nivel atualizado")
+ lab.begin_encounter(0)
+ check(int(lab.game.sides[1].max_hp)==int(Tower.public_preview(retried).hp),"duelo usa mesma vida da previsao atualizada")
  lab.game.winner = 0
  var old_xp: int = int(lab.profile.data.slots[0].xp)
  var old_gold: int = int(lab.profile.data.gold)
@@ -2145,6 +2165,26 @@ func test_result_receipt() -> void:
  check(summary.reward_state=="pending" and summary.receipt.is_empty(),"recibo nao confirmado oculto")
  summary = results.summary(game.view_for(0),report,true,true,receipt)
  check(summary.reward_state=="training" and summary.receipt.is_empty(),"recibo de treino sempre vazio")
+ check(results.tactical_review(summary).is_empty() and results.tactical_review({}).is_empty(),"sem dicas de derrota em vitoria ou duelo incompleto")
+ game.winner = 1
+ var review_events: Array = [
+  {"type":"damage","side":1,"source":0,"amount":5,"blocked":18,"hp_after":67},
+  {"type":"heal","side":1,"amount":12,"hp_after":72},
+  {"type":"status_tick","side":0,"status":"burn","amount":9,"hp_after":63,"remaining":1},
+  {"type":"fatigue","side":0,"amount":7,"hp_after":56},
+  {"type":"sacrifice","side":0,"amount":20,"hp_after":36}
+ ]
+ var observed: Dictionary = history.build(review_events,review_events.size())
+ var defeated: Dictionary = results.summary(game.view_for(0),observed,true,true,{})
+ var defeated_before: Dictionary = defeated.duplicate(true)
+ var review: Array = results.tactical_review(defeated)
+ check(review.size()==2 and review[0].id=="blocked" and review[0].amount==18 and review[1].id=="healed" and review[1].amount==12,"prioriza dois maiores valores observados")
+ check(defeated==defeated_before and defeated.fighters[0].fatigue==7 and defeated.fighters[0].sacrifice==20,"dicas nao alteram resultado nem confundem sacrificio com fadiga")
+ observed = history.build([{"type":"status_tick","side":0,"status":"poison","amount":8,"hp_after":64,"remaining":1},{"type":"fatigue","side":0,"amount":8,"hp_after":56}],2)
+ review = results.tactical_review(results.summary(game.view_for(0),observed,false,true,receipt))
+ check(review.size()==2 and review[0].id=="status" and review[1].id=="fatigue","limiar e desempate deterministicos")
+ observed = history.build([{"type":"sacrifice","side":0,"amount":30,"hp_after":42}],1)
+ check(results.tactical_review(results.summary(game.view_for(0),observed,false,true,receipt)).is_empty(),"sacrificio isolado nao gera dica falsa de fadiga")
 
 func test_grimoire() -> void:
  var guide = preload("res://scripts/duel/grimoire.gd")

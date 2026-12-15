@@ -40,10 +40,38 @@ static func level_progress(xp: int) -> Dictionary:
 static func fighter(state: Dictionary,stats: Dictionary) -> Dictionary:
  var max_hp: int = maxi(1,int(state.max_hp))
  var hp: int = clampi(int(state.hp),0,max_hp)
- return {"hp":hp,"max_hp":max_hp,"energy":int(state.energy),"loss":History.hp_lost(stats),"direct_damage":int(stats.damage),"status_damage":int(stats.status_damage),"other_loss":int(stats.fatigue)+int(stats.sacrifice),"blocked":int(stats.blocked),"healed":int(stats.healed),"attacks":int(stats.attacks),"actions":int(stats.actions),"prepared":int(stats.prepared),"revealed":int(stats.revealed),"fusions":int(stats.fusions)}
+ return {"hp":hp,"max_hp":max_hp,"energy":int(state.energy),"loss":History.hp_lost(stats),"direct_damage":int(stats.damage),"status_damage":int(stats.status_damage),"other_loss":int(stats.fatigue)+int(stats.sacrifice),"fatigue":int(stats.fatigue),"sacrifice":int(stats.sacrifice),"blocked":int(stats.blocked),"healed":int(stats.healed),"attacks":int(stats.attacks),"actions":int(stats.actions),"prepared":int(stats.prepared),"revealed":int(stats.revealed),"fusions":int(stats.fusions)}
 
 static func summary(view: Dictionary,history: Dictionary,training: bool,saved: bool,confirmed: Dictionary) -> Dictionary:
  var winner: int = int(view.winner)
  if winner not in [0,1]:
   return {}
  return {"winner":winner,"rounds":int(view.round),"fighters":[fighter(view.own,history.totals[0]),fighter(view.opponent,history.totals[1])],"reward_state":"training" if training else ("confirmed" if saved and not confirmed.is_empty() else "pending"),"receipt":confirmed.duplicate(true) if saved and not training else {}}
+
+# Dicas opcionais, baseadas em valores observados, sem afirmar a causa da derrota.
+# Limiar experimental de 8 HP; prioriza os dois maiores valores, sem dados ocultos.
+const REVIEW_MIN_HP = 8
+static func tactical_review(report: Dictionary) -> Array:
+ if int(report.get("winner",-1))!=1 or not report.has("fighters") or report.fighters.size()!=2:
+  return []
+ var own: Dictionary = report.fighters[0]
+ var enemy: Dictionary = report.fighters[1]
+ var candidates: Array = [
+  {"id":"blocked","amount":int(enemy.blocked),"label":"O adversário bloqueou %d de dano. Considere perfuração ou ataques que apliquem efeitos." % int(enemy.blocked)},
+  {"id":"healed","amount":int(enemy.healed),"label":"O adversário recuperou %d HP. Experimente concentrar dano antes que ele se recupere." % int(enemy.healed)},
+  {"id":"status","amount":int(own.status_damage),"label":"Você perdeu %d HP por efeitos persistentes. Considere cartas de purificação." % int(own.status_damage)},
+  {"id":"fatigue","amount":int(own.get("fatigue",0)),"label":"Você perdeu %d HP por fadiga. Evite compras desnecessárias quando o monte estiver acabando." % int(own.get("fatigue",0))}
+ ]
+ var tips: Array = []
+ for i in range(2):
+  var best: int = -1
+  var best_amount: int = REVIEW_MIN_HP-1
+  for j in range(candidates.size()):
+   if int(candidates[j].amount)>best_amount:
+    best_amount = int(candidates[j].amount)
+    best = j
+  if best<0:
+   break
+  tips.append(candidates[best])
+  candidates.remove_at(best)
+ return tips
