@@ -67,6 +67,8 @@ var training_style: String = "balanced"
 var training_recipe_index: int = 0
 var training_seed: int = 0
 var story_transition: String = ""
+# Transient navigation only, never serialized in the champion profile.
+var preparation_context: Dictionary = {}
 var screen_mode: String = "selection"
 var challenge_active: bool = false
 var challenge_valid: bool = false
@@ -245,6 +247,7 @@ func action(parent: Node, value: String, callback: Callable, disabled: bool = fa
  return b
 
 func show_selection() -> void:
+ preparation_context.clear()
  clear()
  screen_mode = "selection"
  training_active = false
@@ -649,6 +652,7 @@ func exit_training() -> void:
 func start_campaign(slot: int) -> void:
  if training_active or not select_campaign_champion(slot):
   return
+ preparation_context.clear()
  challenge_active = false
  challenge_valid = false
  campaign_replay = int(profile.data.campaign_step)==Campaign.TOTAL
@@ -674,11 +678,49 @@ func start_challenge(slot: int) -> void:
  var number: int = Campaign.next_challenge(profile.data.challenges)
  if number==0:
   return
+ preparation_context.clear()
  challenge_active = true
  challenge_valid = true
  campaign_replay = false
  campaign_index = Campaign.chapter_start(number)
  story_transition = ""
+ prepare_campaign_scene()
+
+# Keep the exact encounter, including replay/challenge and the story recap,
+# while the player voluntarily edits the deck or visits the card shop.
+func open_story_preparation(destination: String) -> void:
+ if screen_mode!="story" or training_active or not profile.readable or destination not in ["editor","shop"]:
+  return
+ if selected_slot<0 or selected_slot>=profile.data.slots.size() or campaign_index<0 or campaign_index>=Campaign.TOTAL:
+  return
+ var entry: Dictionary = profile.data.slots[selected_slot]
+ if entry.is_empty() or str(entry.id)!=selected_identity:
+  return
+ preparation_context = {"slot":selected_slot,"identity":selected_identity,"checkpoint":int(profile.data.campaign_step),"step":campaign_index,"replay":campaign_replay,"challenge":challenge_active,"challenge_valid":challenge_valid,"transition":story_transition}
+ if destination=="editor":
+  open_deck_editor(selected_slot)
+ else:
+  show_shop()
+
+func return_from_preparation() -> void:
+ var context: Dictionary = preparation_context.duplicate(true)
+ preparation_context.clear()
+ if context.is_empty() or not profile.readable:
+  show_selection()
+  return
+ var slot: int = int(context.slot)
+ if int(context.checkpoint)!=int(profile.data.campaign_step) or not select_campaign_champion(slot) or selected_identity!=str(context.identity):
+  show_selection()
+  return
+ campaign_index = int(context.step)
+ if campaign_index<0 or campaign_index>=Campaign.TOTAL:
+  show_selection()
+  return
+ campaign_replay = bool(context.replay)
+ challenge_active = bool(context.challenge)
+ challenge_valid = bool(context.challenge_valid)
+ story_transition = str(context.transition)
+ hand_position = 0
  prepare_campaign_scene()
 
 func prepare_campaign_scene() -> void:
@@ -1929,6 +1971,13 @@ func leave() -> void:
  if screen_mode=="grimoire":
   leave_grimoire()
   return
+ if not preparation_context.is_empty():
+  if screen_mode=="card_purchase":
+   show_shop()
+   return
+  if screen_mode in ["deck_editor","card_shop"]:
+   return_from_preparation()
+   return
  if screen_mode=="selection":
   get_tree().quit()
   return
@@ -2157,6 +2206,7 @@ func show_grimoire_card(id: String) -> void:
 
 func show_shop() -> void:
  clear()
+ screen_mode = "card_shop"
  line(root,"LOJA DE CARTAS | %d ouro" % profile.data.gold,32)
  line(root,"Colecao compartilhada. Compra direta, sem sorteios.",18)
  action(root,"Consultar grimório",open_grimoire.bind("shop","all"))
@@ -2178,10 +2228,11 @@ func show_shop() -> void:
   var label_value: String = "Limite atingido" if owned>=Catalog.copy_limit(id) else ("Ouro insuficiente" if int(profile.data.gold)<Catalog.price(id) else "Comprar")
   action(body,label_value,purchase_card.bind(id),not profile.readable or owned>=Catalog.copy_limit(id) or int(profile.data.gold)<Catalog.price(id))
  add_pages(root,shop_page,ids.size(),false)
- action(root,"Voltar aos campeoes",show_selection)
+ action(root,"Voltar aos campeoes" if preparation_context.is_empty() else "Voltar ao confronto",return_from_preparation)
 
 func purchase_card(id: String) -> void:
  clear()
+ screen_mode = "card_purchase"
  line(root,"Confirmar compra",30)
  var body: VBoxContainer = market_card(root,id)
  line(body,"%d ouro | Saldo: %d | Apos compra: %d" % [Catalog.price(id),profile.data.gold,int(profile.data.gold)-Catalog.price(id)])
@@ -2330,6 +2381,7 @@ func show_deck_editor() -> void:
   show_selection()
   return
  clear()
+ screen_mode = "deck_editor"
  line(root,"BARALHO | "+str(Champions.CLASS_NAMES[entry["class"]]),30)
  var stats: Dictionary = DeckAnalysis.overview(draft_deck,entry.attributes)
  line(root,"%d/20 | %d ataques (min. 6) | %d acoes | %d armadilhas | Custo medio %.1f EN" % [stats.total,int(stats.attack)+int(stats.combo),stats.action,stats.reaction,stats.average],20)
@@ -2341,7 +2393,7 @@ func show_deck_editor() -> void:
  root.add_child(controls)
  action(controls,"Salvar baralho",commit_deck,not Catalog.valid_deck(draft_deck,entry["class"],profile.data.collection))
  action(controls,"Baralho inicial atualizado",restore_starter_draft)
- action(controls,"Descartar alteracoes",show_selection)
+ action(controls,"Descartar alteracoes",return_from_preparation)
  var recipes: Array = stats.recipes
  var tools_row = HBoxContainer.new()
  root.add_child(tools_row)
@@ -2436,7 +2488,7 @@ func add_draft(id: String) -> void:
 
 func commit_deck() -> void:
  if profile.save_deck(editor_slot,editor_identity,draft_deck):
-  show_selection()
+  return_from_preparation()
  else:
   show_deck_editor()
 
@@ -3200,6 +3252,10 @@ func show_story() -> void:
  var controls = HBoxContainer.new()
  root.add_child(controls)
  action(controls,"Iniciar duelo",begin_encounter.bind(selected_slot)).custom_minimum_size.y = 56
+ var edit_button: Button = action(controls,"Preparar baralho",open_story_preparation.bind("editor"),not profile.readable)
+ edit_button.name = "StoryPrepareDeck"
+ var shop_button: Button = action(controls,"Loja de cartas",open_story_preparation.bind("shop"),not profile.readable)
+ shop_button.name = "StoryPrepareShop"
  action(controls,"Voltar aos campeoes",show_selection)
 
 func position_story_actors(stage: Control,actors: Array[AnimatedSprite2D]) -> void:
