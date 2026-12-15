@@ -47,7 +47,26 @@ static func encounter(tower: int,id: String,floor_index: int,level_value: int) -
 # Novos capitulos reaproveitam a arte, mas possuem nomes e baralhos de combate proprios.
 const TACTICAL_CARDS = {"warrior":["warrior_hammerfall","warrior_second_wind"],"mage":["mage_frost_seal","mage_astral_reading"],"hunter":["hunter_crippling_shot","hunter_reserve"],"samurai":["samurai_crosscut","samurai_stillness"],"renegade":["renegade_bloodbrand","renegade_dark_bargain"]}
 
-static func story_encounter(step: int,level_value: int) -> Dictionary:
+# Ajustes localizados do prologo, indices internos (zero-based).
+# Nao afetam torres avulsas, cartas, poderes ou recompensas.
+const STORY_BALANCE = {
+ 6:{"hp_percent":85,"attr_percent":100},
+ 9:{"hp_percent":85,"attr_percent":100},
+ 10:{"hp_percent":85,"attr_percent":100},
+ 24:{"hp_percent":90,"attr_percent":75},
+ 26:{"hp_percent":90,"attr_percent":75}
+}
+
+static func adjust_story_encounter(result: Dictionary,step: int,enabled: bool) -> Dictionary:
+ if not enabled or not STORY_BALANCE.has(step):
+  return result
+ var spec: Dictionary = STORY_BALANCE[step]
+ result.hp = maxi(1,roundi(float(result.hp)*float(spec.hp_percent)/100.0))
+ for key in result.attributes:
+  result.attributes[key] = roundi(float(result.attributes[key])*float(spec.attr_percent)/100.0)
+ return result
+
+static func story_encounter(step: int,level_value: int,apply_balance: bool = true) -> Dictionary:
  var scene: Dictionary = Campaign.scene(step)
  if scene.is_empty():
   return {}
@@ -57,7 +76,7 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
   var chapter_value: int = Campaign.reward_tower(step)
   var original: Dictionary = encounter(chapter_value,Campaign.route(chapter_value)[floor_value],Campaign.reward_floor(step),level_value)
   original["power"] = Campaign.power(step)
-  return original
+  return adjust_story_encounter(original,step,apply_balance)
  var result: Dictionary = encounter(int(scene.base_tower),str(scene.profile),int(scene.base_floor),level_value)
  if result.is_empty():
   return {}
@@ -95,7 +114,7 @@ static func story_encounter(step: int,level_value: int) -> Dictionary:
   replace_defensive(result,str(defensive[legacy-20]),specials)
  if step>=Campaign.PROLOGUE_TOTAL:
   add_tactical_cards(result,step,specials)
- return result
+ return adjust_story_encounter(result,step,apply_balance)
 
 # Expansao progressiva; preserva as especialidades e o tamanho do baralho.
 const ADVANCED_CARDS = {"warrior":["warrior_execution","warrior_rend_guard"],"mage":["mage_channel","mage_affliction"],"hunter":["hunter_finish","hunter_opportunist"],"samurai":["samurai_breath","samurai_sever"],"renegade":["renegade_sacrifice","renegade_regeneration"]}

@@ -63,7 +63,7 @@ func confirmation(rows: Array) -> Dictionary:
  for row in rows:
   if row.rank!="CHEFE" and not (row.classes.warrior.wins<=2 and row.classes.mage.wins<=2) and row.classes.warrior.wins!=0 and row.classes.mage.wins!=0:
    continue
-  var enemy: Dictionary = Tower.story_encounter(int(row.step)-1,int(row.level))
+  var enemy: Dictionary = Tower.story_encounter(int(row.step)-1,int(row.level),false)
   var entry: Dictionary = {"step":row.step,"rank":row.rank,"enemy":row.enemy,"classes":{}}
   for hero in ["warrior","mage"]:
    var attrs: Dictionary = hero_attributes(hero,int(row.level))
@@ -100,6 +100,7 @@ func confirmation(rows: Array) -> Dictionary:
 
 # Experimental purchase orders, never applied to the player's save.
 # The first column is the minimum number of completed story encounters.
+const PATCH_SEEDS = [9001,9011,9013,9029,9041,9043,9049,9059,9067,9091,9103,9109,9127,9133,9137,9151]
 const PROGRESSION_SEEDS = [8009,8011,8017,8039,8053,8059,8069,8081]
 const UPGRADE_PLANS = {
  "warrior":[[2,"ward","physical_ward"],[4,"ambush","precision_cut"],[7,"heavy","warrior_crush"],[12,"dodge","action_mana"],[18,"strike","warrior_hammerfall"],[25,"renewal","field_salve"],[35,"heavy","warrior_execution"],[45,"strike","warrior_breaker"],[55,"dodge","action_disarm"]],
@@ -156,8 +157,32 @@ func earn_story_rewards(state: Dictionary,step: int) -> void:
  if Campaign.CHAPTER_CARD_REWARDS.has(step):
   state.gold += Champions.grant_card(state,str(Campaign.CHAPTER_CARD_REWARDS[step]),awards)
 
+# Independent seed pairs compare the actual live patch to the old encounter.
+func compare_patch(hero: String,original: Dictionary,adjusted: Dictionary,attrs: Dictionary,deck: Array) -> Dictionary:
+ var counts: Dictionary = {"original_wins":0,"adjusted_wins":0,"original_timeouts":0,"adjusted_timeouts":0,"rescued":0,"regressed":0,"paired_valid":0,"errors":0,"attempts":0}
+ for seed_value in PATCH_SEEDS:
+  counts.attempts += 2
+  var a: Dictionary = simulate(hero,original,attrs,seed_value,deck)
+  var b: Dictionary = simulate(hero,adjusted,attrs,seed_value,deck)
+  if a.has("error") or b.has("error"):
+   counts.errors += int(a.has("error"))+int(b.has("error"))
+   continue
+  var won_a: bool = a.winner==0
+  var won_b: bool = b.winner==0
+  counts.original_wins += int(won_a)
+  counts.adjusted_wins += int(won_b)
+  counts.original_timeouts += int(a.winner==-1)
+  counts.adjusted_timeouts += int(b.winner==-1)
+  counts.rescued += int(won_b and not won_a)
+  counts.regressed += int(won_a and not won_b)
+  counts.paired_valid += 1
+ return counts
+
 func progression() -> Dictionary:
  var rows: Array = []
+ var patch_rows: Array = []
+ var patch_attempts: int = 0
+ var patch_errors: int = 0
  var states: Dictionary = {}
  var starters: Dictionary = {}
  var totals: Dictionary = {}
@@ -170,11 +195,14 @@ func progression() -> Dictionary:
   totals[hero] = {"starter_wins":0,"upgraded_wins":0,"rescued":0,"regressed":0}
  for step in range(Campaign.TOTAL):
   var level_value: int = Champions.level_for(xp)
-  var enemy: Dictionary = Tower.story_encounter(step,level_value)
+  var enemy: Dictionary = Tower.story_encounter(step,level_value,false)
   if enemy.is_empty():
    errors += 1
    break
   var row: Dictionary = {"step":step+1,"chapter":Campaign.chapter(step),"rank":Campaign.rank(step),"enemy":enemy.name,"level":level_value,"classes":{}}
+  var patch_row: Dictionary = {"step":step+1,"enemy":enemy.name,"classes":{}}
+  var patched: bool = Tower.STORY_BALANCE.has(step)
+  var adjusted: Dictionary = Tower.story_encounter(step,level_value) if patched else {}
   for hero in ["warrior","mage"]:
    var state: Dictionary = states[hero]
    if not advance_deck(hero,state,step):
@@ -202,11 +230,19 @@ func progression() -> Dictionary:
    for key in totals[hero]:
     totals[hero][key] += counts[key]
    row.classes[hero] = counts
+   if patched:
+    var patch: Dictionary = compare_patch(hero,enemy,adjusted,attrs,state.deck)
+    patch_row.classes[hero] = patch
+    patch_attempts += int(patch.attempts)
+    patch_errors += int(patch.errors)
    earn_story_rewards(state,step)
+  if patched:
+   patch_rows.append(patch_row)
+   print("CAMPAIGN_PATCH: "+JSON.stringify(patch_row))
   rows.append(row)
   print("CAMPAIGN_PROGRESSION: "+JSON.stringify(row))
   xp += Campaign.experience(step)
- return {"method":"actual new-profile starter vs affordable scripted deck changes, identical seed and attributes; assumes each prior encounter completed once, no mission or loss rewards","seeds":PROGRESSION_SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"totals":totals,"plans":UPGRADE_PLANS}
+ return {"method":"actual new-profile starter vs affordable scripted deck changes, identical seed and attributes; assumes each prior encounter completed once, no mission or loss rewards","seeds":PROGRESSION_SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"totals":totals,"plans":UPGRADE_PLANS,"patch":{"method":"live adjustment vs original; same evolved deck, attributes and independent seed","seeds":PATCH_SEEDS,"attempts":patch_attempts,"errors":patch_errors,"encounters":patch_rows}}
 
 func run() -> void:
  var rows: Array = []
@@ -216,7 +252,7 @@ func run() -> void:
  var previous: Dictionary = {}
  for step in range(Campaign.TOTAL):
   var level_value: int = Champions.level_for(xp)
-  var enemy: Dictionary = Tower.story_encounter(step,level_value)
+  var enemy: Dictionary = Tower.story_encounter(step,level_value,false)
   if enemy.is_empty():
    printerr("CAMPAIGN_INVALID: encounter ",step)
    quit(1)
@@ -261,5 +297,5 @@ func run() -> void:
   return
  file.store_string(JSON.stringify({"method":"AI vs AI; free classes, historical Catalog.DECKS (not current new-account mage), deterministic seeds, victory XP only, fixed attribute allocation; flags are exploratory, not human win rates","seeds":SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"confirmation":confirmed,"progression":progressed},"  "))
  file.close()
- print("CAMPAIGN_SUMMARY: "+JSON.stringify({"encounters":rows.size(),"attempts":attempts,"errors":errors,"confirmation_encounters":confirmed.encounters.size(),"confirmation_attempts":confirmed.attempts,"confirmation_errors":confirmed.errors,"progression_attempts":progressed.attempts,"progression_errors":progressed.errors,"progression_totals":progressed.totals}))
- quit(0 if errors==0 and attempts==Campaign.TOTAL*2*SEEDS.size() and confirmed.errors==0 and confirmed.attempts==confirmed.encounters.size()*2*VARIANTS.size()*CONFIRM_SEEDS.size() and progressed.errors==0 and progressed.attempts==Campaign.TOTAL*4*PROGRESSION_SEEDS.size() else 1)
+ print("CAMPAIGN_SUMMARY: "+JSON.stringify({"encounters":rows.size(),"attempts":attempts,"errors":errors,"confirmation_encounters":confirmed.encounters.size(),"confirmation_attempts":confirmed.attempts,"confirmation_errors":confirmed.errors,"progression_attempts":progressed.attempts,"progression_errors":progressed.errors,"progression_totals":progressed.totals,"patch_attempts":progressed.patch.attempts,"patch_errors":progressed.patch.errors}))
+ quit(0 if errors==0 and attempts==Campaign.TOTAL*2*SEEDS.size() and confirmed.errors==0 and confirmed.attempts==confirmed.encounters.size()*2*VARIANTS.size()*CONFIRM_SEEDS.size() and progressed.errors==0 and progressed.attempts==Campaign.TOTAL*4*PROGRESSION_SEEDS.size() and progressed.patch.errors==0 and progressed.patch.attempts==Tower.STORY_BALANCE.size()*4*PATCH_SEEDS.size() else 1)

@@ -999,6 +999,16 @@ func test_campaign_data() -> void:
   for level_value in [1,5,25]:
    var encounter: Dictionary = Tower.story_encounter(i,level_value)
    check(not encounter.is_empty() and Catalog.valid_deck(encounter.deck,encounter["class"],collection),"baralho valido da historia "+str(i))
+   var unadjusted: Dictionary = Tower.story_encounter(i,level_value,false)
+   if Tower.STORY_BALANCE.has(i):
+    var spec: Dictionary = Tower.STORY_BALANCE[i]
+    var expected_encounter: Dictionary = unadjusted.duplicate(true)
+    expected_encounter.hp = maxi(1,roundi(float(unadjusted.hp)*float(spec.hp_percent)/100.0))
+    for key in expected_encounter.attributes:
+     expected_encounter.attributes[key] = roundi(float(unadjusted.attributes[key])*float(spec.attr_percent)/100.0)
+    check(encounter==expected_encounter,"ajuste localizado preserva baralho e poder "+str(i))
+   else:
+    check(encounter==unadjusted,"confronto nao ajustado preservado "+str(i))
    if i>=Campaign.PROLOGUE_TOTAL:
     var pool: Array = Tower.TACTICAL_CARDS[encounter["class"]]
     var chosen: Array = pool.duplicate() if number>=7 else [pool[i%2]]
