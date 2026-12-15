@@ -44,6 +44,7 @@ func run() -> void:
  test_explicit_combos()
  test_extra_fusions()
  test_deck_fusion_recipes()
+ test_fusion_visuals()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -1210,3 +1211,52 @@ func test_deck_fusion_recipes() -> void:
  check(Catalog.deck_fusions(["guard","guard"]).is_empty(),"copias sem receita nao fundem")
  for hero in Catalog.DECKS:
   check(not Catalog.deck_fusions(Catalog.DECKS[hero]).is_empty(),"baralho inicial tem fusoes "+hero)
+
+func test_fusion_visuals() -> void:
+ var fx = preload("res://scripts/duel/fusion_fx.gd")
+ var lab = load("res://duel_lab.tscn").instantiate()
+ var pairs: Array = Catalog.deck_fusions(Catalog.DATA.keys())
+ check(pairs.size()==81,"todas as 81 fusoes tem apresentacao")
+ for pair in pairs:
+  var visual: Dictionary = fx.profile(pair.first,pair.second)
+  check(not visual.is_empty() and visual.kind in ["magic","arrow","heavy","combo","support","trap"],"perfil visual "+pair.card.name)
+  var expected: String = "support" if pair.card.type=="action" else ("trap" if pair.card.type=="reaction" else "attack")
+  check((visual.kind==expected) if expected!="attack" else (visual.kind in ["magic","arrow","heavy","combo"]),"categoria visual "+pair.card.name)
+  if pair.card.type=="combo":
+   var event: Dictionary = {"id":pair.first,"material":pair.second,"school":pair.card.school}
+   check(lab.hit_vfx(event)==visual.impact and lab.strike_kind(event)==visual.kind,"impacto usa resultado "+pair.card.name)
+  else:
+   check(visual.shape==("plus" if pair.card.type=="action" else "shield"),"simbolo de suporte ou armadilha "+pair.card.name)
+ for pair in [["flame_enchantment","heavy"],["guard","riposte"],["action_heal","action_mana"]]:
+  var stage: Node2D = fx.make_stage(pair[0],pair[1],null,null,0)
+  check(stage.has_node("BaseCard") and stage.has_node("MaterialCard") and stage.has_node("ResultGlyph"),"cena visual tem dois materiais e resultado")
+  check(stage.get_node("Result").text==Catalog.fuse_cards(pair[0],pair[1]).name,"revela nome correto")
+  check(is_zero_approx(stage.get_node("ResultGlyph").modulate.a),"resultado inicialmente oculto")
+  stage.free()
+ check(lab.hit_vfx({"id":"flame_enchantment","material":"heavy","school":"physical"})=="fire","espada flamejante tem impacto de fogo")
+ check(lab.hit_vfx({"id":"arcane_combo","material":"burning_bolt","school":"magic"})=="fire","material magico define impacto")
+ check(lab.hit_vfx({"id":"toxic_combo","material":"venom_dart","school":"physical"})=="poison","fusao venenosa tem impacto proprio")
+ check(lab.hit_vfx({"id":"strike","school":"physical"})=="slash","ataque comum permanece")
+ var game = fixture()
+ game.sides[0].hand = ["flame_enchantment","heavy"]
+ game.sides[0].energy = 3
+ check(game.play(0,0,1),"fusao para validar eventos")
+ var impacts: Array = []
+ for event in game.events:
+  if event.type=="damage":
+   impacts.append(event)
+ check(impacts.size()==1 and impacts[0].material=="heavy" and impacts[0].id=="flame_enchantment","um impacto publica os dois materiais")
+ game = fixture()
+ game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].energy = 3
+ check(game.play(0,0,1),"preparo oculto para validar revelacao")
+ check(not game.events[-1].has("material") and not game.events[-1].has("id"),"preparo nao dispara animacao de fusao")
+ game.end_turn(0)
+ game.sides[1].hand = ["heavy"]
+ game.play(1,0)
+ var reveals: int = 0
+ for event in game.events:
+  if event.type=="reaction" and event.get("first",false) and event.get("material","")=="riposte":
+   reveals += 1
+ check(reveals==1,"armadilha fundida revelada uma vez")
+ lab.free()

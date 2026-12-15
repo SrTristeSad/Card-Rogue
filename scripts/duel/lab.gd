@@ -1,6 +1,7 @@
 extends Control
 const DuelEngine = preload("res://scripts/duel/engine.gd")
 const Catalog = preload("res://scripts/duel/cards.gd")
+const FusionFX = preload("res://scripts/duel/fusion_fx.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
 const Missions = preload("res://scripts/duel/missions.gd")
@@ -901,6 +902,9 @@ func strike_kind(event: Dictionary) -> String:
  var school: String = str(event.get("school","physical"))
  if school=="counter":
   return "counter"
+ var visual: Dictionary = fusion_visual(event)
+ if not visual.is_empty():
+  return str(visual.kind)
  if school=="magic":
   return "magic"
  if id.begins_with("hunter_") or id=="venom_dart":
@@ -912,6 +916,9 @@ func strike_kind(event: Dictionary) -> String:
  return "melee"
 
 func projectile_tint(event: Dictionary) -> Color:
+ var visual: Dictionary = fusion_visual(event)
+ if not visual.is_empty():
+  return visual.color
  match hit_vfx(event):
   "fire": return Color("ffb45e")
   "poison": return Color("9cdb79")
@@ -935,9 +942,10 @@ func show_strike(source: int,target: int,event: Dictionary) -> void:
   projectile.z_index = 4
   arena_layer.add_child(projectile)
   var tint: Color = projectile_tint(event)
+  var fused: bool = not fusion_visual(event).is_empty()
   var trail = Line2D.new()
   trail.points = PackedVector2Array([Vector2(-38,0),Vector2(-15,0),Vector2.ZERO])
-  trail.width = 4.0 if kind=="magic" else 2.0
+  trail.width = (4.0 if kind=="magic" else 2.0)+(2.0 if fused else 0.0)
   trail.default_color = Color(tint.r,tint.g,tint.b,0.55)
   trail.antialiased = true
   projectile.add_child(trail)
@@ -952,6 +960,8 @@ func show_strike(source: int,target: int,event: Dictionary) -> void:
    shine.color = Color("fff5de")
    core.add_child(shine)
   projectile.add_child(core)
+  if fused:
+   core.scale = Vector2.ONE*1.25
   var flight = projectile.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
   var duration: float = clampf(origin.distance_to(destination)/(2300.0 if kind=="arrow" else 1750.0),0.12,0.34)
   flight.tween_property(projectile,"position",destination,duration)
@@ -960,8 +970,9 @@ func show_strike(source: int,target: int,event: Dictionary) -> void:
    projectile.queue_free()
  else:
   var home: Vector2 = actor.position
-  var distance: float = 58.0 if kind=="heavy" else (40.0 if kind=="combo" else 34.0)
-  var windup: float = 0.10 if kind=="heavy" else 0.055
+  var fused: bool = not fusion_visual(event).is_empty()
+  var distance: float = (58.0 if kind=="heavy" else (40.0 if kind=="combo" else 34.0))+(10.0 if fused else 0.0)
+  var windup: float = 0.12 if fused else (0.10 if kind=="heavy" else 0.055)
   var motion = actor.create_tween()
   motion.tween_property(actor,"position:x",home.x-direction*8.0,windup).set_trans(Tween.TRANS_SINE)
   motion.tween_property(actor,"position:x",home.x+direction*distance,0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -1047,7 +1058,7 @@ func playback_events() -> void:
     var material: String = str(event.get("material",""))
     var removed: Dictionary = Catalog.DATA[event.id] if material.is_empty() else Catalog.fuse_cards(str(event.id),material)
     show_message(who+" perdeu uma reacao: "+str(removed.name))
-    await reveal_public_card(str(event.id),side,material)
+    await reveal_public_card(str(event.id),side,material,false)
     show_impact(side,"DESARMADO",Color("d8bcff"))
     await play_vfx("counter",side)
    "weaken":
@@ -1062,7 +1073,7 @@ func playback_events() -> void:
     var amount: int = int(event.amount)
     var blocked: int = int(event.get("blocked",0))
     var hit_count: int = int(event.get("hit_count",1))
-    var prefix: String = "Combo %d/%d | " % [int(event.hit),hit_count] if hit_count>1 else ""
+    var prefix: String = "FUSAO | " if not str(event.get("material","")).is_empty() else ("Combo %d/%d | " % [int(event.hit),hit_count] if hit_count>1 else "")
     if event.has("source"):
      await show_strike(int(event.source),side,event)
     update_health(side,int(event.hp_after))
@@ -1723,7 +1734,16 @@ func update_energy(side: int,value: int) -> void:
 func status_vfx(id: String) -> String:
  return "fire" if id=="burn" else id
 
+func fusion_visual(event: Dictionary) -> Dictionary:
+ var material: String = str(event.get("material",""))
+ if material.is_empty() or event.get("school")=="counter":
+  return {}
+ return FusionFX.profile(str(event.get("id","")),material)
+
 func hit_vfx(event: Dictionary) -> String:
+ var visual: Dictionary = fusion_visual(event)
+ if not visual.is_empty():
+  return str(visual.impact)
  var id: String = str(event.get("id",""))
  var mapping: Dictionary = {"fire":"fire","burning_bolt":"fire","venom_dart":"poison","bleeding_cut":"bleed","hunter_arrow":"arrow","renegade_fangs":"bleed","renegade_hunger":"bleed","siphon":"bleed","warrior_crush":"heavy","heavy":"heavy","shield_break":"heavy","arcane_barrage":"lightning","arcane_combo":"arcane","arcane":"arcane","ember_cut":"fire","toxic_combo":"poison","mage_emberstorm":"fire","renegade_reap":"bleed","hunter_venom":"poison","warrior_breaker":"heavy","samurai_tri_cut":"slash","warrior_hammerfall":"heavy","hunter_crippling_shot":"arrow","samurai_crosscut":"slash","renegade_bloodbrand":"bleed","warrior_execution":"heavy","warrior_rend_guard":"heavy","mage_channel":"arcane","mage_affliction":"lightning","hunter_finish":"arrow","hunter_opportunist":"arrow","samurai_breath":"slash","samurai_sever":"slash","warrior_iron_march":"heavy","mage_shattered_prism":"arcane","hunter_dawn_arrow":"arrow","hunter_venom_ambush":"poison","samurai_echo_blade":"slash","renegade_void_reap":"bleed","hunter_stalking_arrow":"arrow","warrior_iron_finish":"heavy","mage_arcane_harvest":"arcane","samurai_last_edge":"slash","renegade_blood_return":"bleed","open_path":"heavy"}
  return str(mapping.get(id,"counter" if event.get("school")=="counter" else ("arcane" if event.get("school")=="magic" else "slash")))
@@ -1748,8 +1768,51 @@ func play_vfx(id: String,side: int,flipped: bool = false) -> void:
  if is_instance_valid(fx):
   fx.queue_free()
 
-func reveal_public_card(id: String,side: int,material: String = "") -> void:
+# Animacao curta, sem flash de tela; apenas cartas publicamente reveladas.
+func show_fusion_reveal(id: String,material: String,side: int) -> void:
  if not animate_motion or DisplayServer.get_name()=="headless" or not is_instance_valid(arena_layer):
+  return
+ var first_path: String = card_icon_path(id)
+ var second_path: String = card_icon_path(material)
+ var first_texture: Texture2D = load(first_path) as Texture2D if ResourceLoader.exists(first_path) else null
+ var second_texture: Texture2D = load(second_path) as Texture2D if ResourceLoader.exists(second_path) else null
+ var stage: Node2D = FusionFX.make_stage(id,material,first_texture,second_texture,side)
+ if not stage.has_node("ResultGlyph"):
+  stage.free()
+  return
+ stage.position = Vector2(arena_layer.size.x*0.5,clampf(arena_layer.size.y*0.5,92.0,maxf(92.0,arena_layer.size.y-74.0)))
+ stage.scale = Vector2.ONE*minf(1.0,arena_layer.size.x/408.0)
+ arena_layer.add_child(stage)
+ var first: Node2D = stage.get_node("BaseCard")
+ var second: Node2D = stage.get_node("MaterialCard")
+ var glyph: Node2D = stage.get_node("ResultGlyph")
+ var merge = stage.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+ merge.tween_property(first,"position:x",-17.0,0.22)
+ merge.tween_property(second,"position:x",17.0,0.22)
+ merge.tween_property(first,"rotation",0.12,0.22)
+ merge.tween_property(second,"rotation",-0.12,0.22)
+ await merge.finished
+ var resolve = stage.create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
+ resolve.tween_property(first,"modulate:a",0.0,0.14)
+ resolve.tween_property(second,"modulate:a",0.0,0.14)
+ resolve.tween_property(stage.get_node("Ingredients"),"modulate:a",0.0,0.14)
+ resolve.tween_property(glyph,"modulate:a",1.0,0.20)
+ resolve.tween_property(glyph,"scale",Vector2.ONE,0.20)
+ resolve.tween_property(stage.get_node("Result"),"modulate:a",1.0,0.20)
+ resolve.tween_property(stage.get_node("Cost"),"modulate:a",1.0,0.20)
+ await resolve.finished
+ await pause_visual(0.38)
+ var fade = stage.create_tween()
+ fade.tween_property(stage,"modulate:a",0.0,0.15)
+ await fade.finished
+ if is_instance_valid(stage):
+  stage.queue_free()
+
+func reveal_public_card(id: String,side: int,material: String = "",animate_fusion: bool = true) -> void:
+ if not animate_motion or DisplayServer.get_name()=="headless" or not is_instance_valid(arena_layer):
+  return
+ if not material.is_empty() and animate_fusion:
+  await show_fusion_reveal(id,material,side)
   return
  var c: Dictionary = Catalog.DATA[id] if material.is_empty() else Catalog.fuse_cards(id,material)
  var panel = PanelContainer.new()

@@ -318,7 +318,7 @@ func resolve_attack(attacker: int, card: Dictionary) -> bool:
   var dealt: int = damage(defender,int(hit)-blocked)
   sides[attacker].damage_dealt += dealt
   total_dealt += dealt
-  events.append({"type":"damage","side":defender,"amount":dealt,"blocked":blocked,"source":attacker,"school":card.school,"hp_after":target.hp,"hit":i+1,"hit_count":hits.size(),"id":card.get("id","")})
+  events.append({"type":"damage","side":defender,"amount":dealt,"blocked":blocked,"source":attacker,"school":card.school,"hp_after":target.hp,"hit":i+1,"hit_count":hits.size(),"id":card.get("id",""),"material":card.get("fusion_material","")})
   if winner!=-1:
    break
  if winner==-1 and total_dealt>0:
