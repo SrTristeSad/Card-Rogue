@@ -380,7 +380,7 @@ func test_lab_ui() -> void:
  check(minimum.y<=704,"combate cabe na altura logica de 720")
  check(lab.hand_scroll.get_global_rect().end.y<=lab.size.y,"mao permanece visivel")
  check(is_instance_valid(lab.root.find_child("DuelHistory",true,false)),"historico acessivel no combate")
- for label in lab.hp_labels+lab.energy_labels+lab.status_labels:
+ for label in lab.arena_hp_texts+lab.energy_labels+lab.status_labels:
   check(label.autowrap_mode==TextServer.AUTOWRAP_OFF,"HUD nao quebra palavras em colunas estreitas")
   check(label.size.x>=100,"HUD tem largura legivel")
  var hand_width: float = lab.HAND_CARD_SIZE.x*7+lab.HAND_CARD_GAP*6
@@ -415,6 +415,15 @@ func test_lab_ui() -> void:
   check(face.get_node("Main").get_rect().end.y<=face.get_node("Detail").position.y+0.1 and face.get_node("Detail").get_rect().end.y<=face.get_node("Footer").position.y+0.1,"indicadores da carta sem sobreposicao")
  check(lab.arena_actors[0].position.x<lab.arena_layer.size.x*0.5 and lab.arena_actors[1].position.x>lab.arena_layer.size.x*0.5,"combatentes em lados distintos")
  check(lab.arena_bars.size()==2 and lab.arena_hp_texts.size()==2 and lab.arena_turn_label.text=="SEU TURNO","vida e turno visiveis na arena")
+ check(lab.root.find_child("CombatResources",true,false) is HBoxContainer and lab.energy_bars.size()==2,"HUD agrupa energia de cada combatente")
+ check(lab.energy_bars[0].max_value==float(lab.game.sides[0].cap) and lab.energy_bars[0].value==float(lab.game.sides[0].energy),"medidor usa capacidade e energia reais")
+ var hud_snapshot: Dictionary = lab.game.sides[0].duplicate(true)
+ lab.update_energy(0,3)
+ check(lab.energy_bars[0].value==3 and lab.energy_labels[0].text.contains("3/"),"energia atualiza durante reproducao")
+ check(lab.game.sides[0]==hud_snapshot,"medidor nao altera motor")
+ lab.update_energy(0,int(lab.game.sides[0].energy))
+ check(lab.root.find_child("EndTurn",true,false) is Button and lab.root.find_child("TurnBudget",true,false) is Label,"acao principal e limites visiveis")
+ check(lab.hand_summary.text.contains("jogável") or lab.hand_summary.text.contains("jogáveis"),"mao indica pares fisicos jogaveis")
  lab.update_arena_health(0,31)
  check(lab.arena_bars[0].value==31 and lab.arena_hp_texts[0].text.contains("31/"),"vida da arena sincronizada")
  lab.update_arena_health(0,int(lab.game.sides[0].hp))
@@ -486,6 +495,7 @@ func test_lab_ui() -> void:
  lab.render()
  await process_frame
  check(lab.tutorial_hint.lesson=="fusion" and lab.tutorial_hint.partner==1,"guia encontra par compativel")
+ check(lab.playable_fusion_pairs()==1 and lab.hand_summary.text.contains("1 par jogável"),"par de fusao contado uma vez")
  var fusion_before: Dictionary = lab.game.sides[0].duplicate(true)
  lab.show_tutorial_help()
  lab.show_tutorial_example(lab.tutorial_hint.duplicate(true))

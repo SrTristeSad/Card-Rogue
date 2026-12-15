@@ -138,9 +138,9 @@ static func make_face(parent: Control,id: String,card: Dictionary,texture: Textu
  var rare_color: Color = Color(RARITIES[rarity])
  block(face,Rect2(4,4,156,21),Color(style.band))
  label(face,"Index",str(index+1),Rect2(4,4,18,21),11,Color("b7bdc7"))
- label(face,"Type",category(card),Rect2(23,4,91,21),11,edge)
+ label(face,"Type",category(card),Rect2(23,4,91,21),12,edge)
  block(face,Rect2(116,4,44,21),Color("17212e"))
- label(face,"Energy","%d EN" % int(card.cost),Rect2(116,4,44,21),13,Color("f5dfab"))
+ label(face,"Energy","%d EN" % int(card.cost),Rect2(116,4,44,21),14,Color("f5dfab"))
  label(face,"Name",str(card.name),Rect2(5,27,154,34),15,Color("f2ebdc"),true)
  var art_bg: ColorRect = block(face,Rect2(5,63,154,40),Color("19222d"))
  var icon = TextureRect.new()
@@ -160,7 +160,7 @@ static func make_face(parent: Control,id: String,card: Dictionary,texture: Textu
  var detail: Label = label(face,"Detail",secondary(card),Rect2(4,127,156,18),10,Color("c8d0dc"))
  var footer_color: Color = Color("f1d397") if can_fuse else (Color("a9d9ba") if normal_legal else Color("9ca6b5"))
  var footer_bg: ColorRect = block(face,Rect2(5,145,154,23),Color(style.band) if normal_legal or can_fuse else Color("272c35"))
- var footer: Label = label(face,"Footer","FUSAO DISPONIVEL" if can_fuse else ("USAR / VER" if normal_legal else "BLOQUEADA / VER"),Rect2(5,145,154,23),10,footer_color)
+ var footer: Label = label(face,"Footer","FUSAO DISPONIVEL" if can_fuse else ("USAR / VER" if normal_legal else "BLOQUEADA / VER"),Rect2(5,145,154,23),12,footer_color)
  # O minimo real do Label depende da fonte, nao apenas do tamanho solicitado.
  footer.size.y = maxf(23.0,footer.get_combined_minimum_size().y)
  footer.position.y = 169.0-footer.size.y
