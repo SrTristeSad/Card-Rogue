@@ -999,6 +999,11 @@ func test_campaign_data() -> void:
   for level_value in [1,5,25]:
    var encounter: Dictionary = Tower.story_encounter(i,level_value)
    check(not encounter.is_empty() and Catalog.valid_deck(encounter.deck,encounter["class"],collection),"baralho valido da historia "+str(i))
+   var encounter_preview: Dictionary = Tower.public_preview(encounter)
+   var preview_engine = DuelEngine.new()
+   var setup_ok: bool = preview_engine.setup(Catalog.DECKS.warrior,encounter.deck,42,72,encounter.hp,{},encounter.attributes,encounter.power)
+   check(setup_ok and int(encounter_preview.hp)==int(preview_engine.sides[1].max_hp),"vida publica corresponde ao combate "+str(i))
+   check(encounter_preview.size()==2 and not str(encounter_preview.tip).is_empty(),"previsao publica sem dados ocultos "+str(i))
    var unadjusted: Dictionary = Tower.story_encounter(i,level_value,false)
    if Tower.STORY_BALANCE.has(i):
     var spec: Dictionary = Tower.STORY_BALANCE[i]
@@ -1048,6 +1053,11 @@ func test_campaign_flow() -> void:
  check(lab.screen_mode=="selection","desafio apenas apos historia")
  lab.start_campaign(0)
  check(lab.screen_mode=="story" and lab.campaign_index==0 and lab.tower_route[0]=="goblin","primeira cena fixa")
+ var story_hp = lab.root.find_child("StoryEnemyHP",true,false)
+ var story_tip = lab.root.find_child("StoryTacticalTip",true,false)
+ var first_preview: Dictionary = Tower.public_preview(Tower.story_encounter(0,lab.tower_level))
+ check(story_hp is Label and story_hp.text==("Vida inicial: %d HP" % int(first_preview.hp)),"vida real visivel antes do duelo")
+ check(story_tip is Label and story_tip.text==str(first_preview.tip),"orientacao tatica visivel")
  lab.begin_encounter(0)
  check(lab.screen_mode=="combat" and lab.game.sides.size()==2,"historia entra no duelo")
  lab.game.winner = 1

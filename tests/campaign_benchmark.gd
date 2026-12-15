@@ -211,6 +211,10 @@ const BRONZE_VARIANTS = ["baseline","hp_70","attrs_50","hp_70_resistance_50","hp
 const WALL_STEPS = [37,38]
 const WALL_VARIANTS = ["baseline","hp_70","hp_60","hp_70_attrs_50","hp_60_attrs_75"]
 const WALL_SEEDS = [13001,13003,13007,13009,13033,13037,13043,13049,13063,13093,13099,13103,13109,13121,13127,13147,13151,13159,13163,13171,13177,13183,13187,13217,13219,13229,13241,13249,13259,13267,13291,13297]
+# Chapter five: the regent and four enemies flagged by the evolved-deck audit.
+const CROWN_STEPS = [41,42,45,48,49]
+const CROWN_VARIANTS = ["baseline","hp_70","hp_60","hp_70_attrs_50","hp_60_attrs_75"]
+const CROWN_SEEDS = [14009,14011,14029,14033,14051,14057,14071,14081,14083,14087,14107,14143,14149,14153,14159,14173,14177,14197,14207,14221,14243,14249,14251,14281,14293,14303,14321,14323,14327,14341,14347,14369]
 const BLOOD_SWAPS = [["blood_oath","guard"],["renegade_hunger","arcane"],["renegade_fangs","strike"]]
 
 func blood_candidate(original: Dictionary,variant: String) -> Dictionary:
@@ -382,7 +386,76 @@ func progression() -> Dictionary:
   xp += Campaign.experience(step)
  return {"method":"actual new-profile starter vs affordable scripted deck changes, identical seed and attributes; assumes each prior encounter completed once, no mission or loss rewards","seeds":PROGRESSION_SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"totals":totals,"plans":UPGRADE_PLANS,"blood_experiment":blood,"blood_followup":blood_followup,"bronze_experiment":bronze,"wall_experiment":wall,"patch":{"method":"live adjustment vs original; same evolved deck, attributes and independent seed","seeds":PATCH_SEEDS,"attempts":patch_attempts,"errors":patch_errors,"encounters":patch_rows}}
 
+# Focused mode preserves the same progression economy and skips unrelated duels.
+func run_focused(path: String,mode: String) -> void:
+ var targets: Array = WALL_STEPS+[BRONZE_STEP] if mode=="wall" else CROWN_STEPS.duplicate()
+ var variants: Array = WALL_VARIANTS if mode=="wall" else CROWN_VARIANTS
+ var seeds: Array = WALL_SEEDS if mode=="wall" else CROWN_SEEDS
+ var expected: int = 2*targets.size()*variants.size()*seeds.size()
+ if mode=="wall":
+  expected = 2*WALL_STEPS.size()*variants.size()*seeds.size()+4*PATCH_SEEDS.size()
+ var states: Dictionary = {}
+ for hero in ["warrior","mage"]:
+  states[hero] = new_progression(hero)
+ var rows: Array = []
+ var xp: int = 0
+ var attempts: int = 0
+ var errors: int = 0
+ for step in range(int(targets.back())+1):
+  var level_value: int = Champions.level_for(xp)
+  var selected: bool = targets.has(step)
+  var enemy: Dictionary = Tower.story_encounter(step,level_value,false) if selected else {}
+  if selected and enemy.is_empty():
+   printerr("CAMPAIGN_INVALID: focused encounter ",step)
+   quit(1)
+   return
+  var live_patch: bool = mode=="wall" and step==BRONZE_STEP
+  var row: Dictionary = {"step":step+1,"level":level_value,"classes":{},"type":"live_patch" if live_patch else "candidates"}
+  if selected:
+   row.enemy = enemy.name
+  for hero in ["warrior","mage"]:
+   var state: Dictionary = states[hero]
+   if not advance_deck(hero,state,step):
+    printerr("CAMPAIGN_INVALID: focused progression ",hero," ",step)
+    quit(1)
+    return
+   if selected:
+    var attrs: Dictionary = hero_attributes(hero,level_value)
+    var result: Dictionary = {}
+    if live_patch:
+     result = compare_patch(hero,enemy,Tower.story_encounter(step,level_value),attrs,state.deck)
+    else:
+     result = boss_experiment(hero,enemy,attrs,state.deck,variants,seeds)
+    row.classes[hero] = result
+    attempts += int(result.attempts)
+    errors += int(result.errors)
+   earn_story_rewards(state,step)
+  if selected:
+   rows.append(row)
+   print("CAMPAIGN_FOCUS: "+JSON.stringify(row))
+  xp += Campaign.experience(step)
+ var report: Dictionary = {"mode":mode,"method":"focused AI vs AI; affordable evolved decks, paired independent seeds, victory XP only; no profile changes","variants":variants,"seeds":seeds,"patch_seeds":PATCH_SEEDS if mode=="wall" else [],"attempts":attempts,"expected_attempts":expected,"errors":errors,"encounters":rows}
+ var file = FileAccess.open(path,FileAccess.WRITE)
+ if file==null:
+  printerr("CAMPAIGN_INVALID: focused report could not be written")
+  quit(1)
+  return
+ file.store_string(JSON.stringify(report,"  "))
+ file.close()
+ print("CAMPAIGN_SUMMARY: "+JSON.stringify({"mode":mode,"encounters":rows.size(),"attempts":attempts,"expected_attempts":expected,"errors":errors}))
+ quit(0 if errors==0 and attempts==expected and rows.size()==targets.size() else 1)
+
 func run() -> void:
+ var args: PackedStringArray = OS.get_cmdline_user_args()
+ var path: String = args[0] if not args.is_empty() else "user://campaign-report.json"
+ var mode: String = args[1] if args.size()>1 else "full"
+ if args.size()>2 or mode not in ["full","wall","crown"]:
+  printerr("CAMPAIGN_INVALID: expected report path and optional full, wall or crown")
+  quit(2)
+  return
+ if mode!="full":
+  run_focused(path,mode)
+  return
  var rows: Array = []
  var errors: int = 0
  var attempts: int = 0
@@ -427,8 +500,6 @@ func run() -> void:
   xp += Campaign.experience(step)
  var confirmed: Dictionary = confirmation(rows)
  var progressed: Dictionary = progression()
- var args: PackedStringArray = OS.get_cmdline_user_args()
- var path: String = args[0] if not args.is_empty() else "user://campaign-report.json"
  var file = FileAccess.open(path,FileAccess.WRITE)
  if file==null:
   quit(1)

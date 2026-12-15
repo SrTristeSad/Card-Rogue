@@ -3,12 +3,24 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Campaign benchmark scope
+        required: true
+        type: choice
+        default: full
+        options:
+          - full
+          - wall
+          - crown
 permissions:
   contents: read
 jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 22
+    env:
+      CAMPAIGN_SCOPE: ${{ inputs.scope || 'full' }}
     steps:
       - uses: actions/checkout@v4
       - name: Isolate test saves
@@ -44,7 +56,7 @@ jobs:
       - name: Run campaign benchmark
         run: |
           set -euo pipefail
-          timeout 600s Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/campaign_benchmark.gd -- "$RUNNER_TEMP/campaign-report.json" 2>&1 | tee "$RUNNER_TEMP/campaign.log"
+          timeout 600s Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/campaign_benchmark.gd -- "$RUNNER_TEMP/campaign-report.json" "$CAMPAIGN_SCOPE" 2>&1 | tee "$RUNNER_TEMP/campaign.log"
           grep 'CAMPAIGN_SUMMARY:' "$RUNNER_TEMP/campaign.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|CAMPAIGN_INVALID:' "$RUNNER_TEMP/campaign.log"; then exit 1; fi
       - name: Preserve diagnostic logs

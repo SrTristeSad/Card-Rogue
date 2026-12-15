@@ -3182,6 +3182,13 @@ func show_story() -> void:
  line(tactics,Campaign.rank(campaign_index),15).modulate = accent
  line(tactics,str(enemy_data.name),24)
  line(tactics,str(enemy_data.hint),18).modulate = Color("b3bacb")
+ var encounter_preview: Dictionary = Tower.public_preview(enemy_data)
+ if not encounter_preview.is_empty():
+  var enemy_life: Label = line(tactics,"Vida inicial: %d HP" % int(encounter_preview.hp),18)
+  enemy_life.name = "StoryEnemyHP"
+  var tactical_tip: Label = line(tactics,str(encounter_preview.tip),17)
+  tactical_tip.name = "StoryTacticalTip"
+  tactical_tip.modulate = Color("b3bacb")
  if not enemy_data.power.is_empty():
   line(tactics,"PODER ESPECIAL",15).modulate = Color("e9c16e")
   line(tactics,Campaign.power_description(enemy_data.power),18)

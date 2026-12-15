@@ -68,6 +68,23 @@ static func adjust_story_encounter(result: Dictionary,step: int,enabled: bool) -
   result.attributes[key] = roundi(float(result.attributes[key])*float(spec.attr_percent)/100.0)
  return result
 
+# Public preparation information only: no access to hidden hands, draws or reactions.
+const STORY_TIPS = {
+ "aggressive":"Prepare proteção antes dos golpes fortes e preserve energia para reagir.",
+ "defensive":"Use perfuração contra escudos e aproveite ataques persistentes quando causar dano.",
+ "control":"Reserve energia e prefira cartas de custo baixo quando o adversário drenar sua reserva.",
+ "trickster":"Observe as reações preparadas. Evite depender de um único combo caro.",
+ "sustain":"Mantenha a pressão e prepare um golpe decisivo antes que o inimigo recupere vida.",
+ "counter":"Evite atacar com pouca vida quando houver reações inimigas preparadas.",
+ "balanced":"Equilibre ataques, ações e reações; combine cartas compatíveis."
+}
+
+static func public_preview(enemy: Dictionary) -> Dictionary:
+ if enemy.is_empty():
+  return {}
+ var bonuses: Dictionary = Champions.bonuses(enemy.get("attributes",{}))
+ return {"hp":int(enemy.hp)+int(bonuses.hp),"tip":str(STORY_TIPS.get(str(enemy.get("style","balanced")),STORY_TIPS.balanced))}
+
 static func story_encounter(step: int,level_value: int,apply_balance: bool = true) -> Dictionary:
  var scene: Dictionary = Campaign.scene(step)
  if scene.is_empty():
