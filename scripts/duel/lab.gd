@@ -10,6 +10,7 @@ const Tutorial = preload("res://scripts/duel/tutorial.gd")
 const DeckAnalysis = preload("res://scripts/duel/deck_analysis.gd")
 const Training = preload("res://scripts/duel/training.gd")
 const DuelHistory = preload("res://scripts/duel/duel_history.gd")
+const DuelResult = preload("res://scripts/duel/duel_result.gd")
 const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
@@ -77,6 +78,7 @@ var selected_slot: int = -1
 var selected_identity: String = ""
 var duel_id: String = ""
 var result_saved: bool = false
+var result_receipt: Dictionary = {}
 var earned_xp: int = 0
 var earned_gold: int = 0
 var editor_slot: int = -1
@@ -524,6 +526,7 @@ func begin_training() -> void:
  story_transition = ""
  duel_id = ""
  result_saved = false
+ result_receipt.clear()
  earned_xp = 0
  earned_gold = 0
  unlocked_reward = false
@@ -639,6 +642,7 @@ func begin_encounter(slot: int) -> void:
   return
  duel_id = Crypto.new().generate_random_bytes(16).hex_encode()
  result_saved = false
+ result_receipt.clear()
  earned_xp = 0
  earned_gold = 0
  unlocked_reward = false
@@ -655,6 +659,7 @@ func save_result() -> void:
   return
  # Nunca envia resultados de treino ao perfil, inclusive derrotas elegiveis.
  if training_active:
+  result_receipt.clear()
   earned_xp = 0
   earned_gold = 0
   unlocked_reward = false
@@ -662,8 +667,9 @@ func save_result() -> void:
   result_saved = true
   return
  var eligible_loss: bool = game.round_number>=3 and int(game.sides[0].damage_dealt)>=15
- var old_gold: int = int(profile.data.gold)
- var already_unlocked: bool = profile.data.unlocked.has("renegade")
+ var before: Dictionary = profile.data.duplicate(true)
+ var old_gold: int = int(before.gold)
+ var already_unlocked: bool = before.unlocked.has("renegade")
  var meets: bool = challenge_valid
  if challenge_active:
   var prepared: int = 0
@@ -676,8 +682,9 @@ func save_result() -> void:
  if result>=0:
   challenge_valid = meets
   reward_messages.assign(profile.last_awards)
+  result_receipt = DuelResult.receipt(before,profile.data,selected_slot,reward_messages)
   unlocked_reward = not already_unlocked and profile.data.unlocked.has("renegade")
-  earned_xp = result
+  earned_xp = int(result_receipt.get("xp",result))
   earned_gold = int(profile.data.gold)-old_gold
   result_saved = true
 
@@ -701,6 +708,10 @@ func render() -> void:
  hp_labels.clear()
  energy_labels.clear()
  status_labels.clear()
+ if game.winner!=-1:
+  save_result()
+  render_duel_result()
+  return
  var view: Dictionary = game.view_for(0)
  var own: Dictionary = view.own
  var enemy: Dictionary = view.opponent
@@ -772,49 +783,152 @@ func render() -> void:
    empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
    empty_label.modulate = Color("596473")
  hand_scroll.set_deferred("scroll_horizontal",hand_position)
- if game.winner!=-1:
-  save_result()
  var controls = HBoxContainer.new()
  root.add_child(controls)
- if game.winner==-1:
-  action(controls,"Encerrar turno [Espaco]",enemy_turn,playback_busy).custom_minimum_size.y = 44
-  tutorial_button = action(controls,"Como jogar",show_tutorial_help,playback_busy)
-  tutorial_button.name = "TutorialHelp"
-  tutorial_button.clip_text = true
-  if training_active:
-   action(controls,"Reiniciar treino",restart_training.bind(false),playback_busy)
- elif training_active:
-  combat_caption.text = status+" | Treino encerrado. Sem recompensas."
-  combat_caption.tooltip_text = combat_caption.text
-  action(controls,"Repetir treino",restart_training.bind(false),playback_busy)
-  action(controls,"Nova mao",restart_training.bind(true),playback_busy)
-  action(controls,"Configurar",show_training_setup,playback_busy)
- else:
-  var result_text: String = "+%d XP | +%d ouro" % [earned_xp,earned_gold] if result_saved else "Falha ao salvar recompensa."
-  if unlocked_reward:
-   result_text += " | Renegado desbloqueado!"
-  if tower_number>0 and Campaign.is_chapter_end(campaign_index) and game.winner==0:
-   result_text += " | Capitulo concluido!"
-  if challenge_active and not challenge_valid:
-   result_text += " | Desafio nao cumprido."
-  if not reward_messages.is_empty():
-   result_text += " | "+"; ".join(reward_messages)
-  combat_caption.text = status+" | "+result_text
-  combat_caption.tooltip_text = combat_caption.text
-  if not result_saved:
-   action(controls,"Tentar salvar novamente",render)
-  elif game.winner==0:
-   action(controls,"Continuar historia" if not challenge_active else "Continuar desafio",next_campaign_scene)
-  elif not challenge_active:
-   action(controls,"Tentar novamente",retry_campaign_scene)
- var history_button: Button = action(controls,"Histórico [H]",show_duel_history,playback_busy)
- history_button.name = "DuelHistory"
- history_button.clip_text = true
- action(controls,"Sair do treino" if training_active else ("Sair do duelo" if game.winner==-1 else "Voltar aos campeoes"),leave,playback_busy or (game.winner!=-1 and not result_saved))
+ action(controls,"Encerrar turno [Espaco]",enemy_turn,playback_busy).custom_minimum_size.y = 44
+ tutorial_button = action(controls,"Como jogar",show_tutorial_help,playback_busy)
+ tutorial_button.name = "TutorialHelp"
+ tutorial_button.clip_text = true
+ if training_active:
+  action(controls,"Reiniciar treino",restart_training.bind(false),playback_busy)
+ add_history_button(controls)
+ action(controls,"Sair do treino" if training_active else "Sair do duelo",leave,playback_busy)
  for button in controls.get_children():
   if button is Button:
    button.add_theme_font_size_override("font_size",14)
  refresh_tutorial_hint()
+
+func add_history_button(parent: Node) -> Button:
+ var button: Button = action(parent,"Histórico [H]",show_duel_history,playback_busy)
+ button.name = "DuelHistory"
+ button.clip_text = true
+ return button
+
+func public_duel_result() -> Dictionary:
+ return DuelResult.summary(game.view_for(0),public_duel_history(),training_active,result_saved,result_receipt)
+
+func render_duel_result() -> void:
+ # Mantem screen_mode combat para historico, Esc e rotas de continuacao.
+ # A reproducao terminou; nao ha mais mao, jogada ou animacao a processar.
+ arena_layer = null
+ combat_caption = null
+ root.add_theme_constant_override("separation",8)
+ var report: Dictionary = public_duel_result()
+ var won: bool = int(report.winner)==0
+ var edge: Color = Color("82b9ae") if won else Color("bf777c")
+ var banner: VBoxContainer = menu_panel(root,edge)
+ banner.name = "DuelResult"
+ var banner_row = HBoxContainer.new()
+ banner.add_child(banner_row)
+ if tower_number>0:
+  var visual: Dictionary = BossVisual.profile(campaign_index)
+  if not visual.is_empty():
+   add_chapter_crest(banner_row,visual,58)
+ var headline = VBoxContainer.new()
+ headline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ banner_row.add_child(headline)
+ line(headline,"VITÓRIA" if won else "DERROTA",34).modulate = edge
+ var context: String = "Arena de treinamento" if training_active else ("Desafio extra" if challenge_active else ("Repetição da campanha" if campaign_replay else "Campanha"))
+ if tower_number>0:
+  context += " | Capítulo %d • Duelo %d/%d" % [tower_number,tower_floor+1,Campaign.chapter_size(tower_number)]
+ line(headline,"%s | %s | Rodada %d" % [context,rival_name,report.rounds],17)
+ var comparison = HBoxContainer.new()
+ comparison.add_theme_constant_override("separation",10)
+ root.add_child(comparison)
+ for side in range(2):
+  add_result_fighter(comparison,side,report.fighters[side])
+ var rewards: VBoxContainer = menu_panel(root,Color("b69a65"))
+ rewards.name = "DuelRewards"
+ match str(report.reward_state):
+  "training":
+   line(rewards,"TREINAMENTO | Sem recompensas",22).modulate = Color("82d8cc")
+   line(rewards,"XP, ouro, missões e progresso da história permanecem intactos.",17)
+  "confirmed":
+   add_result_receipt(rewards,report.receipt)
+  _:
+   line(rewards,"RECOMPENSAS PENDENTES",22).modulate = Color("e6b88a")
+   line(rewards,"Não foi possível confirmar o salvamento. Tente novamente antes de sair ou avançar.",17)
+   if not profile.error_message.is_empty():
+    line(rewards,profile.error_message,16)
+ var controls = HBoxContainer.new()
+ root.add_child(controls)
+ if training_active:
+  action(controls,"Repetir treino",restart_training.bind(false))
+  action(controls,"Nova mão",restart_training.bind(true))
+  action(controls,"Configurar",show_training_setup)
+ elif not result_saved:
+  var retry: Button = action(controls,"Tentar salvar novamente",render)
+  retry.name = "RetryResultSave"
+ elif won:
+  action(controls,"Continuar desafio" if challenge_active else "Continuar história",next_campaign_scene)
+ elif not challenge_active:
+  action(controls,"Tentar novamente",retry_campaign_scene)
+ add_history_button(controls)
+ action(controls,"Sair do treino" if training_active else "Voltar aos campeões",leave,not result_saved)
+ for child in controls.get_children():
+  if child is Button:
+   child.add_theme_font_size_override("font_size",16)
+   child.clip_text = true
+
+func add_result_fighter(parent: Node,side: int,stats: Dictionary) -> void:
+ var tint: Color = Color("82b9ae") if side==0 else Color("bf777c")
+ var body: VBoxContainer = menu_panel(parent,tint)
+ body.name = "ResultFighter%d" % side
+ line(body,"VOCÊ | "+str(Champions.CLASS_NAMES[champion]) if side==0 else "INIMIGO | "+rival_name,19).modulate = tint
+ var hp: Label = line(body,"%d / %d HP restantes | %d EN" % [stats.hp,stats.max_hp,stats.energy],22)
+ hp.name = "ResultHP"
+ var bar = ProgressBar.new()
+ bar.name = "ResultHPBar"
+ bar.max_value = float(stats.max_hp)
+ bar.value = float(stats.hp)
+ bar.show_percentage = false
+ bar.custom_minimum_size.y = 15
+ var fill = StyleBoxFlat.new()
+ fill.bg_color = tint
+ bar.add_theme_stylebox_override("fill",fill)
+ body.add_child(bar)
+ var loss: Label = line(body,"HP perdido: %d | %d golpes • %d efeitos • %d outros" % [stats.loss,stats.direct_damage,stats.status_damage,stats.other_loss],16)
+ loss.name = "ResultLoss"
+ line(body,"Bloqueou %d de dano | Recuperou %d HP" % [stats.blocked,stats.healed],16)
+ line(body,"%d ataques | %d ações | %d fusões reveladas" % [stats.attacks,stats.actions,stats.fusions],16)
+ line(body,"Armadilhas: %d preparadas | %d ativadas" % [stats.prepared,stats.revealed],15)
+
+func add_result_receipt(parent: Node,receipt: Dictionary) -> void:
+ line(parent,"RECOMPENSAS CONFIRMADAS",21).modulate = Color("d5b575")
+ var gain: Label = line(parent,"+%d XP     +%d ouro  |  Saldo: %d ouro" % [receipt.xp,receipt.gold,receipt.gold_after],25)
+ gain.name = "ResultGain"
+ var progress: Dictionary = DuelResult.level_progress(int(receipt.xp_after))
+ var level: Label = line(parent,"Nível %d → %d | %d pontos livres" % [receipt.level_before,receipt.level_after,receipt.points],17)
+ level.name = "ResultLevel"
+ if int(receipt.level_after)>int(receipt.level_before):
+  level.modulate = Color("a8e5ad")
+ var xp = ProgressBar.new()
+ xp.name = "ResultXPBar"
+ xp.max_value = float(progress.needed)
+ xp.value = float(progress.current)
+ xp.custom_minimum_size.y = 16
+ xp.show_percentage = false
+ parent.add_child(xp)
+ line(parent,"Nível máximo alcançado." if bool(progress.maxed) else "Faltam %d XP para o próximo nível." % int(progress.remaining),15)
+ if int(receipt.campaign_after)>int(receipt.campaign_before):
+  line(parent,"História: %d/%d confrontos concluídos." % [receipt.campaign_after,Campaign.TOTAL],17).modulate = Color("a8e5ad")
+ if tower_number>0 and game.winner==0 and Campaign.is_chapter_end(campaign_index):
+  line(parent,"Capítulo concluído!",18).modulate = Color("d5b575")
+ if challenge_active:
+  line(parent,"Meta do confronto cumprida." if challenge_valid else "Meta do desafio não cumprida.",16)
+ for id in receipt.unlocked:
+  line(parent,"Campeão desbloqueado: "+str(id),17).modulate = Color("d5b575")
+ for id in receipt.challenges:
+  line(parent,"Desafio %d concluído." % int(id),17).modulate = Color("d5b575")
+ for card in receipt.cards:
+  var row = HBoxContainer.new()
+  parent.add_child(row)
+  add_icon(row,str(card.id),32)
+  line(row,"Carta recebida: %s ×%d" % [card.name,card.count],17).modulate = Color("d5b575")
+ # Mensagens de conversao em ouro nao aparecem como novas cartas.
+ for message in receipt.awards:
+  if str(message).contains(" convertido em "):
+   line(parent,str(message),15).modulate = Color("cbbd99")
 
 func card_style(bg: Color,edge: Color) -> StyleBoxFlat:
  var style = StyleBoxFlat.new()
@@ -2086,7 +2200,7 @@ func finish_champion_purchase(id: String) -> void:
  show_champion_shop()
 
 func next_campaign_scene() -> void:
- if training_active or screen_mode!="combat" or not result_saved or game.winner!=0:
+ if training_active or screen_mode!="combat" or not result_saved or game.winner!=0 or playback_busy or is_instance_valid(card_preview):
   return
  story_transition = str(Campaign.scene(campaign_index).after)
  if challenge_active and Campaign.is_chapter_end(campaign_index):
@@ -2096,7 +2210,7 @@ func next_campaign_scene() -> void:
  prepare_campaign_scene()
 
 func retry_campaign_scene() -> void:
- if training_active or screen_mode!="combat" or not result_saved or game.winner!=1 or challenge_active:
+ if training_active or screen_mode!="combat" or not result_saved or game.winner!=1 or challenge_active or playback_busy or is_instance_valid(card_preview):
   return
  story_transition = "A derrota nao encerra a historia. Prepare-se para tentar novamente."
  show_story()

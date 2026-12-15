@@ -57,6 +57,7 @@ func run() -> void:
  test_training()
  test_tactical_planning()
  test_duel_history()
+ test_result_receipt()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -591,6 +592,9 @@ func test_lab_ui() -> void:
  lab.game.sides[1].hp = 1
  await lab.play_card(0,1)
  check(lab.game.winner==0 and lab.result_saved and lab.earned_xp==0 and lab.earned_gold==0,"vitoria sem recompensa")
+ var training_result: Dictionary = lab.public_duel_result()
+ check(training_result.reward_state=="training" and training_result.receipt.is_empty() and training_result.fighters[1].direct_damage==1,"resultado de treino sem recibo")
+ check(is_instance_valid(lab.root.find_child("DuelResult",true,false)) and not is_instance_valid(lab.root.find_child("ResultGain",true,false)),"treino tem tela de resultado sem premios")
  var history_before: Array = lab.game.sides.duplicate(true)
  var history_events: Array = lab.game.events.duplicate(true)
  var report: Dictionary = lab.public_duel_history()
@@ -611,6 +615,7 @@ func test_lab_ui() -> void:
  check(lab.training_active and lab.campaign_index==0,"treino nao continua campanha")
  lab.restart_training(true)
  check(lab.training_seed!=seed_value and lab.game.winner==-1 and lab.training_active,"nova mao reinicia exercicio")
+ check(lab.result_receipt.is_empty() and lab.public_duel_result().is_empty() and not is_instance_valid(lab.root.find_child("DuelResult",true,false)),"novo duelo limpa resultado")
  check(lab.public_duel_history().rows.size()==1 and lab.history_filter=="all" and lab.history_page==0,"novo duelo limpa historico")
  var active_before: Array = lab.game.sides.duplicate(true)
  lab.show_duel_history()
@@ -1011,14 +1016,39 @@ func test_campaign_flow() -> void:
  lab.begin_encounter(0)
  check(lab.screen_mode=="combat" and lab.game.sides.size()==2,"historia entra no duelo")
  lab.game.winner = 1
- lab.save_result()
+ var before_loss: Dictionary = lab.profile.data.duplicate(true)
+ var before_file: String = FileAccess.get_sha256(lab.profile.path)
+ lab.profile.readable = false
+ lab.render()
+ check(not lab.result_saved and lab.public_duel_result().reward_state=="pending" and lab.result_receipt.is_empty(),"falha de salvamento nao mostra premio confirmado")
+ check(is_instance_valid(lab.root.find_child("RetryResultSave",true,false)) and lab.profile.data==before_loss and FileAccess.get_sha256(lab.profile.path)==before_file,"falha preserva perfil e oferece tentativa")
+ lab.retry_campaign_scene()
+ check(lab.screen_mode=="combat","nao avanca com recompensa pendente")
+ lab.profile.readable = true
+ lab.render()
+ check(lab.result_saved and lab.public_duel_result().reward_state=="confirmed" and lab.result_receipt.xp==0 and lab.result_receipt.gold==0,"salva derrota sem recompensa")
  check(lab.profile.data.campaign_step==0,"derrota nao avanca")
  lab.retry_campaign_scene()
  check(lab.screen_mode=="story" and lab.campaign_index==0,"tenta mesmo duelo")
  lab.begin_encounter(0)
  lab.game.winner = 0
- lab.save_result()
+ var old_xp: int = int(lab.profile.data.slots[0].xp)
+ var old_gold: int = int(lab.profile.data.gold)
+ lab.render()
+ await process_frame
+ await process_frame
  check(lab.profile.data.campaign_step==1,"vitoria salva proxima cena")
+ var receipt: Dictionary = lab.result_receipt.duplicate(true)
+ var saved_profile: Dictionary = lab.profile.data.duplicate(true)
+ check(receipt.xp==int(saved_profile.slots[0].xp)-old_xp and receipt.gold==int(saved_profile.gold)-old_gold and receipt.campaign_after==1,"recibo corresponde ao perfil confirmado")
+ check(is_instance_valid(lab.root.find_child("DuelResult",true,false)) and is_instance_valid(lab.root.find_child("ResultXPBar",true,false)) and not is_instance_valid(lab.hand_scroll),"resultado substitui cartas")
+ check(lab.root.get_combined_minimum_size().x<=1232,"resultado cabe na largura logica")
+ lab.render()
+ check(lab.result_receipt==receipt and lab.profile.data==saved_profile,"render nao duplica premio")
+ lab.show_duel_history()
+ lab.next_campaign_scene()
+ check(lab.screen_mode=="combat" and lab.campaign_index==0,"historico bloqueia continuacao")
+ lab.close_preview()
  lab.next_campaign_scene()
  check(lab.screen_mode=="story" and lab.campaign_index==1 and lab.tower_route[1]==Campaign.route(1)[1] and Campaign.scene(1).title=="As moedas do vigia","proxima cena automatica")
  lab.show_selection()
@@ -1950,3 +1980,45 @@ func test_duel_history() -> void:
  check(middle.rows.size()==18 and middle.rows[-1].sequence+1==latest.rows[0].sequence,"paginas sem duplicacao")
  check(oldest.index==2 and oldest.rows[0].sequence==0 and oldest.rows.size()==15,"limite da pagina mais antiga")
  check(history.page([],0).pages==1 and history.page([],0).rows.is_empty(),"filtro vazio seguro")
+
+func test_result_receipt() -> void:
+ var results = preload("res://scripts/duel/duel_result.gd")
+ var attrs: Dictionary = {}
+ for key in Champions.ATTRS:
+  attrs[key] = 0
+ var before: Dictionary = {"slots":[{"id":"hero","xp":190,"attributes":attrs},{}],"gold":50,"collection":{"guard":1},"unlocked":["warrior"],"challenges":[],"campaign_step":9}
+ var after: Dictionary = before.duplicate(true)
+ after.slots[0].xp = 240
+ after.gold = 130
+ after.collection.guard = 2
+ after.collection.last_stand = 1
+ after.unlocked.append("renegade")
+ after.challenges.append(1)
+ after.campaign_step = 10
+ var old_copy: Dictionary = before.duplicate(true)
+ var new_copy: Dictionary = after.duplicate(true)
+ var receipt: Dictionary = results.receipt(before,after,0,["Carta: exemplo"])
+ check(receipt.xp==50 and receipt.gold==80 and receipt.gold_after==130,"recibo usa diferencas reais")
+ check(receipt.level_before==1 and receipt.level_after==2 and receipt.points==1,"nivel e pontos reais")
+ check(receipt.cards.size()==2 and receipt.unlocked.size()==1 and receipt.challenges==[1] and receipt.campaign_before==9 and receipt.campaign_after==10,"recompensas adicionais")
+ check(before==old_copy and after==new_copy,"recibo nao altera perfil")
+ var duplicate: Dictionary = results.receipt(after,after,0)
+ check(duplicate.xp==0 and duplicate.gold==0 and duplicate.cards.is_empty() and duplicate.unlocked.is_empty(),"nenhum premio ficticio em repeticao")
+ var progress: Dictionary = results.level_progress(240)
+ check(progress.level==2 and progress.current==40 and progress.needed==300 and progress.remaining==260,"progresso no nivel")
+ progress = results.level_progress(Champions.threshold(Champions.MAX_LEVEL))
+ check(progress.maxed and progress.remaining==0 and progress.needed==1,"nivel maximo sem divisao por zero")
+ var game = fixture()
+ var history = preload("res://scripts/duel/duel_history.gd")
+ var events: Array = [{"type":"damage","side":1,"source":0,"amount":10,"blocked":5,"hp_after":62},{"type":"status_tick","side":1,"status":"burn","amount":3,"hp_after":59,"remaining":1},{"type":"fatigue","side":1,"amount":2,"hp_after":57}]
+ var report: Dictionary = history.build(events,events.size())
+ check(results.summary(game.view_for(0),report,false,false,{}).is_empty(),"duelo ativo nao tem resultado")
+ game.winner = 0
+ game.sides[1].hp = 0
+ var summary: Dictionary = results.summary(game.view_for(0),report,false,true,receipt)
+ check(summary.reward_state=="confirmed" and summary.fighters[1].loss==15 and summary.fighters[1].other_loss==2 and summary.fighters[1].blocked==5 and summary.fighters[1].hp==0,"resultado agrega perdas reais")
+ check(not summary.fighters[1].has("hand") and not summary.fighters[1].has("field"),"resultado nao revela cartas")
+ summary = results.summary(game.view_for(0),report,false,false,receipt)
+ check(summary.reward_state=="pending" and summary.receipt.is_empty(),"recibo nao confirmado oculto")
+ summary = results.summary(game.view_for(0),report,true,true,receipt)
+ check(summary.reward_state=="training" and summary.receipt.is_empty(),"recibo de treino sempre vazio")
