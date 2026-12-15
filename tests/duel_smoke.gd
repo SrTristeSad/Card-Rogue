@@ -48,6 +48,7 @@ func run() -> void:
  test_card_faces()
  test_arena_pose()
  test_combat_motion()
+ test_visual_presentation()
  test_bundled_actors()
  test_boss_visuals()
  test_duel_audio()
@@ -2734,3 +2735,13 @@ func test_mage_balance_ui() -> void:
  DirAccess.remove_absolute(save_path)
  if FileAccess.file_exists(save_path+".tmp"):
   DirAccess.remove_absolute(save_path+".tmp")
+
+func test_visual_presentation() -> void:
+ var presentation = preload("res://scripts/duel/visual_presentation.gd")
+ check(presentation.flight("arrow","arrow")=="flight_arrow","flecha usa spritesheet de voo")
+ check(presentation.flight("magic","fire")=="flight_fire","magia de fogo usa projetil proprio")
+ check(presentation.flight("arrow","poison")=="flight_poison","veneno usa projetil proprio")
+ check(presentation.cast("magic","lightning")=="cast_lightning","lancamento de raio tem efeito")
+ check(presentation.swing("heavy",false)=="swing_heavy","ataque pesado tem arco dedicado")
+ check(presentation.swing("melee",true)=="swing_fusion","fusao tem arco dedicado")
+ check(presentation.skin("__missing_hud__",StyleBoxFlat.new()) is StyleBoxFlat,"HUD ausente preserva fallback")

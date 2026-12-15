@@ -3,6 +3,7 @@ const DuelEngine = preload("res://scripts/duel/engine.gd")
 const Catalog = preload("res://scripts/duel/cards.gd")
 const FusionFX = preload("res://scripts/duel/fusion_fx.gd")
 const CombatMotion = preload("res://scripts/duel/combat_motion.gd")
+const Presentation = preload("res://scripts/duel/visual_presentation.gd")
 const BossVisual = preload("res://scripts/duel/boss_visual.gd")
 const DuelAudio = preload("res://scripts/duel/duel_audio.gd")
 const DuelMusic = preload("res://scripts/duel/duel_music.gd")
@@ -1108,7 +1109,8 @@ func render() -> void:
  seal_shortcut.custom_minimum_size = Vector2(100,28)
  seal_shortcut.size_flags_horizontal = Control.SIZE_SHRINK_END
  seal_shortcut.add_theme_font_size_override("font_size",14)
- seal_shortcut.add_theme_stylebox_override("normal",card_style(Color("284968"),Color("78c9f4")))
+ seal_shortcut.add_theme_stylebox_override("normal",Presentation.skin("gold",card_style(Color("57482d"),Color("e4c17b"))))
+ seal_shortcut.add_theme_stylebox_override("hover",Presentation.skin("gold",card_style(Color("6c5834"),Color("f7d99c")),Color(1.12,1.12,1.12)))
  seal_shortcut.tooltip_text = "Ativar uma carta de fusão específica que esteja na mão."
  var back_card: Button = action(hand_header,"<",scroll_hand.bind(-1))
  back_card.custom_minimum_size = Vector2(36,28)
@@ -1147,10 +1149,10 @@ func render() -> void:
  end_turn_button.name = "EndTurn"
  end_turn_button.custom_minimum_size.y = 44
  end_turn_button.size_flags_stretch_ratio = 1.6
- end_turn_button.add_theme_stylebox_override("normal",card_style(Color("57482d"),Color("e4c17b")))
- end_turn_button.add_theme_stylebox_override("hover",card_style(Color("6c5834"),Color("f7d99c")))
- end_turn_button.add_theme_stylebox_override("pressed",card_style(Color("403521"),Color("c9a766")))
- end_turn_button.add_theme_stylebox_override("disabled",card_style(Color("252a32"),Color("485161")))
+ end_turn_button.add_theme_stylebox_override("normal",Presentation.skin("gold",card_style(Color("57482d"),Color("e4c17b")),Color.WHITE))
+ end_turn_button.add_theme_stylebox_override("hover",Presentation.skin("gold",card_style(Color("6c5834"),Color("f7d99c")),Color(1.12,1.12,1.12)))
+ end_turn_button.add_theme_stylebox_override("pressed",Presentation.skin("gold",card_style(Color("403521"),Color("c9a766")),Color(0.8,0.8,0.8)))
+ end_turn_button.add_theme_stylebox_override("disabled",Presentation.skin("steel",card_style(Color("252a32"),Color("485161")),Color(0.55,0.55,0.55)))
  end_turn_button.add_theme_color_override("font_color",Color("fff1d3"))
  end_turn_button.tooltip_text = "Encerra seu turno e passa a vez ao adversário."
  tutorial_button = action(controls,"Como jogar",show_tutorial_help,playback_busy)
@@ -1401,7 +1403,7 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
     button.tooltip_text = Catalog.describe(prepared)
     button.add_theme_font_size_override("font_size",11)
     var edge: Color = Color("d5b575") if fused else Color("9076bc")
-    button.add_theme_stylebox_override("normal",board_slot_style(Color("362c40") if fused else Color("30243e"),edge))
+    button.add_theme_stylebox_override("normal",Presentation.skin("gold" if fused else "steel",board_slot_style(Color("362c40") if fused else Color("30243e"),edge)))
     button.add_theme_stylebox_override("hover",board_slot_style(Color("453853"),edge.lightened(0.18)))
     button.add_theme_stylebox_override("pressed",board_slot_style(Color("252039"),edge))
     button.add_theme_stylebox_override("focus",board_slot_style(Color("453853"),edge.lightened(0.18)))
@@ -1413,7 +1415,7 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
     slot.name = node_name
     slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     slot.custom_minimum_size = Vector2(0,24)
-    slot.add_theme_stylebox_override("panel",board_slot_style(Color("30243e") if occupied else Color("1a212b"),Color("9076bc") if occupied else Color("394252")))
+    slot.add_theme_stylebox_override("panel",Presentation.skin("frame",board_slot_style(Color("30243e") if occupied else Color("1a212b"),Color("9076bc") if occupied else Color("394252")),Color(0.85,0.85,0.95) if occupied else Color(0.55,0.55,0.55)))
     slots.add_child(slot)
     var value: String = "? | Oculta" if occupied else "Vazio"
     var slot_label: Label = inline_line(slot,value,11,true)
@@ -1421,8 +1423,9 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
     slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     slot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     slot_label.max_lines_visible = 1
-  var pile: Label = inline_line(slots,"MONTE %d" % int(own.draw_count if side==0 else enemy.draw_count),11)
-  pile.custom_minimum_size.x = 100
+  var state: Dictionary = own if side==0 else enemy
+  var pile: Label = inline_line(slots,"MONTE %d | LIXO %d" % [int(state.draw_count),int(state.discard_count)],11)
+  pile.custom_minimum_size.x = 132
   pile.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
   pile.modulate = Color("b7c6da")
 
@@ -2093,6 +2096,7 @@ func show_strike(source: int,target: int,event: Dictionary) -> Dictionary:
   return {}
  if CombatMotion.is_ranged(kind):
   actor_act(source,animation)
+  spawn_vfx(Presentation.cast(kind,hit_vfx(event)),source,source==1,0.85)
   await pause_visual(attack_frame_delay(actor,animation,true))
   play_sfx(DuelAudio.attack_cue(kind,hit_vfx(event)))
   var origin: Vector2 = actor.position-Vector2(0,48)
@@ -2103,25 +2107,35 @@ func show_strike(source: int,target: int,event: Dictionary) -> Dictionary:
   projectile.z_index = 4
   arena_layer.add_child(projectile)
   var tint: Color = projectile_tint(event)
-  var trail = Line2D.new()
-  trail.points = PackedVector2Array([Vector2(-38,0),Vector2(-15,0),Vector2.ZERO])
-  trail.width = (4.0 if kind=="magic" else 2.0)+(2.0 if fused else 0.0)
-  trail.default_color = Color(tint.r,tint.g,tint.b,0.55)
-  trail.antialiased = true
-  projectile.add_child(trail)
-  var core = Polygon2D.new()
-  core.color = tint
-  if kind=="arrow":
-   core.polygon = PackedVector2Array([Vector2(-24,-1.5),Vector2(3,-1.5),Vector2(3,-5),Vector2(12,0),Vector2(3,5),Vector2(3,1.5),Vector2(-24,1.5)])
+  var flight_frames: SpriteFrames = cached_vfx(Presentation.flight(kind,hit_vfx(event)))
+  if flight_frames!=null:
+   var shot = AnimatedSprite2D.new()
+   shot.sprite_frames = flight_frames
+   shot.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+   var cell: float = float(flight_frames.get_frame_texture("effect",0).get_width())
+   shot.scale = Vector2.ONE*(104.0/maxf(1.0,cell))*(1.18 if fused else 1.0)
+   projectile.add_child(shot)
+   shot.play("effect")
   else:
-   core.polygon = PackedVector2Array([Vector2(-12,0),Vector2(-5,-9),Vector2(5,-9),Vector2(12,0),Vector2(5,9),Vector2(-5,9)])
-   var shine = Polygon2D.new()
-   shine.polygon = PackedVector2Array([Vector2(-5,0),Vector2(0,-5),Vector2(5,0),Vector2(0,5)])
-   shine.color = Color("fff5de")
-   core.add_child(shine)
-  projectile.add_child(core)
-  if fused:
-   core.scale = Vector2.ONE*1.25
+   var trail = Line2D.new()
+   trail.points = PackedVector2Array([Vector2(-38,0),Vector2(-15,0),Vector2.ZERO])
+   trail.width = (4.0 if kind=="magic" else 2.0)+(2.0 if fused else 0.0)
+   trail.default_color = Color(tint.r,tint.g,tint.b,0.55)
+   trail.antialiased = true
+   projectile.add_child(trail)
+   var core = Polygon2D.new()
+   core.color = tint
+   if kind=="arrow":
+    core.polygon = PackedVector2Array([Vector2(-24,-1.5),Vector2(3,-1.5),Vector2(3,-5),Vector2(12,0),Vector2(3,5),Vector2(3,1.5),Vector2(-24,1.5)])
+   else:
+    core.polygon = PackedVector2Array([Vector2(-12,0),Vector2(-5,-9),Vector2(5,-9),Vector2(12,0),Vector2(5,9),Vector2(-5,9)])
+    var shine = Polygon2D.new()
+    shine.polygon = PackedVector2Array([Vector2(-5,0),Vector2(0,-5),Vector2(5,0),Vector2(0,5)])
+    shine.color = Color("fff5de")
+    core.add_child(shine)
+   projectile.add_child(core)
+   if fused:
+    core.scale = Vector2.ONE*1.25
   var flight = projectile.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
   var duration: float = clampf(origin.distance_to(destination)/(2300.0 if kind=="arrow" else 1750.0),0.12,0.34)
   flight.tween_property(projectile,"position",destination,duration)
@@ -2137,6 +2151,7 @@ func show_strike(source: int,target: int,event: Dictionary) -> Dictionary:
  await approach.finished
  actor_act(source,animation)
  await pause_visual(attack_frame_delay(actor,animation,false))
+ spawn_vfx(Presentation.swing(kind,fused),target,source==1,1.1)
  play_sfx(DuelAudio.attack_cue(kind,hit_vfx(event)))
  return plan
 
@@ -2231,7 +2246,7 @@ func playback_events() -> void:
     var reaction_label: String = str({"shield":"BLOQUEIO","counter":"CONTRA-ATAQUE","heal":"RECUPERACAO","cancel":"ATAQUE CANCELADO","energy":"RECARGA","drain_energy":"DRENO","weaken":"DANO REDUZIDO"}.get(event.effect,"REACAO"))
     show_impact(side,reaction_label,Color("d8bcff"))
     play_sfx(DuelAudio.reaction_cue(str(event.effect)))
-    var reaction_fx: String = str({"shield":"shield","counter":"counter","heal":"heal","cancel":"counter","energy":"energy","drain_energy":"energy"}.get(event.effect,"shield"))
+    var reaction_fx: String = str({"shield":"shield","counter":"counter","heal":"heal","cancel":"dodge","energy":"energy","drain_energy":"energy"}.get(event.effect,"shield"))
     if event.effect!="heal":
      await play_vfx(reaction_fx,side)
     await pause_visual(0.32)
@@ -2242,7 +2257,7 @@ func playback_events() -> void:
     await reveal_public_card(str(event.id),side,material,false)
     play_sfx("dispel")
     show_impact(side,"DESARMADO",Color("d8bcff"))
-    await play_vfx("counter",side)
+    await play_vfx("dispel",side)
    "weaken":
     show_message("Dano reduzido em %d" % int(event.amount))
     show_impact(side,"-%d DANO" % int(event.amount),Color("94c9f4"))
@@ -2275,7 +2290,10 @@ func playback_events() -> void:
      # Deixa o atacante no contato no instante do impacto e inicia o retorno
      # enquanto o efeito aparece. Nenhum segundo golpe e criado.
      retreat = retreat_striker(int(event.source),contact)
-     await play_vfx("shield" if amount==0 else hit_vfx(event),side,int(event.source)==1)
+     var impact_id: String = hit_vfx(event)
+     if amount>0:
+      spawn_vfx("hit_spark",side,int(event.source)==1,0.78)
+     await play_vfx("shield" if amount==0 else impact_id,side,int(event.source)==1)
     if retreat!=null and retreat.is_running():
      await retreat.finished
     await pause_visual(0.16 if hit_count>1 else 0.22)
@@ -2296,7 +2314,7 @@ func playback_events() -> void:
      removed_names.append(str(Catalog.STATUS_NAMES[effect]))
     show_message(who+" removeu "+", ".join(removed_names))
     show_impact(side,"PURIFICADO",Color("a8e5ad"))
-    await play_vfx("heal",side)
+    await play_vfx("cleanse",side)
     await pause_visual(0.20)
    "status_tick":
     play_sfx(status_vfx(str(event.status)))
@@ -2320,6 +2338,7 @@ func playback_events() -> void:
     play_sfx("critical")
     show_message(who+" acertou um critico!")
     show_impact(side,"CRITICO!",Color("ffd273"))
+    spawn_vfx("critical",side,false,1.0)
     await pause_visual(0.18)
    "expired":
     show_message(who+" perdeu uma reacao expirada.")
@@ -3571,7 +3590,7 @@ func add_combat_hud(own: Dictionary,enemy: Dictionary) -> void:
   surface.content_margin_top = 4
   surface.content_margin_bottom = 4
   surface.set_border_width_all(1)
-  panel.add_theme_stylebox_override("panel",surface)
+  panel.add_theme_stylebox_override("panel",Presentation.skin("frame",surface))
   row.add_child(panel)
   # Uma unica faixa por lado deixa a arena e os controles na altura de 720.
   var energy_row = HBoxContainer.new()
@@ -3652,23 +3671,37 @@ func hit_vfx(event: Dictionary) -> String:
  var mapping: Dictionary = {"fire":"fire","burning_bolt":"fire","venom_dart":"poison","bleeding_cut":"bleed","hunter_arrow":"arrow","renegade_fangs":"bleed","renegade_hunger":"bleed","siphon":"bleed","warrior_crush":"heavy","heavy":"heavy","shield_break":"heavy","arcane_barrage":"lightning","arcane_combo":"arcane","arcane":"arcane","ember_cut":"fire","toxic_combo":"poison","mage_emberstorm":"fire","renegade_reap":"bleed","hunter_venom":"poison","warrior_breaker":"heavy","samurai_tri_cut":"slash","warrior_hammerfall":"heavy","hunter_crippling_shot":"arrow","samurai_crosscut":"slash","renegade_bloodbrand":"bleed","warrior_execution":"heavy","warrior_rend_guard":"heavy","mage_channel":"arcane","mage_affliction":"lightning","hunter_finish":"arrow","hunter_opportunist":"arrow","samurai_breath":"slash","samurai_sever":"slash","warrior_iron_march":"heavy","mage_shattered_prism":"arcane","hunter_dawn_arrow":"arrow","hunter_venom_ambush":"poison","samurai_echo_blade":"slash","renegade_void_reap":"bleed","hunter_stalking_arrow":"arrow","warrior_iron_finish":"heavy","mage_arcane_harvest":"arcane","samurai_last_edge":"slash","renegade_blood_return":"bleed","open_path":"heavy"}
  return str(mapping.get(id,"counter" if event.get("school")=="counter" else ("arcane" if event.get("school")=="magic" else "slash")))
 
-func play_vfx(id: String,side: int,flipped: bool = false) -> void:
- if not animate_motion or DisplayServer.get_name()=="headless" or arena_actors.size()!=2 or not is_instance_valid(arena_layer):
-  return
+# Non-blocking layers (cast, sword arc, spark) coexist with the awaited impact.
+func spawn_vfx(id: String,side: int,flipped: bool = false,size_factor: float = 1.0) -> AnimatedSprite2D:
+ if not animate_motion or DisplayServer.get_name()=="headless" or arena_actors.size()!=2 or not is_instance_valid(arena_layer) or side<0 or side>1:
+  return null
  var frames: SpriteFrames = cached_vfx(id)
  if frames==null:
-  return
+  return null
  var fx = AnimatedSprite2D.new()
  fx.sprite_frames = frames
  fx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
  fx.flip_h = flipped
  fx.position = arena_actors[side].position-Vector2(0,45)
- fx.scale = Vector2.ONE*1.35
+ var cell: float = float(frames.get_frame_texture("effect",0).get_width())
+ fx.scale = Vector2.ONE*(clampf(arena_layer.size.y*0.52,74.0,160.0)/maxf(cell,1.0))*size_factor
  fx.z_index = 5
  arena_layer.add_child(fx)
+ fx.animation_finished.connect(fx.queue_free,CONNECT_ONE_SHOT)
  fx.play("effect")
- # Tempo limitado evita bloquear o turno se a animacao nao emitir o sinal.
- await get_tree().create_timer(float(frames.get_frame_count("effect"))/24.0+0.05).timeout
+ return fx
+
+func play_vfx(id: String,side: int,flipped: bool = false) -> void:
+ var fx: AnimatedSprite2D = spawn_vfx(id,side,flipped)
+ if fx==null:
+  # Preserve the older optional asset pack as fallback for new effect aliases.
+  var fallback: String = str({"dodge":"counter","cleanse":"heal","dispel":"counter"}.get(id,""))
+  if not fallback.is_empty():
+   fx = spawn_vfx(fallback,side,flipped)
+ if fx==null:
+  return
+ var duration: float = float(fx.sprite_frames.get_frame_count("effect"))/24.0+0.05
+ await get_tree().create_timer(duration).timeout
  if is_instance_valid(fx):
   fx.queue_free()
 
@@ -3707,6 +3740,7 @@ func show_fusion_reveal(id: String,material: String,side: int) -> void:
  resolve.tween_property(stage.get_node("Result"),"modulate:a",1.0,0.20)
  resolve.tween_property(stage.get_node("Cost"),"modulate:a",1.0,0.20)
  await resolve.finished
+ spawn_vfx("fusion_glow",side,false,1.0)
  await pause_visual(0.38)
  var fade = stage.create_tween()
  fade.tween_property(stage,"modulate:a",0.0,0.15)
@@ -4165,7 +4199,7 @@ func cached_vfx(id: String) -> SpriteFrames:
   return null
  var frames = SpriteFrames.new()
  frames.add_animation("effect")
- frames.set_animation_loop("effect",false)
+ frames.set_animation_loop("effect",id.begins_with("flight_"))
  frames.set_animation_speed("effect",24.0)
  for i in range(count):
   var frame_texture = AtlasTexture.new()

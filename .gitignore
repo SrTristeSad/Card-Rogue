@@ -11,3 +11,7 @@ export_credentials.cfg
 
 # Local original artwork imported from the user-owned asset packs.
 /assets/duel/card_art/
+
+# Optional local visual pack (install beside project.godot).
+/assets/duel/vfx/
+/assets/duel/hud/

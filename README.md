@@ -365,3 +365,10 @@ Revisão de integração: a inspeção da carta iniciadora apresenta custo total
 
 ## 0.1.16 — Cartas feitas com os pacotes de arte
 A mão, inspeção, loja, grimório e revelação de fusão reutilizam as molduras PNG Mechanized Magic (prata/ataque, ouro/combo e fusão, verde/ação, roxo/armadilha) e sua faixa de energia. A arte prioriza assets/duel/card_art/<id>.png, depois os ícones recuperados e, na ausência do pacote local, retratos PNG originais. Não usa SVG criado para substituir a ilustração das cartas. Iniciadores exibem custo total e efeito, sem mudar a regra de pagamento. Instale o pacote local de arte das 133 cartas na raiz do projeto; ele reúne recortes de Raven Fantasy Icons e Shikashi Fantasy Icons que o usuário forneceu, com mapa de origem e créditos. A pasta card_art é ignorada pelo Git para não publicar o material privado. Builds públicos usam os PNGs já versionados até uma integração licenciada. O motor, a economia, o save e as receitas permanecem iguais à 0.1.15. A validação da 0.1.16 está pendente.
+
+
+## 0.1.17 — Apresentação de combate e HUD (primeira etapa)
+- HUD com molduras e botões originais do Mechanized Magic Ultimate UI (CC0) quando instalados; os estilos anteriores permanecem como fallback. Monte e descarte mostram somente contagens públicas.
+- Vinte animações adicionais do PVFX Foundry: efeitos de lançamento, projéteis animados, arcos de espada, fusão, impacto, crítico, esquiva e purificação. Os efeitos são derivados dos eventos do motor e respeitam a opção de movimento. Nenhum cálculo de dano ou regra de cartas foi alterado.
+- **Instalação local:** extraia CardRogue_0.1.17_Recursos.zip junto de project.godot, mesclando assets. Inclui os recursos anteriores, folhas PVFX reorganizadas e três elementos de HUD do pacote original. As artes locais não foram publicadas no repositório. Uma exportação CI sem o pacote usa os fallbacks e não demonstra o visual completo.
+- Testes de roteamento dos efeitos e fallback incluídos. A aparência final precisa de verificação no Godot com o pacote instalado.
