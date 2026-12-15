@@ -2,6 +2,7 @@ extends Control
 const DuelEngine = preload("res://scripts/duel/engine.gd")
 const Catalog = preload("res://scripts/duel/cards.gd")
 const FusionFX = preload("res://scripts/duel/fusion_fx.gd")
+const CombatMotion = preload("res://scripts/duel/combat_motion.gd")
 const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
@@ -929,7 +930,7 @@ func pause_visual(seconds: float) -> void:
  await get_tree().create_timer(seconds).timeout
 
 func show_impact(side: int,message: String,tint: Color) -> void:
- if not is_instance_valid(arena_layer) or arena_actors.size()!=2:
+ if not animate_motion or DisplayServer.get_name()=="headless" or not is_instance_valid(arena_layer) or arena_actors.size()!=2:
   return
  var popup = Label.new()
  popup.text = message
@@ -945,9 +946,6 @@ func show_impact(side: int,message: String,tint: Color) -> void:
  popup.z_index = 6
  popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
  arena_layer.add_child(popup)
- if not animate_motion or DisplayServer.get_name()=="headless":
-  popup.queue_free()
-  return
  var tween = popup.create_tween().set_parallel(true)
  tween.tween_property(popup,"position:y",maxf(5.0,popup.position.y-18.0),0.42)
  tween.tween_property(popup,"modulate:a",0.0,0.42)
@@ -984,22 +982,36 @@ func projectile_tint(event: Dictionary) -> Color:
   "arrow": return Color("e8d9a9")
  return Color("bca5ff")
 
-func show_strike(source: int,target: int,event: Dictionary) -> void:
- if not animate_motion or DisplayServer.get_name()=="headless" or arena_actors.size()!=2 or not is_instance_valid(arena_layer):
-  return
+func attack_frame_delay(actor: AnimatedSprite2D,animation: String,ranged: bool) -> float:
+ if actor.sprite_frames==null or not actor.sprite_frames.has_animation(animation):
+  return 0.075
+ return CombatMotion.impact_delay(actor.sprite_frames.get_frame_count(animation),actor.sprite_frames.get_animation_speed(animation),ranged)
+
+# Retorna um plano de retorno apenas para ataques corpo a corpo.
+# O HP e o efeito sao apresentados depois de chegar ao contato, antes de voltar.
+func show_strike(source: int,target: int,event: Dictionary) -> Dictionary:
+ if arena_actors.size()!=2 or not is_instance_valid(arena_layer):
+  return {}
  var actor: AnimatedSprite2D = arena_actors[source]
- var origin: Vector2 = actor.position-Vector2(0,48)
- var destination: Vector2 = arena_actors[target].position-Vector2(0,48)
- var direction: float = signf(destination.x-origin.x)
  var kind: String = strike_kind(event)
- if kind=="magic" or kind=="arrow":
+ var fused: bool = not fusion_visual(event).is_empty()
+ var animation: String = CombatMotion.animation(kind,fused)
+ if not animate_motion or DisplayServer.get_name()=="headless":
+  actor_act(source,animation)
+  play_sfx("combo" if fused else "attack")
+  return {}
+ if CombatMotion.is_ranged(kind):
+  actor_act(source,animation)
+  await pause_visual(attack_frame_delay(actor,animation,true))
+  play_sfx("combo" if fused else "attack")
+  var origin: Vector2 = actor.position-Vector2(0,48)
+  var destination: Vector2 = arena_actors[target].position-Vector2(0,48)
   var projectile = Node2D.new()
   projectile.position = origin
   projectile.rotation = origin.angle_to_point(destination)
   projectile.z_index = 4
   arena_layer.add_child(projectile)
   var tint: Color = projectile_tint(event)
-  var fused: bool = not fusion_visual(event).is_empty()
   var trail = Line2D.new()
   trail.points = PackedVector2Array([Vector2(-38,0),Vector2(-15,0),Vector2.ZERO])
   trail.width = (4.0 if kind=="magic" else 2.0)+(2.0 if fused else 0.0)
@@ -1025,28 +1037,45 @@ func show_strike(source: int,target: int,event: Dictionary) -> void:
   await flight.finished
   if is_instance_valid(projectile):
    projectile.queue_free()
- else:
-  var home: Vector2 = actor.position
-  var fused: bool = not fusion_visual(event).is_empty()
-  var distance: float = (58.0 if kind=="heavy" else (40.0 if kind=="combo" else 34.0))+(10.0 if fused else 0.0)
-  var windup: float = 0.12 if fused else (0.10 if kind=="heavy" else 0.055)
-  var motion = actor.create_tween()
-  motion.tween_property(actor,"position:x",home.x-direction*8.0,windup).set_trans(Tween.TRANS_SINE)
-  motion.tween_property(actor,"position:x",home.x+direction*distance,0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-  motion.tween_property(actor,"position:x",home.x,0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-  await motion.finished
+  return {}
+ var plan: Dictionary = CombatMotion.contact_plan(actor.position,arena_actors[target].position,arena_layer.size.x,kind,fused)
+ actor_act(source,"idle")
+ var approach = actor.create_tween()
+ approach.tween_property(actor,"position",plan.anticipation,float(plan.windup_time)).set_trans(Tween.TRANS_SINE)
+ approach.tween_property(actor,"position",plan.contact,float(plan.approach_time)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+ await approach.finished
+ actor_act(source,animation)
+ await pause_visual(attack_frame_delay(actor,animation,false))
+ play_sfx("combo" if fused else "attack")
+ return plan
+
+func retreat_striker(side: int,plan: Dictionary) -> Tween:
+ if plan.is_empty() or arena_actors.size()!=2 or not is_instance_valid(arena_layer):
+  return null
+ var actor: AnimatedSprite2D = arena_actors[side]
+ var destination: Vector2 = arena_pose(arena_layer.size,side).position
+ var retreat = actor.create_tween()
+ retreat.tween_property(actor,"position",destination,float(plan.return_time)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+ retreat.tween_callback(snap_combat_actor.bind(side,actor))
+ return retreat
+
+func snap_combat_actor(side: int,actor: AnimatedSprite2D) -> void:
+ if not is_instance_valid(actor) or not is_instance_valid(arena_layer) or side>=arena_actors.size() or arena_actors[side]!=actor:
+  return
+ actor.position = arena_pose(arena_layer.size,side).position
 
 # Recuo breve no momento do dano. Nao altera a posicao de repouso.
 func recoil_actor(side: int,amount: int,heavy: bool) -> void:
  if amount<=0 or not animate_motion or DisplayServer.get_name()=="headless" or arena_actors.size()!=2:
   return
  var actor: AnimatedSprite2D = arena_actors[side]
- var home: Vector2 = actor.position
+ var home: Vector2 = arena_pose(arena_layer.size,side).position
  var direction: float = -1.0 if side==0 else 1.0
- var distance: float = 18.0 if heavy else 10.0
+ var distance: float = 22.0 if heavy else 13.0
  var motion = actor.create_tween()
- motion.tween_property(actor,"position:x",home.x+direction*distance,0.065).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
- motion.tween_property(actor,"position:x",home.x,0.12).set_trans(Tween.TRANS_SINE)
+ motion.tween_property(actor,"position:x",clampf(home.x+direction*distance,0.0,arena_layer.size.x),0.065).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+ motion.tween_property(actor,"position",home,0.12).set_trans(Tween.TRANS_SINE)
+ motion.tween_callback(snap_combat_actor.bind(side,actor))
 
 func playback_events() -> void:
  while event_cursor<game.events.size():
@@ -1096,9 +1125,8 @@ func playback_events() -> void:
     var card: Dictionary = Catalog.DATA[event.id] if material.is_empty() else Catalog.fuse_cards(str(event.id),material)
     show_message(who+" fundiu "+str(card.name) if not material.is_empty() else who+" declarou "+str(card.name))
     await reveal_public_card(str(event.id),side,material)
-    actor_act(side,"special" if card.type=="combo" or card.school=="magic" else "attack")
-    play_sfx("combo" if card.type=="combo" else "attack")
-    await pause_visual(0.28)
+    # A declaracao precede as reacoes. O golpe so anima no evento de dano.
+    await pause_visual(0.10)
    "reaction":
     show_message(who+" revelou "+str(event.get("name",Catalog.DATA[event.id].name)))
     if event.get("first",true):
@@ -1131,8 +1159,9 @@ func playback_events() -> void:
     var blocked: int = int(event.get("blocked",0))
     var hit_count: int = int(event.get("hit_count",1))
     var prefix: String = "FUSAO | " if not str(event.get("material","")).is_empty() else ("Combo %d/%d | " % [int(event.hit),hit_count] if hit_count>1 else "")
+    var contact: Dictionary = {}
     if event.has("source"):
-     await show_strike(int(event.source),side,event)
+     contact = await show_strike(int(event.source),side,event)
     update_health(side,int(event.hp_after))
     if amount>0:
      actor_act(side,"hurt")
@@ -1140,9 +1169,15 @@ func playback_events() -> void:
      play_sfx("damage")
     show_impact(side,"-%d" % amount if amount>0 else "BLOQUEADO",Color("ffb1a0") if amount>0 else Color("94c9f4"))
     show_message(prefix+"%s perdeu %d HP" % [who,amount]+(" | %d bloqueado" % blocked if blocked>0 else ""))
+    var retreat: Tween
     if event.has("source"):
+     # Deixa o atacante no contato no instante do impacto e inicia o retorno
+     # enquanto o efeito aparece. Nenhum segundo golpe e criado.
+     retreat = retreat_striker(int(event.source),contact)
      await play_vfx("shield" if amount==0 else hit_vfx(event),side,int(event.source)==1)
-    await pause_visual(0.22 if hit_count>1 else 0.30)
+    if retreat!=null and retreat.is_running():
+     await retreat.finished
+    await pause_visual(0.16 if hit_count>1 else 0.22)
    "heal":
     update_health(side,int(event.hp_after))
     show_message("%s recuperou %d HP" % [who,event.amount])

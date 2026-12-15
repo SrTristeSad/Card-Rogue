@@ -47,6 +47,7 @@ func run() -> void:
  test_fusion_visuals()
  test_card_faces()
  test_arena_pose()
+ test_combat_motion()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -1334,4 +1335,28 @@ func test_arena_pose() -> void:
   check(is_equal_approx(left.position.x+right.position.x,viewport.x),"arena simetrica")
   check(left.position.y==viewport.y-20 and right.position.y==left.position.y,"piso consistente")
   check(left.ratio>0.0 and left.ratio<=1.18 and is_equal_approx(left.ratio,right.ratio),"escala proporcional limitada")
+ lab.free()
+
+func test_combat_motion() -> void:
+ var motion = preload("res://scripts/duel/combat_motion.gd")
+ var lab = load("res://duel_lab.tscn").instantiate()
+ for viewport in [Vector2(1232,218),Vector2(600,180),Vector2(1600,300)]:
+  for side in range(2):
+   var home: Vector2 = lab.arena_pose(viewport,side).position
+   var target: Vector2 = lab.arena_pose(viewport,1-side).position
+   for kind in ["melee","heavy","combo","counter"]:
+    for fused in [false,true]:
+     var plan: Dictionary = motion.contact_plan(home,target,viewport.x,kind,fused)
+     var direction: float = signf(target.x-home.x)
+     check(plan.home==home and plan.contact.y==home.y,"deslocamento permanece no piso "+kind)
+     check(is_equal_approx(absf(target.x-plan.contact.x),float(plan.reach)),"distancia real do golpe "+kind)
+     check((plan.contact.x-home.x)*direction>=0.0 and (target.x-plan.contact.x)*direction>=0.0,"nao atravessa adversario "+kind)
+     check(absf(target.x-plan.contact.x)<absf(target.x-home.x)*0.5,"aproxima mais da metade da distancia "+kind)
+     check(plan.anticipation.x>=0.0 and plan.anticipation.x<=viewport.x,"antecipacao dentro da arena "+kind)
+     check(plan.approach_time>=0.12 and plan.approach_time<=0.43 and plan.return_time>=0.13 and plan.return_time<=0.34,"tempos limitados "+kind)
+ check(motion.is_ranged("magic") and motion.is_ranged("arrow") and not motion.is_ranged("combo"),"projeteis nao deslocam personagem")
+ check(motion.animation("melee",false)=="attack" and motion.animation("heavy",true)=="special" and motion.animation("magic",false)=="special","animacao correta")
+ for count in [1,4,8,12]:
+  for fps in [9.0,13.0,24.0]:
+   check(motion.impact_delay(count,fps,false)>=0.075 and motion.impact_delay(count,fps,false)<=0.22,"momento do impacto limitado")
  lab.free()
