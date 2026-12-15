@@ -60,6 +60,7 @@ func run() -> void:
  test_result_receipt()
  test_grimoire()
  test_attribute_preview()
+ test_balance_audit()
  await test_attribute_ui()
  await test_campaign_flow()
  await test_lab_ui()
@@ -2173,3 +2174,28 @@ func test_attribute_ui() -> void:
  DirAccess.remove_absolute(save_path)
  if FileAccess.file_exists(save_path+".tmp"):
   DirAccess.remove_absolute(save_path+".tmp")
+
+func test_balance_audit() -> void:
+ var audit = preload("res://scripts/duel/balance_audit.gd")
+ var scan: Dictionary = audit.scan()
+ check(scan.cards.size()==121 and scan.recipes.size()==81,"auditoria cobre catalogo integral")
+ check(scan.incompatible_recipes.is_empty() and scan.above_base_capacity.is_empty(),"todas receitas cabem na capacidade base e em alguma classe")
+ var expected: Dictionary = {"warrior":[13502,11524,10219],"mage":[13502,8715,6248],"hunter":[14217,8398,7811],"samurai":[13502,10501,9037],"renegade":[14712,8938,6667]}
+ for hero in audit.HEROES:
+  var opening: Dictionary = scan.starters[hero].opening
+  check(opening.hands==15504 and [opening.attack,opening.pair,opening.affordable]==expected[hero],"abertura exata "+hero)
+ var first: Dictionary = audit.match_duel("warrior","mage",17)
+ var repeated: Dictionary = audit.match_duel("warrior","mage",17)
+ var swapped: Dictionary = audit.match_duel("mage","warrior",17)
+ var mirror: Dictionary = audit.match_duel("mage","mage",101)
+ check(first==repeated,"benchmark deterministico")
+ for duel in [first,swapped,mirror]:
+  check(duel.errors.is_empty() and duel.rounds<=audit.MAX_ROUNDS,"duelo de auditoria valido")
+  check(duel.moves>=duel.fusions and duel.fusions==duel.fusion_types.attack+duel.fusion_types.action+duel.fusion_types.reaction,"contagem de fusoes")
+  check(duel.winner in [0,1] or duel.timed_out,"resultado ou limite explicito")
+ var report: Dictionary = audit.summarize([first,swapped,mirror])
+ check(report.matches==3 and report.errors==0 and report.mirror_matches==1,"resumo separa espelho")
+ check(report.classes.warrior.matches==2 and report.classes.mage.matches==2 and report.classes.warrior.first_matches==1 and report.classes.warrior.second_matches==1,"compara ambos lados")
+ check(report.classes.warrior.wins+report.classes.warrior.losses+report.classes.warrior.unfinished==2,"denominador correto")
+ check(report.completed+report.unfinished==3 and report.first_wins+report.second_wins==report.completed,"resultados completos")
+ check(report.fusions==first.fusions+swapped.fusions+mirror.fusions,"agregacao de fusoes")
