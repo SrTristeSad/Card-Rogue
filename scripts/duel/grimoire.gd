@@ -20,7 +20,9 @@ static func normalized(value: String) -> String:
  return result
 
 static func text_matches(value: String,query: String) -> bool:
- return normalized(value).contains(normalized(query))
+ var term: String = normalized(query)
+ # String.contains("") no Godot retorna false. Sem busca, aceite o filtro.
+ return term.is_empty() or normalized(value).contains(term)
 
 static func card_matches(id: String,filters: Dictionary,collection: Dictionary) -> bool:
  if not Catalog.DATA.has(id):

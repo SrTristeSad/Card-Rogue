@@ -59,6 +59,8 @@ func run() -> void:
  test_duel_history()
  test_result_receipt()
  test_grimoire()
+ test_attribute_preview()
+ await test_attribute_ui()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -2050,6 +2052,7 @@ func test_grimoire() -> void:
  check(guide.cards({"ownership":"owned"},initial).size()==initial.size(),"filtro possuidas")
  check(guide.cards({"ownership":"missing"},initial).size()==121-initial.size(),"filtro ausentes")
  check(guide.normalized("  PURIFICAÇÃO  ")=="purificacao","busca ignora acentos")
+ check(guide.text_matches("Golpe","") and guide.text_matches("Golpe","   ") and guide.recipes(all,{},initial).size()==all.size(),"busca vazia nao elimina cartas ou receitas")
  check(guide.cards({"query":"purificação"},initial).has("action_cleanse"),"busca por nome")
  check(guide.cards({"type":"combo"},initial).has("double_cut") and not guide.cards({"type":"combo"},initial).has("heavy"),"tipo combo")
  check(not guide.cards({"hero":"warrior"},initial).has("mage_channel"),"exclusividade respeitada")
@@ -2070,3 +2073,103 @@ func test_grimoire() -> void:
  check(guide.sources("shield_break",profiles).size()>=2,"recompensa de torre")
  check(guide.sources("action_cleanse",profiles).size()>=2,"recompensa da campanha")
  check(guide.sources("last_stand",profiles).size()>=3,"campanha e desafio")
+
+func test_attribute_preview() -> void:
+ var preview = preload("res://scripts/duel/attribute_preview.gd")
+ var attrs: Dictionary = Champions.empty_attributes()
+ var entry: Dictionary = {"class":"warrior","attributes":attrs,"xp":Champions.threshold(25),"deck":Catalog.DECKS.warrior.duplicate()}
+ var before: Dictionary = entry.duplicate(true)
+ var thresholds: Dictionary = {"strength":2,"intelligence":2,"resistance":1,"vitality":1,"recovery":1,"energy":3,"precision":1,"agility":3,"cunning":1,"technique":1}
+ for key in Champions.ATTRS:
+  var spec: Dictionary = preview.info(entry,key)
+  check(spec.current==0 and spec.next==1 and spec.milestone==thresholds[key],"primeiro beneficio "+key)
+  var one: Dictionary = {}
+  one[key] = 1
+  check(spec.next_value==preview.value(one,key),"valor do proximo ponto "+key)
+  check(preview.value(spec.target_attrs,key)>spec.value and entry==before,"simula sem investir "+key)
+  for amount in range(Champions.ATTR_LIMIT+1):
+   var modified: Dictionary = before.duplicate(true)
+   modified.attributes[key] = amount
+   var step: Dictionary = preview.info(modified,key)
+   check(step.current==amount and step.next<=Champions.ATTR_LIMIT,"limites "+key+str(amount))
+   if int(step.milestone)>=0:
+    check(preview.value(step.target_attrs,key)>step.value,"marco aumenta bonus "+key+str(amount))
+    var earlier: Dictionary = modified.attributes.duplicate(true)
+    earlier[key] = int(step.milestone)-1
+    check(preview.value(earlier,key)==step.value,"primeiro marco real "+key+str(amount))
+   else:
+    check(step.target_attrs==modified.attributes,"nenhuma mudanca acima do teto "+key+str(amount))
+ var strength: Dictionary = preview.info(entry,"strength")
+ check(preview.card_value(Catalog.DATA.strike,strength.target_attrs,"strength")=="Dano 8","forca aumenta dano real")
+ check(preview.card_value(Catalog.DATA.arcane,strength.target_attrs,"strength").is_empty(),"forca nao afeta magia")
+ check(preview.card_value(Catalog.DATA.arcane,{"intelligence":2},"intelligence")=="Dano 8","inteligencia afeta magia")
+ var trap: Dictionary = Catalog.fuse_cards("guard","riposte")
+ check(preview.card_value(trap,{"resistance":3},"resistance")=="Bloqueio 11" and preview.card_value(trap,{"cunning":2},"cunning")=="Contra-ataque 11","efeitos separados da armadilha fundida")
+ check(preview.card_value(Catalog.fuse_cards("action_heal","action_mana"),{"recovery":2},"recovery")=="Cura 7","cura da fusao de suporte")
+ check(preview.card_value(Catalog.DATA.field_regeneration,{"recovery":2},"recovery").is_empty(),"recuperacao nao altera regeneracao")
+ check(preview.card_value(Catalog.DATA.dodge,{"agility":6},"agility")=="3 turno(s)","esquiva dura mais")
+ check(preview.card_value(Catalog.fuse_cards("double_cut","heavy"),{"technique":2},"technique")=="Dano 27","tecnica afeta fusao ofensiva")
+ check(preview.card_value(Catalog.DATA.strike,{"technique":2},"technique").is_empty(),"tecnica nao afeta ataque simples")
+ check(preview.card_value(Catalog.DATA.strike,{"precision":3},"precision")=="6% de crítico","chance de critico")
+ check(preview.total("warrior",{"vitality":2},"vitality")==78 and preview.total("warrior",{"energy":3},"energy")==10,"HP e capacidade real")
+ entry.attributes.agility = 6
+ check(preview.info(entry,"agility").milestone==-1,"agilidade atinge teto de bonus antes do teto de atributo")
+ entry.attributes.agility = 0
+ var examples: Array = preview.examples(entry,"strength",strength.target_attrs)
+ var seen_fusion: bool = false
+ for item in examples:
+  check(item.title!="Corte combinado" or not str(item.material).is_empty(),"nao apresenta combo isolado")
+  if not str(item.material).is_empty():
+   seen_fusion = true
+ check(seen_fusion and not examples.is_empty(),"exemplos usam fusoes do baralho")
+ var capacity: Dictionary = preview.capacity_preview(entry,{"energy":3})
+ check(capacity.future>=capacity.current and capacity.future<=capacity.total,"capacidade considera custos reais")
+ var game = DuelEngine.new()
+ var mixed: Dictionary = {"strength":4,"intelligence":4,"recovery":2,"agility":3,"resistance":2,"technique":3,"cunning":2}
+ game.setup(Catalog.DECKS.warrior,Catalog.DECKS.mage,42,72,62,mixed)
+ for id in Catalog.DATA:
+  var base_card: Dictionary = Catalog.DATA[id].duplicate(true)
+  var adjusted: Dictionary = DuelEngine.adjust_card(base_card.duplicate(true),Champions.bonuses(mixed))
+  check(adjusted==game.effective_card(0,id) and Catalog.DATA[id]==base_card,"simulacao e motor usam mesma regra "+id)
+
+func test_attribute_ui() -> void:
+ var lab = load("res://duel_lab.tscn").instantiate()
+ lab.profile.path = "user://attribute-ui-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
+ root.add_child(lab)
+ await process_frame
+ if not lab.profile.create_champion(0,"warrior"):
+  check(false,"cria campeao para simulacao")
+  lab.queue_free()
+  return
+ var identity: String = lab.profile.data.slots[0].id
+ lab.show_attributes(0)
+ await process_frame
+ await process_frame
+ check(lab.root.find_child("AttributeGrid",true,false).get_child_count()==10 and lab.root.get_combined_minimum_size().x<=1232,"dez atributos em layout de consulta")
+ lab.confirm_attribute(0,"strength",identity)
+ check(lab.screen_mode=="attribute_confirm" and lab.root.find_child("ConfirmAttribute",true,false).disabled,"simula sem pontos, mas nao investe")
+ lab.leave()
+ check(lab.screen_mode=="attributes","Esc cancela simulacao")
+ for i in range(5):
+  check(lab.profile.record_duel(0,identity,"attribute-"+str(i),true,false)==40,"XP para teste de investimento")
+ var saved: Dictionary = lab.profile.data.duplicate(true)
+ var file_before: String = FileAccess.get_sha256(lab.profile.path)
+ lab.show_attributes(0)
+ lab.confirm_attribute(0,"strength",identity)
+ check(not lab.root.find_child("ConfirmAttribute",true,false).disabled and lab.profile.data==saved and FileAccess.get_sha256(lab.profile.path)==file_before,"previa nao grava perfil")
+ lab.leave()
+ check(lab.profile.data==saved and FileAccess.get_sha256(lab.profile.path)==file_before,"cancelar conserva pontos")
+ lab.confirm_attribute(0,"vitality",identity)
+ lab.apply_attribute(0,"vitality",identity)
+ check(lab.screen_mode=="attributes" and lab.profile.data.slots[0].attributes.vitality==1 and Champions.available(lab.profile.data.slots[0])==0,"confirmacao gasta exatamente um ponto")
+ lab.apply_attribute(0,"vitality",identity)
+ check(lab.profile.data.slots[0].attributes.vitality==1,"confirmacao antiga nao repete investimento")
+ var loaded = Champions.new()
+ loaded.path = lab.profile.path
+ check(loaded.load_profile() and loaded.data.slots[0].attributes.vitality==1,"investimento salvo corretamente")
+ var save_path: String = lab.profile.path
+ lab.queue_free()
+ await process_frame
+ DirAccess.remove_absolute(save_path)
+ if FileAccess.file_exists(save_path+".tmp"):
+  DirAccess.remove_absolute(save_path+".tmp")

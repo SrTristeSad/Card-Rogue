@@ -12,6 +12,7 @@ const Training = preload("res://scripts/duel/training.gd")
 const DuelHistory = preload("res://scripts/duel/duel_history.gd")
 const DuelResult = preload("res://scripts/duel/duel_result.gd")
 const Grimoire = preload("res://scripts/duel/grimoire.gd")
+const AttributePreview = preload("res://scripts/duel/attribute_preview.gd")
 const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
@@ -82,6 +83,9 @@ var result_saved: bool = false
 var result_receipt: Dictionary = {}
 var earned_xp: int = 0
 var earned_gold: int = 0
+var attribute_slot: int = -1
+var attribute_key: String = ""
+var attribute_identity: String = ""
 var editor_slot: int = -1
 var editor_identity: String = ""
 var draft_deck: Array = []
@@ -341,35 +345,104 @@ func show_attributes(slot: int) -> void:
   show_selection()
   return
  clear()
+ screen_mode = "attributes"
+ attribute_slot = slot
+ attribute_key = ""
+ attribute_identity = ""
  var entry: Dictionary = profile.data.slots[slot]
+ var hero: String = str(entry["class"])
  var lv: int = Champions.level_for(int(entry.xp))
- line(root,"%s | Nivel %d" % [Champions.CLASS_NAMES[entry["class"]],lv],32)
- line(root,"XP %d / %d | Pontos livres: %d" % [entry.xp,Champions.threshold(lv+1),Champions.available(entry)])
- line(root,"A escolha e permanente. Apagar o campeao reinicia seu progresso.",18)
+ var progress: Dictionary = DuelResult.level_progress(int(entry.xp))
+ var points: int = Champions.available(entry)
+ line(root,"EVOLUÇÃO | %s | Nível %d/%d" % [Champions.CLASS_NAMES[hero],lv,Champions.MAX_LEVEL],30)
+ line(root,"%d XP | %d pontos livres | %s" % [entry.xp,points,"Nível máximo" if bool(progress.maxed) else "%d XP para o próximo nível" % progress.remaining],19)
+ var overview: VBoxContainer = menu_panel(root,Color("82b9ae"))
+ overview.name = "AttributeOverview"
+ var stats: Dictionary = Champions.bonuses(entry.attributes)
+ line(overview,"%d HP máximos | %d EN de capacidade | %d%% crítico" % [int(Champions.BASE_HP[hero])+int(stats.hp),DuelEngine.ENERGY_LIMIT+int(stats.capacity),stats.critical],22).modulate = Color("a7e3d3")
+ line(overview,"Dano físico +%d | Mágico +%d | Fusão ofensiva +%d" % [stats.physical,stats.magic,stats.combo],17)
+ line(overview,"Bloqueio +%d | Cura direta +%d | Contra-ataque +%d | Esquiva +%d turno(s)" % [stats.shield,stats.heal,stats.counter,stats.dodge_duration],17)
+ line(root,"Simule cada investimento antes de confirmar. A distribuição continua permanente; a simulação não gasta pontos.",17)
  if not profile.error_message.is_empty():
   line(root,profile.error_message,18)
  var grid = GridContainer.new()
+ grid.name = "AttributeGrid"
  grid.columns = 2
+ grid.add_theme_constant_override("h_separation",10)
+ grid.add_theme_constant_override("v_separation",10)
  root.add_child(grid)
- var hints: Dictionary = {"strength":"+1 dano fisico a cada 2","intelligence":"+1 dano magico a cada 2","resistance":"+1 bloqueio por ponto","vitality":"+3 HP maximo por ponto","recovery":"+1 cura por ponto","energy":"+1 capacidade a cada 3","precision":"+2% de critico por ponto","agility":"+1 turno de esquiva a cada 3 (max. +2)","cunning":"+1 dano de reacao por ponto","technique":"+1 dano de combo por ponto"}
  for key in Champions.ATTRS:
-  var row = VBoxContainer.new()
-  row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-  grid.add_child(row)
-  add_icon(row,key,32)
-  line(row,"%s: %d/%d" % [Champions.NAMES[key],entry.attributes[key],Champions.ATTR_LIMIT],20)
-  line(row,hints[key],16)
-  action(row,"Investir 1 ponto",confirm_attribute.bind(slot,key,entry.id),Champions.available(entry)<=0 or int(entry.attributes[key])>=Champions.ATTR_LIMIT)
+  var spec: Dictionary = AttributePreview.info(entry,key)
+  var body: VBoxContainer = menu_panel(grid,Color("82b9ae") if int(spec.distance)==1 else Color("647a91"))
+  body.name = "Attribute_"+key
+  line(body,"%s: %d/%d" % [Champions.NAMES[key],spec.current,Champions.ATTR_LIMIT],21)
+  line(body,"Atual: "+str(spec.current_text),18).modulate = Color("a7e3d3")
+  line(body,AttributePreview.next_note(spec),16).modulate = Color("d5b575") if int(spec.distance)==1 else Color("b5c3d2")
+  var button: Button = action(body,"Simular investimento",confirm_attribute.bind(slot,key,entry.id))
+  button.name = "Preview_"+key
  action(root,"Voltar",show_selection)
 
 func confirm_attribute(slot: int,key: String,identity: String) -> void:
+ if slot<0 or slot>=2 or key not in Champions.ATTRS:
+  return
+ var entry: Dictionary = profile.data.slots[slot]
+ if entry.is_empty() or str(entry.id)!=identity:
+  show_selection()
+  return
+ var spec: Dictionary = AttributePreview.info(entry,key)
  clear()
- line(root,"Investir 1 ponto em "+str(Champions.NAMES[key])+"?",30)
- line(root,"Esta escolha nao pode ser desfeita.")
- action(root,"Confirmar investimento",apply_attribute.bind(slot,key,identity))
- action(root,"Cancelar",show_attributes.bind(slot))
+ screen_mode = "attribute_confirm"
+ attribute_slot = slot
+ attribute_key = key
+ attribute_identity = identity
+ action(root,"Voltar à evolução [Esc]",show_attributes.bind(slot))
+ line(root,"SIMULAÇÃO | "+str(Champions.NAMES[key]),30)
+ line(root,AttributePreview.NOTES[key],18)
+ var body: VBoxContainer = menu_panel(root,Color("82b9ae"))
+ body.name = "AttributeComparison"
+ line(body,"Atributo %d → %d | %d pontos livres" % [spec.current,spec.next,spec.points],23)
+ line(body,"%s → %s" % [spec.current_text,spec.next_text],22).modulate = Color("a7e3d3")
+ line(body,AttributePreview.next_note(spec),18).modulate = Color("d5b575")
+ if int(spec.distance)>1:
+  line(body,"A projeção abaixo mostra o próximo benefício, no atributo %d. O botão investe somente um ponto." % int(spec.milestone),16)
+  if int(spec.points)<int(spec.distance):
+   line(body,"Você ainda não tem todos os pontos necessários para esse benefício.",16).modulate = Color("e6b88a")
+ if int(spec.milestone)<0:
+  line(body,"Nenhum benefício adicional até o limite deste atributo.",17).modulate = Color("e6b88a")
+ var target: Dictionary = spec.target_attrs
+ if key=="energy":
+  var capacity: Dictionary = AttributePreview.capacity_preview(entry,target)
+  line(root,"FUSÕES DO BARALHO | CAPACIDADE DE ENERGIA",22)
+  line(root,"%d/%d receitas dentro da capacidade atual → %d/%d na projeção." % [capacity.current,capacity.total,capacity.future,capacity.total],18)
+  for item in capacity.new:
+   line(root,"%s (%d EN) | %s" % [item.name,item.cost,item.materials],17).modulate = Color("a7e3d3")
+  line(root,"O custo dentro da capacidade não garante energia acumulada nem materiais na mão.",15)
+ elif key=="vitality":
+  line(root,"O HP inicial acompanha o HP máximo em novos duelos. As cartas não mudam de valor.",18)
+ else:
+  var samples: Array = AttributePreview.examples(entry,key,target)
+  line(root,"IMPACTO NO BARALHO SALVO | %d carta(s) e receita(s)" % samples.size(),22)
+  line(root,"Sem este atributo (os demais mantidos) → Atual → Projeção. Valores sem foco, crítico aplicado, efeitos condicionais ou reação adversária.",15)
+  if samples.is_empty():
+   line(root,"Nenhuma carta ou fusão do baralho atual utiliza este bônus.",18)
+  for item in samples:
+   var example: VBoxContainer = menu_panel(root,Color("647a91"))
+   line(example,str(item.title),18).modulate = Color("f0d39b")
+   if not str(item.material).is_empty():
+    line(example,str(item.material),15)
+   line(example,"%s → %s → %s" % [item.base,item.current,item.target],17).modulate = Color("a7e3d3") if item.current!=item.target else Color("b5c3d2")
+ line(root,"A escolha é permanente. A prévia não altera o baralho, o perfil ou os pontos.",17)
+ var controls = HBoxContainer.new()
+ root.add_child(controls)
+ var apply: Button = action(controls,"Confirmar investimento de 1 ponto",apply_attribute.bind(slot,key,identity),not profile.readable or not bool(spec.can_invest))
+ apply.name = "ConfirmAttribute"
+ if int(spec.milestone)<0:
+  apply.tooltip_text = "Este ponto não aumenta o bônus."
+ action(controls,"Cancelar",show_attributes.bind(slot))
 
 func apply_attribute(slot: int,key: String,identity: String) -> void:
+ if screen_mode!="attribute_confirm" or slot!=attribute_slot or key!=attribute_key or identity!=attribute_identity:
+  return
  profile.allocate(slot,key,identity)
  show_attributes(slot)
 
@@ -1843,6 +1916,12 @@ func leave() -> void:
   return
  if is_instance_valid(card_preview):
   close_preview()
+  return
+ if screen_mode=="attribute_confirm":
+  show_attributes(attribute_slot)
+  return
+ if screen_mode=="attributes":
+  show_selection()
   return
  if screen_mode=="grimoire_card":
   show_grimoire()

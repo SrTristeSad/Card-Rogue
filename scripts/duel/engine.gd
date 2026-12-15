@@ -398,7 +398,11 @@ func effective_card(side: int,id: String) -> Dictionary:
  return apply_bonuses(side,Catalog.DATA[id].duplicate(true))
 
 func apply_bonuses(side: int,card: Dictionary) -> Dictionary:
- var bonus: Dictionary = sides[side].bonuses
+ return adjust_card(card,sides[side].bonuses,int(sides[side].focus))
+
+# Mesma transformacao usada no duelo e na simulacao de atributos.
+# O chamador fornece uma copia quando o catalogo precisa permanecer imutavel.
+static func adjust_card(card: Dictionary,bonus: Dictionary,focus: int = 0) -> Dictionary:
  if card.has("fusion_effects"):
   for item in card.fusion_effects:
    if item.effect in ["shield","counter","heal"]:
@@ -415,7 +419,7 @@ func apply_bonuses(side: int,card: Dictionary) -> Dictionary:
   if card.effect=="heal":
    card.value += int(bonus.heal)
  else:
-  card.hits[0] += int(bonus.magic if card.school=="magic" else bonus.physical)+int(sides[side].focus)
+  card.hits[0] += int(bonus.magic if card.school=="magic" else bonus.physical)+focus
   if card.type=="combo":
    card.hits[0] += int(bonus.combo)
  return card
