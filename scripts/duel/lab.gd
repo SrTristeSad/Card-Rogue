@@ -9,6 +9,7 @@ const DuelMusic = preload("res://scripts/duel/duel_music.gd")
 const Tutorial = preload("res://scripts/duel/tutorial.gd")
 const DeckAnalysis = preload("res://scripts/duel/deck_analysis.gd")
 const Training = preload("res://scripts/duel/training.gd")
+const DuelHistory = preload("res://scripts/duel/duel_history.gd")
 const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
@@ -127,6 +128,9 @@ var champion: String = "warrior"
 var rival: String = "mage"
 var status: String = ""
 var event_cursor: int = 0
+var history_filter: String = "all"
+var history_page: int = 0
+var history_body: VBoxContainer
 
 func _ready() -> void:
  var config = ConfigFile.new()
@@ -525,6 +529,8 @@ func begin_training() -> void:
  unlocked_reward = false
  reward_messages.clear()
  event_cursor = 0
+ history_filter = "all"
+ history_page = 0
  anim_state = ["idle","idle"]
  hand_position = 0
  if is_instance_valid(hand_scroll):
@@ -639,6 +645,8 @@ func begin_encounter(slot: int) -> void:
  reward_messages.clear()
  status = "Estilo inimigo: "+rival_hint+". Escolha sua jogada."
  event_cursor = 0
+ history_filter = "all"
+ history_page = 0
  anim_state = ["idle","idle"]
  render()
 
@@ -799,6 +807,9 @@ func render() -> void:
    action(controls,"Continuar historia" if not challenge_active else "Continuar desafio",next_campaign_scene)
   elif not challenge_active:
    action(controls,"Tentar novamente",retry_campaign_scene)
+ var history_button: Button = action(controls,"Histórico [H]",show_duel_history,playback_busy)
+ history_button.name = "DuelHistory"
+ history_button.clip_text = true
  action(controls,"Sair do treino" if training_active else ("Sair do duelo" if game.winner==-1 else "Voltar aos campeoes"),leave,playback_busy or (game.winner!=-1 and not result_saved))
  for button in controls.get_children():
   if button is Button:
@@ -865,6 +876,118 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
     slot_label.max_lines_visible = 1
 
 # Somente armadilhas do jogador podem ser inspecionadas; sem custo ou mudanca de estado.
+# Consulta no mesmo modal das cartas. Nao executa jogadas ou modifica o perfil.
+func public_duel_history() -> Dictionary:
+ return DuelHistory.build(game.events,event_cursor,int(game.winner))
+
+func show_duel_history() -> void:
+ if screen_mode!="combat" or playback_busy or game.sides.size()!=2 or is_instance_valid(abandon_dialog) or is_instance_valid(card_preview):
+  return
+ lock_preview_buttons(root)
+ var overlay = ColorRect.new()
+ overlay.color = Color(0.035,0.045,0.07,0.94)
+ overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+ overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ card_preview = overlay
+ add_child(overlay)
+ var panel = PanelContainer.new()
+ panel.name = "DuelHistoryPanel"
+ panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+ var half_width: float = minf(520.0,maxf(120.0,size.x*0.5-20.0))
+ var half_height: float = minf(320.0,maxf(100.0,size.y*0.5-16.0))
+ panel.offset_left = -half_width
+ panel.offset_right = half_width
+ panel.offset_top = -half_height
+ panel.offset_bottom = half_height
+ panel.add_theme_stylebox_override("panel",card_style(Color("202a36"),Color("91b8ce")))
+ overlay.add_child(panel)
+ var body = VBoxContainer.new()
+ body.add_theme_constant_override("separation",6)
+ panel.add_child(body)
+ line(body,"HISTÓRICO DO DUELO",25).modulate = Color("a5d1e5")
+ var heading = HBoxContainer.new()
+ body.add_child(heading)
+ inline_line(heading,"Filtrar:",16)
+ var filter = OptionButton.new()
+ filter.name = "HistoryFilter"
+ filter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ filter.custom_minimum_size.y = 40
+ for name_value in DuelHistory.FILTER_NAMES:
+  filter.add_item(name_value)
+ filter.select(maxi(0,DuelHistory.FILTERS.find(history_filter)))
+ filter.item_selected.connect(select_history_filter)
+ heading.add_child(filter)
+ history_body = VBoxContainer.new()
+ history_body.name = "HistoryBody"
+ history_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ history_body.add_theme_constant_override("separation",5)
+ body.add_child(history_body)
+ refresh_history_panel()
+ action(body,"Fechar [Esc]",close_preview).grab_focus()
+
+func select_history_filter(index: int) -> void:
+ if not is_instance_valid(history_body) or index<0 or index>=DuelHistory.FILTERS.size():
+  return
+ history_filter = str(DuelHistory.FILTERS[index])
+ history_page = 0
+ refresh_history_panel()
+
+func move_history_page(delta: int) -> void:
+ if not is_instance_valid(history_body):
+  return
+ history_page += delta
+ refresh_history_panel()
+
+func refresh_history_panel() -> void:
+ if not is_instance_valid(history_body) or not is_instance_valid(card_preview) or not card_preview.has_node("DuelHistoryPanel"):
+  return
+ for child in history_body.get_children():
+  history_body.remove_child(child)
+  child.queue_free()
+ var report: Dictionary = public_duel_history()
+ var summary = HBoxContainer.new()
+ summary.add_theme_constant_override("separation",10)
+ history_body.add_child(summary)
+ for side in range(2):
+  var stats: Dictionary = report.totals[side]
+  var column: VBoxContainer = menu_panel(summary,Color("72ab8d") if side==0 else Color("bf6967"))
+  inline_line(column,DuelHistory.actor_name(side).to_upper(),16).modulate = Color("e1f0dc") if side==0 else Color("ffe1d5")
+  var health: Label = line(column,"HP perdido %d | Bloqueado %d | Curado %d" % [DuelHistory.hp_lost(stats),stats.blocked,stats.healed],15)
+  health.name = "HealthTotals"
+  health.tooltip_text = "Perda de HP inclui golpes, efeitos, fadiga e sacrifício; não é apenas dano do adversário."
+  var cards: Label = line(column,"Ataques %d | Ações %d | Fusões reveladas %d" % [stats.attacks,stats.actions,stats.fusions],14)
+  cards.name = "CardTotals"
+  line(column,"Armadilhas: %d preparadas | %d ativadas" % [stats.prepared,stats.revealed],14)
+ var filtered_rows: Array = DuelHistory.filtered(report.rows,history_filter)
+ var page: Dictionary = DuelHistory.page(filtered_rows,history_page)
+ history_page = int(page.index)
+ var scroll = ScrollContainer.new()
+ scroll.name = "HistoryScroll"
+ scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+ history_body.add_child(scroll)
+ var entries = VBoxContainer.new()
+ entries.name = "HistoryEntries"
+ entries.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ scroll.add_child(entries)
+ if page.rows.is_empty():
+  line(entries,"Nenhum acontecimento neste filtro.",18)
+ for item in page.rows:
+  var tint: Color = Color("8abda9") if int(item.side)==0 else (Color("d3a0a0") if int(item.side)==1 else Color("9fb6ce"))
+  var entry: VBoxContainer = menu_panel(entries,tint)
+  entry.name = "Event%d" % int(item.sequence)
+  var title: Label = line(entry,"#%d | %s" % [item.sequence,item.title],17)
+  title.modulate = tint
+  if not str(item.detail).is_empty():
+   line(entry,str(item.detail),15)
+ var navigation = HBoxContainer.new()
+ history_body.add_child(navigation)
+ action(navigation,"Mais antigos",move_history_page.bind(1),history_page>=int(page.pages)-1)
+ var pagination: Label = inline_line(navigation,"%d/%d | %d registros" % [history_page+1,page.pages,page.count],15,true)
+ pagination.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ action(navigation,"Mais recentes",move_history_page.bind(-1),history_page<=0)
+ line(history_body,"Apenas eventos já apresentados. A identidade de armadilhas não reveladas permanece oculta.",13).modulate = Color("b4c2d0")
+
 func show_prepared_reaction(index: int) -> void:
  if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or game.sides.size()!=2 or index<0 or index>=game.sides[0].field.size():
   return
@@ -995,6 +1118,7 @@ func close_preview() -> void:
   remove_child(card_preview)
   card_preview.queue_free()
  card_preview = null
+ history_body = null
  preview_index = -1
  preview_id = ""
  preview_partner = -1
@@ -1619,6 +1743,10 @@ func _input(event: InputEvent) -> void:
  if event.is_action_pressed("ui_cancel"):
   get_viewport().set_input_as_handled()
   leave()
+  return
+ if screen_mode=="combat" and not playback_busy and event.keycode==KEY_H and not is_instance_valid(card_preview):
+  get_viewport().set_input_as_handled()
+  show_duel_history()
   return
  if screen_mode!="combat" or playback_busy or game.winner!=-1 or game.active!=0:
   return

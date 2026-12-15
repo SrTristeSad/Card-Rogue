@@ -56,6 +56,7 @@ func run() -> void:
  test_deck_analysis()
  test_training()
  test_tactical_planning()
+ test_duel_history()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -369,6 +370,7 @@ func test_lab_ui() -> void:
    print("CARD_ROGUE_LAYOUT: ",child.get_class()," min=",child.get_combined_minimum_size()," size=",child.size)
  check(minimum.y<=704,"combate cabe na altura logica de 720")
  check(lab.hand_scroll.get_global_rect().end.y<=lab.size.y,"mao permanece visivel")
+ check(is_instance_valid(lab.root.find_child("DuelHistory",true,false)),"historico acessivel no combate")
  for label in lab.hp_labels+lab.energy_labels+lab.status_labels:
   check(label.autowrap_mode==TextServer.AUTOWRAP_OFF,"HUD nao quebra palavras em colunas estreitas")
   check(label.size.x>=100,"HUD tem largura legivel")
@@ -589,11 +591,33 @@ func test_lab_ui() -> void:
  lab.game.sides[1].hp = 1
  await lab.play_card(0,1)
  check(lab.game.winner==0 and lab.result_saved and lab.earned_xp==0 and lab.earned_gold==0,"vitoria sem recompensa")
+ var history_before: Array = lab.game.sides.duplicate(true)
+ var history_events: Array = lab.game.events.duplicate(true)
+ var report: Dictionary = lab.public_duel_history()
+ check(report.totals[0].fusions==1 and report.totals[1].damage==1 and report.rows[-1].title=="Vitória","historico da fusao real e resultado")
+ lab.show_duel_history()
+ await process_frame
+ await process_frame
+ check(is_instance_valid(lab.card_preview) and lab.card_preview.has_node("DuelHistoryPanel"),"historico disponivel apos vitoria")
+ check(lab.history_body.find_child("HistoryScroll",true,false) is ScrollContainer,"historico rolavel")
+ lab.select_history_filter(2)
+ check(lab.history_filter=="health" and lab.history_body.find_child("HistoryEntries",true,false).get_child_count()==1,"filtro de dano na interface")
+ lab.restart_training(false)
+ check(lab.game.winner==0 and lab.game.sides==history_before,"modal bloqueia reiniciar treino")
+ lab.close_preview()
+ check(lab.game.events==history_events and lab.game.sides==history_before,"consultar historico nao modifica motor")
  check(lab.profile.data==profile_before and FileAccess.get_sha256(lab.profile.path)==file_before and lab.tutorial_progress==lessons_before,"vitoria nao grava perfil nem licoes")
  lab.next_campaign_scene()
  check(lab.training_active and lab.campaign_index==0,"treino nao continua campanha")
  lab.restart_training(true)
  check(lab.training_seed!=seed_value and lab.game.winner==-1 and lab.training_active,"nova mao reinicia exercicio")
+ check(lab.public_duel_history().rows.size()==1 and lab.history_filter=="all" and lab.history_page==0,"novo duelo limpa historico")
+ var active_before: Array = lab.game.sides.duplicate(true)
+ lab.show_duel_history()
+ lab.enemy_turn()
+ lab.play_card(0,1)
+ check(lab.game.sides==active_before and lab.game.active==0,"historico bloqueia jogadas durante duelo")
+ lab.close_preview()
  lab.game.round_number = 4
  lab.game.sides[0].damage_dealt = 20
  lab.game.sides[0].hp = 0
@@ -1878,3 +1902,51 @@ func test_tactical_planning() -> void:
  AI.simulate_action(Catalog.fuse_cards("action_heal","action_mana"),own,enemy,["strike"])
  check(own.hp==45 and own.energy==3 and own.action_used and own.hand==["strike"],"simulacao de suporte fundido")
  check(game.play(0,0,1) and game.sides[0].hp==own.hp and game.sides[0].energy==own.energy,"simulacao confere com motor")
+
+func test_duel_history() -> void:
+ var history = preload("res://scripts/duel/duel_history.gd")
+ var events: Array = [
+  {"type":"prepared","side":1,"energy_after":2,"id":"ward","material":"mana_echo"},
+  {"type":"expired","side":1,"id":"ward","material":"mana_echo"},
+  {"type":"attack","side":0,"id":"double_cut","material":"heavy","energy_after":0},
+  {"type":"reaction","side":1,"id":"guard","material":"riposte","first":true,"effect":"shield","value":8},
+  {"type":"reaction","side":1,"id":"guard","material":"riposte","first":false,"effect":"counter","value":9},
+  {"type":"damage","side":0,"source":1,"school":"counter","amount":9,"blocked":0,"hp_after":63},
+  {"type":"damage","side":1,"source":0,"id":"double_cut","material":"heavy","amount":17,"blocked":8,"hp_after":55},
+  {"type":"status_tick","side":1,"status":"burn","amount":3,"hp_after":52,"remaining":1},
+  {"type":"heal","side":1,"amount":5,"hp_after":57},
+  {"type":"fatigue","side":0,"amount":2,"hp_after":61},
+  {"type":"sacrifice","side":0,"amount":4,"hp_after":57},
+  {"type":"dispel","side":1,"id":"dodge","material":""},
+  {"type":"turn","side":1,"round":1,"energy_after":3}
+ ]
+ var original: Array = events.duplicate(true)
+ var report: Dictionary = history.build(events,events.size())
+ check(report.rows.size()==events.size()+1 and report.visible_count==events.size(),"sequencia de todos os eventos")
+ var serialized: String = JSON.stringify(report)
+ check(not serialized.contains("ward") and not serialized.contains("mana_echo") and not serialized.contains("Barreira absorvente") and not serialized.contains("Barreira magica"),"preparo e expiracao inimigos nao revelam identidade")
+ check(serialized.contains("Defesa vingativa") and serialized.contains("Corte combinado") and serialized.contains("Esquiva"),"fusoes ativadas e desarme publicos")
+ check(report.totals[0].attacks==1 and report.totals[0].fusions==1 and report.totals[1].fusions==1 and report.totals[1].revealed==1,"fusao conta uma vez, nao por efeito")
+ check(report.totals[1].prepared==1 and report.totals[1].blocked==8 and report.totals[1].healed==5,"totais observados")
+ check(history.hp_lost(report.totals[0])==15 and history.hp_lost(report.totals[1])==20,"HP real sem duplicar contra-ataque")
+ check(history.filtered(report.rows,"cards").size()==6 and history.filtered(report.rows,"health").size()==6,"filtros por categoria")
+ var partial: Dictionary = history.build(events,2,0)
+ check(partial.rows.size()==3 and partial.totals[0].fusions==0 and partial.rows[-1].title!="Vitória","nao antecipa eventos nem resultado")
+ var complete: Dictionary = history.build(events,events.size(),0)
+ check(complete.rows[-1].title=="Vitória" and complete.totals==report.totals,"resultado apos todos os eventos")
+ check(events==original,"projecao nao altera eventos")
+ var unknown: Dictionary = history.build([{"type":"private","side":1,"id":"ward","name":"segredo"}],1)
+ check(unknown.rows.size()==1 and not JSON.stringify(unknown).contains("segredo"),"tipo privado desconhecido ignorado")
+ var own_expiry: Dictionary = history.build([{"type":"expired","side":0,"id":"guard","material":"riposte"}],1)
+ check(own_expiry.rows[-1].detail.contains("Defesa vingativa"),"expiracao propria pode identificar carta")
+ var many: Array = []
+ for i in range(50):
+  many.append({"type":"energy","side":0,"amount":1,"energy_after":i})
+ var rows: Array = history.build(many,50).rows
+ var latest: Dictionary = history.page(rows,0)
+ var middle: Dictionary = history.page(rows,1)
+ var oldest: Dictionary = history.page(rows,999)
+ check(latest.pages==3 and latest.rows.size()==18 and latest.rows[-1].sequence==50,"pagina mais recente")
+ check(middle.rows.size()==18 and middle.rows[-1].sequence+1==latest.rows[0].sequence,"paginas sem duplicacao")
+ check(oldest.index==2 and oldest.rows[0].sequence==0 and oldest.rows.size()==15,"limite da pagina mais antiga")
+ check(history.page([],0).pages==1 and history.page([],0).rows.is_empty(),"filtro vazio seguro")
