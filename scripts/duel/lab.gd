@@ -8,6 +8,7 @@ const DuelAudio = preload("res://scripts/duel/duel_audio.gd")
 const DuelMusic = preload("res://scripts/duel/duel_music.gd")
 const Tutorial = preload("res://scripts/duel/tutorial.gd")
 const DeckAnalysis = preload("res://scripts/duel/deck_analysis.gd")
+const Training = preload("res://scripts/duel/training.gd")
 const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
@@ -52,6 +53,15 @@ var tower_route: Array = []
 var tower_level: int = 1
 var campaign_index: int = 0
 var campaign_replay: bool = false
+var training_active: bool = false
+var training_from_draft: bool = false
+var training_slot: int = -1
+var training_identity: String = ""
+var training_deck: Array = []
+var training_opponent: String = "mage"
+var training_style: String = "balanced"
+var training_recipe_index: int = 0
+var training_seed: int = 0
 var story_transition: String = ""
 var screen_mode: String = "selection"
 var challenge_active: bool = false
@@ -220,6 +230,11 @@ func action(parent: Node, value: String, callback: Callable, disabled: bool = fa
 func show_selection() -> void:
  clear()
  screen_mode = "selection"
+ training_active = false
+ training_from_draft = false
+ training_slot = -1
+ training_identity = ""
+ training_deck.clear()
  tower_number = 0
  tower_route.clear()
  challenge_active = false
@@ -274,6 +289,7 @@ func show_selection() -> void:
    body.add_child(row)
    action(row,"Evoluir",show_attributes.bind(slot),not profile.readable)
    action(row,"Baralho",open_deck_editor.bind(slot),not profile.readable)
+   action(body,"Treinamento",open_training.bind(slot,false),not profile.readable or not Catalog.valid_deck(entry.deck,id,profile.data.collection))
    action(body,"Apagar campeao",confirm_delete.bind(slot),not profile.readable)
  var footer = HBoxContainer.new()
  root.add_child(footer)
@@ -357,8 +373,191 @@ func delete_champion(slot: int,identity: String) -> void:
  profile.delete_champion(slot,identity)
  show_selection()
 
+# Treinamento usa uma copia isolada, nunca chama save_deck/record_duel.
+func training_entry() -> Dictionary:
+ if not profile.readable or training_slot<0 or training_slot>=2:
+  return {}
+ var entry: Dictionary = profile.data.slots[training_slot]
+ if entry.is_empty() or str(entry.id)!=training_identity:
+  return {}
+ return entry
+
+func open_training(slot: int,from_draft: bool = false) -> void:
+ if playback_busy or training_active or not profile.readable or slot<0 or slot>=2:
+  return
+ var entry: Dictionary = profile.data.slots[slot]
+ if entry.is_empty() or (from_draft and (editor_slot!=slot or editor_identity!=entry.id)):
+  return
+ var chosen: Array = draft_deck if from_draft else entry.deck
+ if not Catalog.valid_deck(chosen,entry["class"],profile.data.collection):
+  return
+ training_from_draft = from_draft
+ training_slot = slot
+ training_identity = str(entry.id)
+ training_deck = chosen.duplicate()
+ training_opponent = "warrior" if entry["class"]=="mage" else "mage"
+ training_style = "balanced"
+ training_recipe_index = 0
+ training_seed = int(randi())
+ show_training_setup()
+
+func training_recipes() -> Array:
+ var entry: Dictionary = training_entry()
+ if entry.is_empty():
+  return []
+ var cap: int = DuelEngine.ENERGY_LIMIT+int(Champions.bonuses(entry.attributes).capacity)
+ return Training.recipes(training_deck,cap)
+
+func show_training_setup() -> void:
+ if playback_busy or is_instance_valid(card_preview) or is_instance_valid(abandon_dialog):
+  return
+ var entry: Dictionary = training_entry()
+ if entry.is_empty() or not Catalog.valid_deck(training_deck,entry["class"],profile.data.collection):
+  exit_training()
+  return
+ training_active = false
+ clear()
+ screen_mode = "training_setup"
+ line(root,"ARENA DE TREINAMENTO",32).modulate = Color("82d8cc")
+ line(root,"%s | %s | %d cartas" % [Champions.CLASS_NAMES[entry["class"]],"Rascunho nao salvo" if training_from_draft else "Baralho salvo",training_deck.size()],20)
+ line(root,"Nenhum custo, XP, ouro, missao ou progresso de campanha. O baralho original permanece intacto.",18)
+ var body: VBoxContainer = menu_panel(root,Color("82b9ae"))
+ line(body,"Adversario",20)
+ var opponent = OptionButton.new()
+ opponent.name = "TrainingOpponent"
+ opponent.custom_minimum_size.y = 44
+ var classes: Array = Catalog.DECKS.keys()
+ for id in classes:
+  opponent.add_item(str(Champions.CLASS_NAMES[id]))
+ opponent.select(classes.find(training_opponent))
+ opponent.item_selected.connect(select_training_opponent)
+ body.add_child(opponent)
+ line(body,"Estilo da IA",20)
+ var style = OptionButton.new()
+ style.name = "TrainingStyle"
+ style.custom_minimum_size.y = 44
+ for label in Training.STYLE_NAMES:
+  style.add_item(label)
+ style.select(Training.STYLES.find(training_style))
+ style.item_selected.connect(select_training_style)
+ body.add_child(style)
+ line(body,"Exercicio",20)
+ var choices: Array = training_recipes()
+ training_recipe_index = clampi(training_recipe_index,0,choices.size())
+ var exercise = OptionButton.new()
+ exercise.name = "TrainingRecipe"
+ exercise.custom_minimum_size.y = 48
+ exercise.fit_to_longest_item = false
+ exercise.clip_text = true
+ exercise.add_item("Duelo livre | Mao aleatoria")
+ for recipe in choices:
+  exercise.add_item("%s | %s | %d EN" % [recipe.card.name,Catalog.fusion_kind(recipe.card),recipe.card.cost])
+ exercise.select(training_recipe_index)
+ exercise.item_selected.connect(select_training_recipe)
+ body.add_child(exercise)
+ if training_recipe_index>0:
+  var recipe: Dictionary = choices[training_recipe_index-1]
+  line(body,"%s + %s" % [Catalog.DATA[recipe.first].name,Catalog.DATA[recipe.second].name],18).modulate = Color("f0d39b")
+  line(body,Catalog.describe(recipe.card),17)
+  line(body,"Os materiais entram na mao inicial, usando as copias do proprio baralho. Energia ajustada ao custo; acoes de cura comecam com ate 12 HP perdidos. Outras cartas e regras permanecem normais.",16)
+ else:
+  line(body,"Baralho embaralhado normalmente, cinco cartas iniciais e tres de energia. O rival joga com seu baralho inicial.",16)
+ var buttons = HBoxContainer.new()
+ root.add_child(buttons)
+ action(buttons,"Iniciar treino",begin_training)
+ action(buttons,"Voltar sem salvar",exit_training)
+
+func select_training_opponent(index: int) -> void:
+ var classes: Array = Catalog.DECKS.keys()
+ if screen_mode=="training_setup" and index>=0 and index<classes.size():
+  training_opponent = str(classes[index])
+
+func select_training_style(index: int) -> void:
+ if screen_mode=="training_setup" and index>=0 and index<Training.STYLES.size():
+  training_style = str(Training.STYLES[index])
+
+func select_training_recipe(index: int) -> void:
+ if screen_mode!="training_setup" or index<0 or index>training_recipes().size():
+  return
+ training_recipe_index = index
+ show_training_setup()
+
+func begin_training() -> void:
+ if playback_busy or is_instance_valid(card_preview) or is_instance_valid(abandon_dialog):
+  return
+ if screen_mode!="training_setup" and not (training_active and screen_mode=="combat"):
+  return
+ var entry: Dictionary = training_entry()
+ if entry.is_empty() or not Catalog.valid_deck(training_deck,entry["class"],profile.data.collection) or not Catalog.DECKS.has(training_opponent):
+  exit_training()
+  return
+ var choices: Array = training_recipes()
+ if training_recipe_index<0 or training_recipe_index>choices.size():
+  return
+ var recipe: Dictionary = {} if training_recipe_index==0 else choices[training_recipe_index-1]
+ var trial = DuelEngine.new()
+ if not trial.setup(training_deck,Catalog.DECKS[training_opponent],training_seed,int(Champions.BASE_HP[entry["class"]]),int(Champions.BASE_HP[training_opponent]),entry.attributes,{},{}):
+  return
+ if not Training.prepare(trial,recipe):
+  return
+ # Apenas troca o motor apos todas as validacoes do exercicio.
+ game = trial
+ training_active = true
+ selected_slot = training_slot
+ selected_identity = training_identity
+ champion = str(entry["class"])
+ rival = training_opponent
+ rival_name = str(Champions.CLASS_NAMES[rival])
+ rival_style = training_style
+ rival_hint = "Treinamento"
+ tower_number = 0
+ tower_floor = 0
+ tower_route.clear()
+ campaign_index = 0
+ challenge_active = false
+ challenge_valid = false
+ campaign_replay = false
+ story_transition = ""
+ duel_id = ""
+ result_saved = false
+ earned_xp = 0
+ earned_gold = 0
+ unlocked_reward = false
+ reward_messages.clear()
+ event_cursor = 0
+ anim_state = ["idle","idle"]
+ hand_position = 0
+ if is_instance_valid(hand_scroll):
+  hand_scroll.scroll_horizontal = 0
+ status = "Treino livre. Nenhuma recompensa ou penalidade." if recipe.is_empty() else "Exercicio: "+str(recipe.card.name)+". Abra uma das duas primeiras cartas para fundir."
+ render()
+
+func restart_training(new_seed: bool = false) -> void:
+ if not training_active or screen_mode!="combat" or playback_busy or is_instance_valid(card_preview) or is_instance_valid(abandon_dialog):
+  return
+ if new_seed:
+  var previous: int = training_seed
+  training_seed = int(randi())
+  if training_seed==previous:
+   training_seed += 1
+ begin_training()
+
+func exit_training() -> void:
+ if playback_busy:
+  return
+ var restore_draft: bool = training_from_draft and editor_slot==training_slot and editor_identity==training_identity and not training_entry().is_empty()
+ training_active = false
+ training_from_draft = false
+ training_slot = -1
+ training_identity = ""
+ training_deck.clear()
+ if restore_draft:
+  show_deck_editor()
+ else:
+  show_selection()
+
 func start_campaign(slot: int) -> void:
- if not select_campaign_champion(slot):
+ if training_active or not select_campaign_champion(slot):
   return
  challenge_active = false
  challenge_valid = false
@@ -380,7 +579,7 @@ func select_campaign_champion(slot: int) -> bool:
  return true
 
 func start_challenge(slot: int) -> void:
- if int(profile.data.campaign_step)!=Campaign.TOTAL or not select_campaign_champion(slot):
+ if training_active or int(profile.data.campaign_step)!=Campaign.TOTAL or not select_campaign_champion(slot):
   return
  var number: int = Campaign.next_challenge(profile.data.challenges)
  if number==0:
@@ -403,7 +602,7 @@ func prepare_campaign_scene() -> void:
  show_story()
 
 func begin_encounter(slot: int) -> void:
- if screen_mode!="story" or slot<0 or slot>=2 or tower_floor<0 or tower_floor>=tower_route.size():
+ if training_active or screen_mode!="story" or slot<0 or slot>=2 or tower_floor<0 or tower_floor>=tower_route.size():
   return
  var entry: Dictionary = profile.data.slots[slot]
  if entry.is_empty() or entry.id!=selected_identity:
@@ -445,6 +644,14 @@ func begin_encounter(slot: int) -> void:
 
 func save_result() -> void:
  if game.winner==-1 or result_saved:
+  return
+ # Nunca envia resultados de treino ao perfil, inclusive derrotas elegiveis.
+ if training_active:
+  earned_xp = 0
+  earned_gold = 0
+  unlocked_reward = false
+  reward_messages.clear()
+  result_saved = true
   return
  var eligible_loss: bool = game.round_number>=3 and int(game.sides[0].damage_dealt)>=15
  var old_gold: int = int(profile.data.gold)
@@ -491,7 +698,7 @@ func render() -> void:
  var enemy: Dictionary = view.opponent
  var header = HBoxContainer.new()
  root.add_child(header)
- var heading: String = "DUELO | Rodada %d" % game.round_number
+ var heading: String = "TREINO | Sem recompensas | Rodada %d" % game.round_number if training_active else "DUELO | Rodada %d" % game.round_number
  if tower_number>0:
   heading = "CAPITULO %d | Duelo %d/%d | Rodada %d" % [tower_number,tower_floor+1,Campaign.chapter_size(tower_number),game.round_number]
   var visual: Dictionary = BossVisual.profile(campaign_index)
@@ -566,6 +773,14 @@ func render() -> void:
   tutorial_button = action(controls,"Como jogar",show_tutorial_help,playback_busy)
   tutorial_button.name = "TutorialHelp"
   tutorial_button.clip_text = true
+  if training_active:
+   action(controls,"Reiniciar treino",restart_training.bind(false),playback_busy)
+ elif training_active:
+  combat_caption.text = status+" | Treino encerrado. Sem recompensas."
+  combat_caption.tooltip_text = combat_caption.text
+  action(controls,"Repetir treino",restart_training.bind(false),playback_busy)
+  action(controls,"Nova mao",restart_training.bind(true),playback_busy)
+  action(controls,"Configurar",show_training_setup,playback_busy)
  else:
   var result_text: String = "+%d XP | +%d ouro" % [earned_xp,earned_gold] if result_saved else "Falha ao salvar recompensa."
   if unlocked_reward:
@@ -584,7 +799,7 @@ func render() -> void:
    action(controls,"Continuar historia" if not challenge_active else "Continuar desafio",next_campaign_scene)
   elif not challenge_active:
    action(controls,"Tentar novamente",retry_campaign_scene)
- action(controls,"Sair do duelo" if game.winner==-1 else "Voltar aos campeoes",leave,playback_busy or (game.winner!=-1 and not result_saved))
+ action(controls,"Sair do treino" if training_active else ("Sair do duelo" if game.winner==-1 else "Voltar aos campeoes"),leave,playback_busy or (game.winner!=-1 and not result_saved))
  for button in controls.get_children():
   if button is Button:
    button.add_theme_font_size_override("font_size",14)
@@ -806,7 +1021,8 @@ func show_card_preview(index: int,id: String) -> void:
  if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or game.sides.size()!=2 or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id:
   return
  close_preview()
- tutorial_progress["inspect"] = true
+ if not training_active:
+  tutorial_progress["inspect"] = true
  preview_index = index
  preview_id = id
  lock_preview_buttons(root)
@@ -1341,7 +1557,8 @@ func play_card(index: int,partner: int = -1) -> void:
  var played: Dictionary = game.fusion_card(0,index,partner) if partner>=0 else game.effective_card(0,str(game.sides[0].hand[index]))
  if not game.play(0,index,partner):
   return
- Tutorial.record_play(tutorial_progress,played,partner)
+ if not training_active:
+  Tutorial.record_play(tutorial_progress,played,partner)
  playback_busy = true
  lock_buttons(root)
  if game.winner!=-1:
@@ -1352,7 +1569,8 @@ func play_card(index: int,partner: int = -1) -> void:
 func enemy_turn() -> void:
  if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or is_instance_valid(card_preview) or not game.end_turn(0):
   return
- tutorial_progress["turn"] = true
+ if not training_active:
+  tutorial_progress["turn"] = true
  playback_busy = true
  lock_buttons(root)
  if game.winner!=-1:
@@ -1382,6 +1600,9 @@ func leave() -> void:
   return
  if screen_mode=="selection":
   get_tree().quit()
+  return
+ if screen_mode=="training_setup" or (training_active and screen_mode=="combat" and game.winner!=-1):
+  exit_training()
   return
  if screen_mode=="combat" and not result_saved and game.winner!=-1:
   return
@@ -1614,6 +1835,7 @@ func show_deck_editor() -> void:
  root.add_child(tools_row)
  action(tools_row,("Ocultar" if deck_analysis_open else "Analisar")+" estrategia",toggle_deck_analysis)
  action(tools_row,("Ocultar" if deck_recipes_open else "Ver")+" receitas (%d)" % recipes.size(),toggle_deck_recipes)
+ action(tools_row,"Testar rascunho",open_training.bind(editor_slot,true),not Catalog.valid_deck(draft_deck,entry["class"],profile.data.collection))
  if deck_analysis_open:
   add_deck_analysis(root,stats)
  if deck_recipes_open:
@@ -1736,7 +1958,7 @@ func finish_champion_purchase(id: String) -> void:
  show_champion_shop()
 
 func next_campaign_scene() -> void:
- if screen_mode!="combat" or not result_saved or game.winner!=0:
+ if training_active or screen_mode!="combat" or not result_saved or game.winner!=0:
   return
  story_transition = str(Campaign.scene(campaign_index).after)
  if challenge_active and Campaign.is_chapter_end(campaign_index):
@@ -1746,7 +1968,7 @@ func next_campaign_scene() -> void:
  prepare_campaign_scene()
 
 func retry_campaign_scene() -> void:
- if screen_mode!="combat" or not result_saved or game.winner!=1 or challenge_active:
+ if training_active or screen_mode!="combat" or not result_saved or game.winner!=1 or challenge_active:
   return
  story_transition = "A derrota nao encerra a historia. Prepare-se para tentar novamente."
  show_story()
@@ -1776,7 +1998,7 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  root.add_child(arena)
  add_stage_backdrop(arena,campaign_index)
  var player_id: String = champion_actor(champion)
- var enemy_id: String = "wizard" if rival=="mage" else "warrior"
+ var enemy_id: String = champion_actor(rival) if training_active else ("wizard" if rival=="mage" else "warrior")
  if tower_number>0:
   enemy_id = tower_enemy_actor(tower_route[tower_floor])
  for side in range(2):
@@ -2479,9 +2701,12 @@ func confirm_abandon() -> void:
  var dialog = ConfirmationDialog.new()
  abandon_dialog = dialog
  dialog.title = "Sair do duelo?"
- dialog.dialog_text = "O duelo atual sera encerrado. Vitorias da campanha ja salvas permanecem. Desafios extras reiniciam."
+ dialog.dialog_text = "Este treino sera encerrado. Seu baralho e progresso continuam intactos." if training_active else "O duelo atual sera encerrado. Vitorias da campanha ja salvas permanecem. Desafios extras reiniciam."
  add_child(dialog)
- dialog.confirmed.connect(show_selection)
+ if training_active:
+  dialog.confirmed.connect(exit_training)
+ else:
+  dialog.confirmed.connect(show_selection)
  dialog.confirmed.connect(close_abandon)
  dialog.canceled.connect(close_abandon)
  dialog.popup_centered(Vector2i(520,180))
@@ -2489,7 +2714,7 @@ func confirm_abandon() -> void:
 # A ajuda ocupa o mesmo espaço dos controles existentes; não cria uma linha
 # extra no duelo nem força uma carta ou muda a ordem do baralho.
 func tutorial_auto_active() -> bool:
- return tower_number>0 and Tutorial.auto_active(tutorial_enabled,campaign_index,challenge_active,campaign_replay,tutorial_progress)
+ return not training_active and tower_number>0 and Tutorial.auto_active(tutorial_enabled,campaign_index,challenge_active,campaign_replay,tutorial_progress)
 
 func refresh_tutorial_hint() -> void:
  if not is_instance_valid(tutorial_button) or not is_instance_valid(hand_scroll):

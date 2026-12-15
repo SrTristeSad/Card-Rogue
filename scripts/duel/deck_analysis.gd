@@ -1,6 +1,6 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
-const Engine = preload("res://scripts/duel/engine.gd")
+const DuelEngine = preload("res://scripts/duel/engine.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
 const GROUPS = ["0-1","2-3","4-5","6+"]
 
@@ -42,8 +42,8 @@ static func orphan(id: String,deck: Array) -> bool:
  return true
 
 static func overview(deck: Array,attrs: Dictionary = {}) -> Dictionary:
- var cap: int = Engine.ENERGY_LIMIT+int(Champions.bonuses(attrs).capacity)
- var result: Dictionary = {"total":deck.size(),"attack":0,"combo":0,"action":0,"reaction":0,"total_energy":0,"average":0.0,"curve":{"0-1":0,"2-3":0,"4-5":0,"6+":0},"orphans":[],"orphan_copies":0,"initial_energy":Engine.ENERGY_GAIN,"cap":cap,"recipes":Catalog.deck_fusions(deck),"fusion_types":{"attack":0,"action":0,"reaction":0},"opening_cost_pairs":0,"over_cap":[]}
+ var cap: int = DuelEngine.ENERGY_LIMIT+int(Champions.bonuses(attrs).capacity)
+ var result: Dictionary = {"total":deck.size(),"attack":0,"combo":0,"action":0,"reaction":0,"total_energy":0,"average":0.0,"curve":{"0-1":0,"2-3":0,"4-5":0,"6+":0},"orphans":[],"orphan_copies":0,"initial_energy":DuelEngine.ENERGY_GAIN,"cap":cap,"recipes":Catalog.deck_fusions(deck),"fusion_types":{"attack":0,"action":0,"reaction":0},"opening_cost_pairs":0,"over_cap":[]}
  for id in deck:
   if not Catalog.DATA.has(id):
    continue
@@ -61,7 +61,7 @@ static func overview(deck: Array,attrs: Dictionary = {}) -> Dictionary:
   var card: Dictionary = recipe.card
   var type: String = "attack" if Catalog.is_offensive(card) else str(card.type)
   result.fusion_types[type] += 1
-  if int(card.cost)<=Engine.ENERGY_GAIN:
+  if int(card.cost)<=DuelEngine.ENERGY_GAIN:
    result.opening_cost_pairs += 1
   if int(card.cost)>cap:
    result.over_cap.append(recipe)
@@ -82,7 +82,7 @@ static func matches(id: String,filter: String,deck: Array,collection: Dictionary
 # Enumeracao exata das maos sem reposicao. Cada copia fisica tem um bit.
 # Matriz de pares precomputada: nao cria cartas nem executa o motor por mao.
 # Os indicadores de fusao medem compatibilidade e custo, nao efeitos situacionais.
-static func opening(deck: Array,energy: int = Engine.ENERGY_GAIN,hand_size: int = Engine.INITIAL_HAND) -> Dictionary:
+static func opening(deck: Array,energy: int = DuelEngine.ENERGY_GAIN,hand_size: int = DuelEngine.INITIAL_HAND) -> Dictionary:
  var result: Dictionary = {"hands":0,"attack":0,"pair":0,"affordable":0}
  var n: int = deck.size()
  if hand_size<1 or hand_size>n or n>Catalog.DECK_SIZE:

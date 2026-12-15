@@ -54,6 +54,7 @@ func run() -> void:
  test_duel_music()
  test_tutorial()
  test_deck_analysis()
+ test_training()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -556,6 +557,64 @@ func test_lab_ui() -> void:
  check(lab.shop_page==lab.page_limit(lab.filtered_cards("exclusive").size()),"pagina limitada")
  lab.show_champion_shop()
  check(lab.profile.data.gold==gold_before,"abrir loja nao compra campeao")
+ lab.open_deck_editor(0)
+ lab.draft_deck.reverse()
+ var training_draft: Array = lab.draft_deck.duplicate()
+ var profile_before: Dictionary = lab.profile.data.duplicate(true)
+ var file_before: String = FileAccess.get_sha256(lab.profile.path)
+ var lessons_before: Dictionary = lab.tutorial_progress.duplicate(true)
+ lab.open_training(0,true)
+ check(lab.screen_mode=="training_setup" and lab.training_deck==training_draft,"treino usa rascunho sem salvar")
+ var training_recipes: Array = lab.training_recipes()
+ var choice: int = 0
+ for i in range(training_recipes.size()):
+  if training_recipes[i].first=="double_cut" and training_recipes[i].second=="heavy":
+   choice = i+1
+   break
+ check(choice>0,"receita ofensiva no treino")
+ lab.select_training_recipe(choice)
+ lab.select_training_opponent(Catalog.DECKS.keys().find("hunter"))
+ lab.select_training_style(1)
+ lab.begin_training()
+ await process_frame
+ await process_frame
+ check(lab.training_active and lab.screen_mode=="combat" and lab.tower_number==0 and lab.rival=="hunter" and lab.rival_style=="aggressive","treino usa rival e estilo escolhidos")
+ check(lab.game.sides[0].hand.slice(0,2)==["double_cut","heavy"] and lab.game.sides[0].energy==4,"materiais e energia para exercicio")
+ check(lab.root.get_combined_minimum_size().y<=704,"treinamento cabe na arena")
+ var initial: Array = lab.game.sides.duplicate(true)
+ var seed_value: int = lab.training_seed
+ lab.restart_training(false)
+ check(lab.game.sides==initial and lab.training_seed==seed_value,"reiniciar repete exatamente a mao")
+ lab.game.sides[1].hp = 1
+ await lab.play_card(0,1)
+ check(lab.game.winner==0 and lab.result_saved and lab.earned_xp==0 and lab.earned_gold==0,"vitoria sem recompensa")
+ check(lab.profile.data==profile_before and FileAccess.get_sha256(lab.profile.path)==file_before and lab.tutorial_progress==lessons_before,"vitoria nao grava perfil nem licoes")
+ lab.next_campaign_scene()
+ check(lab.training_active and lab.campaign_index==0,"treino nao continua campanha")
+ lab.restart_training(true)
+ check(lab.training_seed!=seed_value and lab.game.winner==-1 and lab.training_active,"nova mao reinicia exercicio")
+ lab.game.round_number = 4
+ lab.game.sides[0].damage_dealt = 20
+ lab.game.sides[0].hp = 0
+ lab.game.winner = 1
+ lab.save_result()
+ check(lab.result_saved and lab.earned_xp==0 and lab.profile.data==profile_before and FileAccess.get_sha256(lab.profile.path)==file_before,"derrota elegivel sem recompensa nem save")
+ lab.retry_campaign_scene()
+ check(lab.training_active and lab.screen_mode=="combat","treino nao retoma historia")
+ lab.leave()
+ check(not lab.training_active and lab.draft_deck==training_draft and lab.profile.data==profile_before,"retorna ao editor com rascunho")
+ lab.open_training(0,false)
+ check(lab.screen_mode=="training_setup" and lab.training_deck==saved_deck,"treino tambem usa baralho salvo")
+ lab.begin_training()
+ check(lab.training_active and lab.game.sides[0].hand.size()==5 and lab.game.sides[0].energy==3,"treino livre segue abertura normal")
+ lab.confirm_abandon()
+ check(is_instance_valid(lab.abandon_dialog),"confirmacao de saida do treino")
+ lab.close_abandon()
+ lab.exit_training()
+ check(lab.screen_mode=="selection" and not lab.training_active and lab.profile.data==profile_before and FileAccess.get_sha256(lab.profile.path)==file_before,"saida nao altera save")
+ lab.start_campaign(0)
+ lab.begin_encounter(0)
+ check(not lab.training_active and lab.tower_number>0 and not lab.duel_id.is_empty(),"campanha volta ao fluxo normal")
  var path: String = lab.profile.path
  lab.queue_free()
  await process_frame
@@ -1699,3 +1758,39 @@ func test_deck_analysis() -> void:
   var reversed: Array = starter.duplicate()
   reversed.reverse()
   check(analysis.opening(reversed)==result,"probabilidade independente da ordem "+hero)
+
+func test_training() -> void:
+ var training = preload("res://scripts/duel/training.gd")
+ var recipe: Dictionary = {"first":"double_cut","second":"heavy","card":Catalog.fuse_cards("double_cut","heavy")}
+ for seed_value in range(12):
+  var game = DuelEngine.new()
+  game.setup(Catalog.DECKS.warrior,Catalog.DECKS.mage,seed_value)
+  var original: Array = game.sides[0].hand+game.sides[0].draw
+  original.sort()
+  var rival_before: Dictionary = game.sides[1].duplicate(true)
+  var rng_before: int = game.rng.state
+  check(training.prepare(game,recipe),"prepara exercicio "+str(seed_value))
+  var after: Array = game.sides[0].hand+game.sides[0].draw
+  after.sort()
+  check(after==original and game.sides[0].hand.size()==5 and game.sides[0].draw.size()==15,"conservacao de todas as copias "+str(seed_value))
+  check(game.sides[0].hand.slice(0,2)==["double_cut","heavy"] and game.sides[0].energy==4,"par pronto "+str(seed_value))
+  check(game.sides[1]==rival_before and game.rng.state==rng_before,"rival e RNG preservados "+str(seed_value))
+  check(game.fusion_reason(0,0,1).is_empty() and game.play(0,0,1) and game.sides[0].hand.size()==3,"executa fusao com motor real "+str(seed_value))
+ var game = fixture()
+ var before: Array = game.sides.duplicate(true)
+ check(training.prepare(game,{}) and game.sides==before,"duelo livre nao manipula mao")
+ check(not training.prepare(game,{"first":"mage_channel","second":"fire"}) and game.sides==before,"par indisponivel nao modifica estado")
+ game.sides[0].cap = 3
+ before = game.sides.duplicate(true)
+ check(not training.prepare(game,recipe) and game.sides==before,"custo acima da capacidade recusado")
+ game = fixture()
+ var trap: Dictionary = {"first":"guard","second":"riposte"}
+ check(training.prepare(game,trap) and game.play(0,0,1) and game.sides[0].field.size()==1 and game.sides[0].field[0].material=="riposte","exercicio de armadilha")
+ var support_deck: Array = Catalog.DECKS.warrior.duplicate()
+ support_deck[0] = "action_mana"
+ game = DuelEngine.new()
+ game.setup(support_deck,Catalog.DECKS.mage,42)
+ check(training.prepare(game,{"first":"action_heal","second":"action_mana"}) and game.sides[0].hp==60 and game.play(0,0,1) and game.sides[0].hp==65,"exercicio de cura e suporte")
+ check(training.recipes(["double_cut","heavy"],3).is_empty() and training.recipes(["double_cut","heavy"],4).size()==1,"filtra custo de receita do treino")
+ for style in training.STYLES:
+  check(AI.STYLES.has(style),"estilo existente "+style)
