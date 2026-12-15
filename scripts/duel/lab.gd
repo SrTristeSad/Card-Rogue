@@ -11,6 +11,7 @@ const DeckAnalysis = preload("res://scripts/duel/deck_analysis.gd")
 const Training = preload("res://scripts/duel/training.gd")
 const DuelHistory = preload("res://scripts/duel/duel_history.gd")
 const DuelResult = preload("res://scripts/duel/duel_result.gd")
+const Grimoire = preload("res://scripts/duel/grimoire.gd")
 const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
@@ -84,6 +85,12 @@ var earned_gold: int = 0
 var editor_slot: int = -1
 var editor_identity: String = ""
 var draft_deck: Array = []
+var grimoire_origin: String = "selection"
+var grimoire_tab: String = "cards"
+var grimoire_filters: Dictionary = {}
+var grimoire_page: int = 0
+var grimoire_all_recipes: Array = []
+var grimoire_search: LineEdit
 var shop_filter: String = "all"
 var deck_filter: String = "all"
 var shop_page: int = 0
@@ -255,6 +262,7 @@ func show_selection() -> void:
  root.add_child(toolbar)
  line(toolbar,"Ouro: %d  |  Torres %d/3  |  Desafios %d/3" % [profile.data.gold,profile.data.tower_cleared,profile.data.challenges.size()],20).size_flags_horizontal = Control.SIZE_EXPAND_FILL
  action(toolbar,"Loja de cartas",show_shop,not profile.readable)
+ action(toolbar,"Grimório",open_grimoire.bind("selection","all"))
  action(toolbar,"Campeoes",show_champion_shop,not profile.readable)
  action(toolbar,"Missoes (%d)" % Missions.ready_count(profile.data),show_missions,not profile.readable)
  if not profile.error_message.is_empty():
@@ -1836,6 +1844,12 @@ func leave() -> void:
  if is_instance_valid(card_preview):
   close_preview()
   return
+ if screen_mode=="grimoire_card":
+  show_grimoire()
+  return
+ if screen_mode=="grimoire":
+  leave_grimoire()
+  return
  if screen_mode=="selection":
   get_tree().quit()
   return
@@ -1886,10 +1900,187 @@ func card_summary(id: String) -> String:
  var restriction: String = Champions.CLASS_NAMES[Catalog.EXCLUSIVE[id]] if Catalog.EXCLUSIVE.has(id) else "Universal"
  return "%s | %s | Nv.%d | %d energia | %s" % [c.name,Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost,restriction]
 
+# Catálogo somente de consulta. Nenhuma ação daqui compra cartas ou salva deck.
+func open_grimoire(origin: String = "selection",hero: String = "all") -> void:
+ if playback_busy or is_instance_valid(card_preview) or is_instance_valid(abandon_dialog) or screen_mode=="combat":
+  return
+ grimoire_origin = origin if origin in ["selection","shop","editor"] else "selection"
+ grimoire_tab = "cards"
+ grimoire_filters = {"type":"all","rarity":"all","hero":hero,"ownership":"all","query":""}
+ grimoire_page = 0
+ if grimoire_all_recipes.is_empty():
+  grimoire_all_recipes = Grimoire.all_recipes()
+ show_grimoire()
+
+func leave_grimoire() -> void:
+ if grimoire_origin=="editor":
+  show_deck_editor()
+ elif grimoire_origin=="shop":
+  show_shop()
+ else:
+  show_selection()
+
+func change_grimoire_tab(tab: String) -> void:
+ if tab not in ["cards","recipes"]:
+  return
+ grimoire_tab = tab
+ grimoire_filters.type = "all"
+ grimoire_filters.rarity = "all"
+ grimoire_page = 0
+ show_grimoire()
+
+func add_grimoire_filter(parent: Node,key: String,values: Array,names: Array) -> void:
+ var options = OptionButton.new()
+ options.name = "Grimoire_"+key
+ options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ options.custom_minimum_size.y = 44
+ options.fit_to_longest_item = false
+ options.clip_text = true
+ for caption in names:
+  options.add_item(str(caption))
+ options.select(maxi(0,values.find(grimoire_filters.get(key,"all"))))
+ options.item_selected.connect(change_grimoire_filter.bind(key,values))
+ parent.add_child(options)
+
+func change_grimoire_filter(index: int,key: String,values: Array) -> void:
+ if screen_mode!="grimoire" or index<0 or index>=values.size():
+  return
+ grimoire_filters[key] = str(values[index])
+ grimoire_page = 0
+ show_grimoire()
+
+func apply_grimoire_search(query: String) -> void:
+ if screen_mode!="grimoire":
+  return
+ grimoire_filters.query = query.strip_edges()
+ grimoire_page = 0
+ show_grimoire()
+
+func submit_grimoire_search() -> void:
+ if is_instance_valid(grimoire_search):
+  apply_grimoire_search(grimoire_search.text)
+
+func move_grimoire_page(delta: int) -> void:
+ grimoire_page += delta
+ show_grimoire()
+
+func show_grimoire() -> void:
+ clear()
+ screen_mode = "grimoire"
+ line(root,"GRIMÓRIO",32).modulate = Color("d5b575")
+ var collection: Dictionary = profile.data.collection
+ line(root,"%d/%d cartas diferentes possuídas | %d receitas conhecidas" % [Grimoire.collection_count(collection),Catalog.DATA.size(),grimoire_all_recipes.size()],20)
+ var tabs = HBoxContainer.new()
+ root.add_child(tabs)
+ action(tabs,"Catálogo de cartas",change_grimoire_tab.bind("cards"),grimoire_tab=="cards")
+ action(tabs,"Receitas de fusão",change_grimoire_tab.bind("recipes"),grimoire_tab=="recipes")
+ action(tabs,"Voltar",leave_grimoire)
+ var search_row = HBoxContainer.new()
+ root.add_child(search_row)
+ grimoire_search = LineEdit.new()
+ grimoire_search.name = "GrimoireSearch"
+ grimoire_search.text = str(grimoire_filters.get("query",""))
+ grimoire_search.placeholder_text = "Buscar carta, material ou resultado"
+ grimoire_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ grimoire_search.custom_minimum_size.y = 44
+ grimoire_search.text_submitted.connect(apply_grimoire_search)
+ search_row.add_child(grimoire_search)
+ action(search_row,"Buscar",submit_grimoire_search).size_flags_horizontal = Control.SIZE_SHRINK_END
+ action(search_row,"Limpar",apply_grimoire_search.bind("")).size_flags_horizontal = Control.SIZE_SHRINK_END
+ var filters = HBoxContainer.new()
+ root.add_child(filters)
+ add_grimoire_filter(filters,"type",Grimoire.TYPES,Grimoire.TYPE_NAMES)
+ if grimoire_tab=="cards":
+  add_grimoire_filter(filters,"rarity",Grimoire.RARITIES,Grimoire.RARITY_NAMES)
+ add_grimoire_filter(filters,"hero",Grimoire.CLASSES,Grimoire.CLASS_NAMES)
+ add_grimoire_filter(filters,"ownership",Grimoire.OWNERSHIP,Grimoire.OWNERSHIP_NAMES)
+ var entries: Array = Grimoire.cards(grimoire_filters,collection) if grimoire_tab=="cards" else Grimoire.recipes(grimoire_all_recipes,grimoire_filters,collection)
+ var pages: int = maxi(1,ceili(float(entries.size())/Grimoire.PAGE_SIZE))
+ grimoire_page = clampi(grimoire_page,0,pages-1)
+ var navigation = HBoxContainer.new()
+ root.add_child(navigation)
+ action(navigation,"Anterior",move_grimoire_page.bind(-1),grimoire_page==0)
+ var count: Label = inline_line(navigation,"%d/%d | %d resultados" % [grimoire_page+1,pages,entries.size()],16,true)
+ count.name = "GrimoireCount"
+ count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ action(navigation,"Próxima",move_grimoire_page.bind(1),grimoire_page>=pages-1)
+ var list = VBoxContainer.new()
+ list.name = "GrimoireEntries"
+ root.add_child(list)
+ if entries.is_empty():
+  line(list,"Nenhum resultado. Altere os filtros ou limpe a busca.",20)
+ for i in range(grimoire_page*Grimoire.PAGE_SIZE,mini(entries.size(),(grimoire_page+1)*Grimoire.PAGE_SIZE)):
+  if grimoire_tab=="cards":
+   add_grimoire_card(list,str(entries[i]))
+  else:
+   add_grimoire_recipe(list,entries[i])
+ line(root,"Valores base, sem atributos do campeão. Possuir os materiais não garante que estejam na mão ou que haja energia suficiente.",15)
+
+func add_grimoire_card(parent: Node,id: String) -> void:
+ var card: Dictionary = Catalog.DATA[id]
+ var body: VBoxContainer = menu_panel(parent,card_type_color(card))
+ var row = HBoxContainer.new()
+ body.add_child(row)
+ add_icon(row,id,56)
+ var words = VBoxContainer.new()
+ words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ row.add_child(words)
+ line(words,str(card.name),20).modulate = card_type_color(card)
+ line(words,"%s | %s | %d EN | %d/%d cópias | %d receita(s)" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(card),card.cost,profile.data.collection.get(id,0),Catalog.copy_limit(id),Grimoire.related(id,grimoire_all_recipes).size()],16)
+ line(words,CardVisual.primary(card)+" | "+(str(Champions.CLASS_NAMES[Catalog.EXCLUSIVE[id]]) if Catalog.EXCLUSIVE.has(id) else "Universal"),15)
+ var button: Button = action(row,"Consultar",show_grimoire_card.bind(id))
+ button.size_flags_horizontal = Control.SIZE_SHRINK_END
+ button.custom_minimum_size.x = 108
+
+func add_grimoire_recipe(parent: Node,recipe: Dictionary) -> void:
+ var card: Dictionary = recipe.card
+ var body: VBoxContainer = menu_panel(parent,card_type_color(card))
+ var heading: Label = line(body,"%s | %s | %d EN" % [card.name,Catalog.fusion_kind(card),card.cost],19)
+ heading.modulate = card_type_color(card)
+ var materials = HBoxContainer.new()
+ body.add_child(materials)
+ for id in [recipe.first,recipe.second]:
+  add_icon(materials,str(id),34)
+  var button: Button = action(materials,str(Catalog.DATA[id].name)+" (%d)" % int(profile.data.collection.get(id,0)),show_grimoire_card.bind(str(id)))
+  button.add_theme_font_size_override("font_size",16)
+  button.clip_text = true
+ var classes: Array[String] = []
+ for hero in Grimoire.compatible_classes(recipe):
+  classes.append(str(Champions.CLASS_NAMES[hero]))
+ line(body,("Materiais na coleção" if Grimoire.materials_owned(recipe,profile.data.collection) else "Faltam materiais")+" | "+(", ".join(classes) if not classes.is_empty() else "Nenhuma classe pode reunir os dois materiais"),15)
+ line(body,Catalog.describe(card)+" | "+Catalog.fusion_rule(card),16)
+
+func show_grimoire_card(id: String) -> void:
+ if screen_mode not in ["grimoire","grimoire_card"] or not Catalog.DATA.has(id):
+  return
+ clear()
+ screen_mode = "grimoire_card"
+ var card: Dictionary = Catalog.DATA[id]
+ action(root,"Voltar ao grimório [Esc]",show_grimoire)
+ var body: VBoxContainer = menu_panel(root,card_type_color(card))
+ line(body,str(card.name),30).modulate = card_type_color(card)
+ add_card_art(body,id,112)
+ line(body,"%s | %s | Nível da carta %d | %d EN" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(card),card.level,card.cost],19)
+ line(body,"Coleção: %d/%d cópias | %s" % [profile.data.collection.get(id,0),Catalog.copy_limit(id),str(Champions.CLASS_NAMES[Catalog.EXCLUSIVE[id]]) if Catalog.EXCLUSIVE.has(id) else "Universal"],18)
+ if Catalog.EXCLUSIVE.has(id) and not profile.data.unlocked.has(Catalog.EXCLUSIVE[id]):
+  line(body,"Campeão exclusivo ainda bloqueado. A carta pode ser adquirida na loja.",16).modulate = Color("e6b88a")
+ line(body,Catalog.describe(card),19)
+ line(body,"COMO OBTER",21).modulate = Color("d5b575")
+ for source in Grimoire.sources(id,profile.data):
+  line(body,source,17)
+ var recipes: Array = Grimoire.related(id,grimoire_all_recipes)
+ line(root,"RECEITAS RELACIONADAS | %d" % recipes.size(),22)
+ if recipes.is_empty():
+  line(root,"Nenhuma receita registrada para esta carta.",17)
+ for recipe in recipes:
+  add_grimoire_recipe(root,recipe)
+ action(root,"Voltar ao grimório",show_grimoire)
+
 func show_shop() -> void:
  clear()
  line(root,"LOJA DE CARTAS | %d ouro" % profile.data.gold,32)
  line(root,"Colecao compartilhada. Compra direta, sem sorteios.",18)
+ action(root,"Consultar grimório",open_grimoire.bind("shop","all"))
  if not profile.error_message.is_empty():
   line(root,profile.error_message)
  add_filters(root,shop_filter,false)
@@ -2078,6 +2269,7 @@ func show_deck_editor() -> void:
  action(tools_row,("Ocultar" if deck_analysis_open else "Analisar")+" estrategia",toggle_deck_analysis)
  action(tools_row,("Ocultar" if deck_recipes_open else "Ver")+" receitas (%d)" % recipes.size(),toggle_deck_recipes)
  action(tools_row,"Testar rascunho",open_training.bind(editor_slot,true),not Catalog.valid_deck(draft_deck,entry["class"],profile.data.collection))
+ action(tools_row,"Grimório",open_grimoire.bind("editor",str(entry["class"])))
  if deck_analysis_open:
   add_deck_analysis(root,stats)
  if deck_recipes_open:
