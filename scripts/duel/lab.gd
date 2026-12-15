@@ -1079,7 +1079,7 @@ func render() -> void:
   boss_power_label.tooltip_text = BossVisual.power_hint(game.enemy_power,boss_power_shown)
  add_combat_hud(own,enemy)
  add_arena(own,enemy)
- combat_caption = inline_line(root,status,14,true)
+ combat_caption = inline_line(root,status,12,true)
  combat_caption.name = "CombatFeedback"
  combat_caption.custom_minimum_size.y = 18
  combat_caption.max_lines_visible = 1
@@ -1356,10 +1356,18 @@ func card_style(bg: Color,edge: Color) -> StyleBoxFlat:
  style.content_margin_bottom = 5
  return style
 
+# Os estilos das duas faixas nao usam a margem vertical dos paineis de menu.
+func board_slot_style(bg: Color,edge: Color) -> StyleBoxFlat:
+ var style: StyleBoxFlat = card_style(bg,edge)
+ style.content_margin_top = 0
+ style.content_margin_bottom = 0
+ style.set_corner_radius_all(3)
+ return style
+
 func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
  var fields = VBoxContainer.new()
  fields.name = "ReactionFields"
- fields.add_theme_constant_override("separation",2)
+ fields.add_theme_constant_override("separation",0)
  root.add_child(fields)
  # Tabuleiro espelhado: zona rival acima, zona do jogador abaixo.
  for side in [1,0]:
@@ -1367,7 +1375,7 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
   slots.name = "OwnTraps" if side==0 else "EnemyTraps"
   slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
   fields.add_child(slots)
-  var trap_label: Label = inline_line(slots,"VOCÊ %d/3" % own.field.size() if side==0 else "RIVAL %d/3" % int(enemy.field_count),13)
+  var trap_label: Label = inline_line(slots,"VOCÊ %d/3" % own.field.size() if side==0 else "RIVAL %d/3" % int(enemy.field_count),12)
   trap_label.custom_minimum_size.x = 105
   trap_label.modulate = Color("78c9f4") if side==0 else Color("e0a5a5")
   trap_label.tooltip_text = "Armadilhas preparadas; apenas as suas podem ser inspecionadas."
@@ -1386,11 +1394,13 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
     button.clip_text = true
     button.text = "%s%s | %s" % ["F | " if fused else "",prepared.name,duration]
     button.tooltip_text = Catalog.describe(prepared)
-    button.add_theme_font_size_override("font_size",12)
+    button.add_theme_font_size_override("font_size",11)
     var edge: Color = Color("d5b575") if fused else Color("9076bc")
-    button.add_theme_stylebox_override("normal",card_style(Color("362c40") if fused else Color("30243e"),edge))
-    button.add_theme_stylebox_override("hover",card_style(Color("453853"),edge.lightened(0.18)))
-    button.add_theme_stylebox_override("pressed",card_style(Color("252039"),edge))
+    button.add_theme_stylebox_override("normal",board_slot_style(Color("362c40") if fused else Color("30243e"),edge))
+    button.add_theme_stylebox_override("hover",board_slot_style(Color("453853"),edge.lightened(0.18)))
+    button.add_theme_stylebox_override("pressed",board_slot_style(Color("252039"),edge))
+    button.add_theme_stylebox_override("focus",board_slot_style(Color("453853"),edge.lightened(0.18)))
+    button.add_theme_stylebox_override("disabled",board_slot_style(Color("252039"),Color("596473")))
     button.pressed.connect(show_prepared_reaction.bind(i))
     slots.add_child(button)
    else:
@@ -1398,15 +1408,15 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
     slot.name = node_name
     slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     slot.custom_minimum_size = Vector2(0,24)
-    slot.add_theme_stylebox_override("panel",card_style(Color("30243e") if occupied else Color("1a212b"),Color("9076bc") if occupied else Color("394252")))
+    slot.add_theme_stylebox_override("panel",board_slot_style(Color("30243e") if occupied else Color("1a212b"),Color("9076bc") if occupied else Color("394252")))
     slots.add_child(slot)
     var value: String = "? | Oculta" if occupied else "Vazio"
-    var slot_label: Label = inline_line(slot,value,12,true)
+    var slot_label: Label = inline_line(slot,value,11,true)
     slot_label.tooltip_text = value
     slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     slot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     slot_label.max_lines_visible = 1
-  var pile: Label = inline_line(slots,"MONTE %d" % int(own.draw_count if side==0 else enemy.draw_count),12)
+  var pile: Label = inline_line(slots,"MONTE %d" % int(own.draw_count if side==0 else enemy.draw_count),11)
   pile.custom_minimum_size.x = 100
   pile.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
   pile.modulate = Color("b7c6da")

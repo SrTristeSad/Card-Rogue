@@ -395,6 +395,7 @@ func test_lab_ui() -> void:
   if child is Control:
    print("CARD_ROGUE_LAYOUT: ",child.get_class()," min=",child.get_combined_minimum_size()," size=",child.size)
  check(minimum.y<=704,"combate cabe na altura logica de 720")
+ check(lab.root.get_node("ReactionFields").get_combined_minimum_size().y<=80,"duas zonas de reação compactas")
  check(lab.root.find_child("CombatResources",true,false).get_combined_minimum_size().y<=60,"recursos em faixa unica compacta")
  check(lab.root.find_child("EndTurn",true,false).get_global_rect().end.y<=lab.size.y,"encerrar turno visivel sem rolagem")
  check(lab.hand_scroll.get_global_rect().end.y<=lab.size.y,"mao permanece visivel")
@@ -947,6 +948,7 @@ func test_missions() -> void:
  var profile = Champions.new()
  profile.path = "user://mission-test-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
  check(Missions.DATA.size()==12 and Missions.ready_count(profile.data)==0,"missoes iniciais")
+ check(Missions.progress(profile.data,"collector_20")==profile.data.collection.size()-1,"Selo inicial não antecipa recompensa de coleção")
  check(not profile.claim_mission("first_win") and not profile.claim_mission("invalid"),"nao resgata meta incompleta")
  if not profile.create_champion(0,"warrior"):
   check(false,"cria campeao para missoes")
