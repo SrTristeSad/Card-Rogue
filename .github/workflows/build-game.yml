@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - export_presets.cfg
+      - project.godot
       - .github/workflows/build-game.yml
 permissions:
   contents: read
@@ -132,7 +133,7 @@ jobs:
         run: |
           set -euo pipefail
           apk="$PWD/export/android/CardRogue-$GAME_VERSION-Android-debug.apk"
-          timeout 180s Godot_v4.3-stable_linux.x86_64 --headless --path . --export-debug "Android Debug" "$apk" 2>&1 | tee "$RUNNER_TEMP/build-android.log"
+          timeout 180s Godot_v4.3-stable_linux.x86_64 --headless --verbose --path . --export-debug "Android Debug" "$apk" 2>&1 | tee "$RUNNER_TEMP/build-android.log"
           if grep -Ei 'SCRIPT ERROR|Parse Error|Failed to load script|Export failed|ERROR:' "$RUNNER_TEMP/build-android.log"; then exit 1; fi
           test -s "$apk"
           unzip -tq "$apk"
