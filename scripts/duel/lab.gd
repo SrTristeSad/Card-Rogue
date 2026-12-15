@@ -81,6 +81,8 @@ var rival_hint: String = ""
 var unlocked_reward: bool = false
 var profile = Champions.new()
 var selected_slot: int = -1
+# Navegacao local do hub, sem gravar no perfil nem trocar o campeao de um duelo.
+var hub_slot: int = -1
 var selected_identity: String = ""
 var duel_id: String = ""
 var result_saved: bool = false
@@ -278,58 +280,122 @@ func show_selection() -> void:
  action(toolbar,"Missoes (%d)" % Missions.ready_count(profile.data),show_missions,not profile.readable)
  if not profile.error_message.is_empty():
   line(root,profile.error_message)
- var slots = HBoxContainer.new()
- slots.add_theme_constant_override("separation",16)
- root.add_child(slots)
- for slot in range(2):
-  var entry: Dictionary = profile.data.slots[slot]
-  var body: VBoxContainer = menu_panel(slots,Color("9e865f"))
-  line(body,"CAMPEÃO %d" % (slot+1),18).modulate = Color("d5b575")
-  if entry.is_empty():
-   line(body,"Campeao vazio",28)
-   line(body,"Crie um personagem para desenvolver sua propria estrategia.",20)
-   action(body,"Criar campeao",show_create.bind(slot),not profile.readable)
-  else:
-   var id: String = entry["class"]
-   var lv: int = Champions.level_for(int(entry.xp))
-   add_champion_preview(body,id,154)
-   line(body,"%s | Nivel %d/25" % [Champions.CLASS_NAMES[id],lv],26)
-   line(body,CLASS_HINTS[id],18)
-   var xp = ProgressBar.new()
-   xp.min_value = float(Champions.threshold(lv))
-   xp.max_value = float(Champions.threshold(lv+1)) if lv<25 else xp.min_value+1.0
-   xp.value = float(entry.xp) if lv<25 else xp.max_value
-   xp.custom_minimum_size.y = 18
-   xp.show_percentage = false
-   body.add_child(xp)
-   line(body,"%d XP | %d pontos livres" % [entry.xp,Champions.available(entry)],18)
-   if not entry.deck.any(func(card_id): return Catalog.DATA[card_id].type=="action"):
-    line(body,"Baralho antigo: abra Baralho e escolha Baralho inicial atualizado.",16)
-   var row = HBoxContainer.new()
-   body.add_child(row)
-   var campaign_button: Button = action(row,"Rejogar campanha" if completed==Campaign.TOTAL else "Continuar história" if completed>0 else "Iniciar campanha",start_campaign.bind(slot),not profile.readable)
-   campaign_button.name = "HubCampaign%d" % slot
-   campaign_button.add_theme_stylebox_override("normal",card_style(Color("57482d"),Color("e4c17b")))
-   campaign_button.add_theme_stylebox_override("hover",card_style(Color("6c5834"),Color("f7d99c")))
-   campaign_button.add_theme_color_override("font_color",Color("fff1d3"))
-   if completed==Campaign.TOTAL and Campaign.next_challenge(profile.data.challenges)>0:
-    action(row,"Desafio extra",start_challenge.bind(slot),not profile.readable)
-   row = HBoxContainer.new()
-   body.add_child(row)
-   action(row,"Evoluir",show_attributes.bind(slot),not profile.readable)
-   action(row,"Baralho",open_deck_editor.bind(slot),not profile.readable)
-   var extras = HBoxContainer.new()
-   body.add_child(extras)
-   action(extras,"Treinamento",open_training.bind(slot,false),not profile.readable or not Catalog.valid_deck(entry.deck,id,profile.data.collection))
-   var remove: Button = action(extras,"Apagar campeão",confirm_delete.bind(slot),not profile.readable)
-   remove.add_theme_color_override("font_color",Color("c59b9b"))
-   remove.add_theme_font_size_override("font_size",15)
+ if hub_slot<0 or hub_slot>=profile.data.slots.size():
+  hub_slot = 0
+  for slot in range(profile.data.slots.size()):
+   if not profile.data.slots[slot].is_empty():
+    hub_slot = slot
+    break
+ add_hub_roster(completed)
  var footer = HBoxContainer.new()
  root.add_child(footer)
  action(footer,"Creditos",show_asset_credits)
  action(footer,"Como jogar",show_new_guide)
  action(footer,"Configuracoes",show_new_settings)
  action(footer,"Sair",leave)
+
+# Os dois espacos continuam acessiveis. A selecao so muda a apresentacao.
+func switch_hub_slot(slot: int) -> void:
+ if screen_mode!="selection" or slot<0 or slot>=profile.data.slots.size():
+  return
+ hub_slot = slot
+ show_selection()
+
+func add_hub_roster(completed: int) -> void:
+ var layout = HBoxContainer.new()
+ layout.name = "HubRoster"
+ layout.add_theme_constant_override("separation",12)
+ root.add_child(layout)
+ var roster: VBoxContainer = menu_panel(layout,Color("647a91"))
+ var roster_panel: Control = roster.get_parent() as Control
+ roster_panel.custom_minimum_size.x = 238
+ roster_panel.size_flags_stretch_ratio = 0.45
+ line(roster,"SEUS CAMPEÕES",20).modulate = Color("d5b575")
+ for slot in range(profile.data.slots.size()):
+  var member: Dictionary = profile.data.slots[slot]
+  var caption: String = "%d | Espaço vazio" % (slot+1)
+  if not member.is_empty():
+   caption = "%d | %s • Nv. %d" % [slot+1,Champions.CLASS_NAMES[member["class"]],Champions.level_for(int(member.xp))]
+  var button: Button = action(roster,caption,switch_hub_slot.bind(slot),slot==hub_slot)
+  button.name = "HubSlot%d" % slot
+  button.clip_text = true
+  button.tooltip_text = caption
+  button.add_theme_font_size_override("font_size",17)
+  button.add_theme_stylebox_override("normal",card_style(Color("263344"),Color("647a91")))
+  button.add_theme_stylebox_override("hover",card_style(Color("34465a"),Color("d5b575")))
+  button.add_theme_stylebox_override("disabled",card_style(Color("493d2a"),Color("e4c17b")))
+  button.add_theme_color_override("font_disabled_color",Color("fff1d3"))
+ line(roster,"Escolha um campeão para preparar o próximo duelo.",15).modulate = Color("aab8c9")
+ var body: VBoxContainer = menu_panel(layout,Color("b69a65"))
+ body.name = "HubChampionCard"
+ var body_panel: Control = body.get_parent() as Control
+ body_panel.size_flags_stretch_ratio = 1.55
+ var entry: Dictionary = profile.data.slots[hub_slot]
+ if entry.is_empty():
+  line(body,"ESPAÇO %d | Vazio" % (hub_slot+1),26).modulate = Color("e4c17b")
+  line(body,"Crie um campeão para desenvolver sua própria estratégia.",18)
+  var create: Button = action(body,"Criar campeão",show_create.bind(hub_slot),not profile.readable)
+  create.name = "HubCreate%d" % hub_slot
+  return
+ var id: String = str(entry["class"])
+ var lv: int = Champions.level_for(int(entry.xp))
+ var columns = HBoxContainer.new()
+ columns.add_theme_constant_override("separation",12)
+ body.add_child(columns)
+ var portrait = VBoxContainer.new()
+ portrait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ portrait.size_flags_stretch_ratio = 0.75
+ portrait.custom_minimum_size.x = 190
+ columns.add_child(portrait)
+ add_champion_preview(portrait,id,178)
+ var info = VBoxContainer.new()
+ info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ info.size_flags_stretch_ratio = 1.25
+ info.add_theme_constant_override("separation",4)
+ columns.add_child(info)
+ var hero_name: Label = inline_line(info,"%s | Nível %d/%d" % [Champions.CLASS_NAMES[id],lv,Champions.MAX_LEVEL],24,true)
+ hero_name.name = "HubChampionName"
+ hero_name.modulate = Color("e4c17b")
+ line(info,CLASS_HINTS[id],17)
+ var stats: Dictionary = Champions.bonuses(entry.attributes)
+ var resources: Label = inline_line(info,"%d HP máximos | %d EN máximos" % [int(Champions.BASE_HP[id])+int(stats.hp),DuelEngine.ENERGY_LIMIT+int(stats.capacity)],18,true)
+ resources.name = "HubChampionResources"
+ resources.modulate = Color("a7e3d3")
+ var progress: Dictionary = DuelResult.level_progress(int(entry.xp))
+ var xp = ProgressBar.new()
+ xp.name = "HubChampionXP"
+ xp.max_value = float(progress.needed)
+ xp.value = float(progress.current)
+ xp.custom_minimum_size.y = 14
+ xp.show_percentage = false
+ info.add_child(xp)
+ var points: int = Champions.available(entry)
+ var xp_label: Label = line(info,"%d XP | %d pontos livres | %s" % [entry.xp,points,"Nível máximo" if bool(progress.maxed) else "%d XP até o próximo nível" % int(progress.remaining)],16)
+ xp_label.name = "HubChampionPoints"
+ if points>0:
+  xp_label.modulate = Color("a8e5ad")
+ var legal: bool = Catalog.valid_deck(entry.deck,id,profile.data.collection)
+ var deck_label: Label = line(info,"Baralho: %d/20 cartas | %s" % [entry.deck.size(),"Pronto" if legal else "Revisão necessária"],16)
+ deck_label.name = "HubDeckStatus"
+ deck_label.modulate = Color("a7e3d3") if legal else Color("e6b88a")
+ var primary = HBoxContainer.new()
+ body.add_child(primary)
+ var campaign_button: Button = action(primary,"Rejogar campanha" if completed==Campaign.TOTAL else "Continuar história" if completed>0 else "Iniciar campanha",start_campaign.bind(hub_slot),not profile.readable)
+ campaign_button.name = "HubCampaign%d" % hub_slot
+ campaign_button.add_theme_stylebox_override("normal",card_style(Color("57482d"),Color("e4c17b")))
+ campaign_button.add_theme_stylebox_override("hover",card_style(Color("6c5834"),Color("f7d99c")))
+ campaign_button.add_theme_color_override("font_color",Color("fff1d3"))
+ if completed==Campaign.TOTAL and Campaign.next_challenge(profile.data.challenges)>0:
+  action(primary,"Desafio extra",start_challenge.bind(hub_slot),not profile.readable)
+ var controls = HBoxContainer.new()
+ body.add_child(controls)
+ action(controls,"Evoluir (%d)" % points,show_attributes.bind(hub_slot),not profile.readable)
+ action(controls,"Baralho",open_deck_editor.bind(hub_slot),not profile.readable)
+ action(controls,"Treinamento",open_training.bind(hub_slot,false),not profile.readable or not legal)
+ var remove: Button = action(body,"Apagar campeão",confirm_delete.bind(hub_slot),not profile.readable)
+ remove.name = "HubDelete"
+ remove.add_theme_color_override("font_color",Color("c59b9b"))
+ remove.add_theme_font_size_override("font_size",14)
 
 # Hub apenas mostra o checkpoint confirmado. Nenhum dado narrativo futuro.
 func add_campaign_hub(completed: int) -> void:
@@ -396,7 +462,8 @@ func show_create(slot: int) -> void:
  action(footer,"Cancelar",show_selection)
 
 func create_champion(slot: int,id: String) -> void:
- profile.create_champion(slot,id)
+ if profile.create_champion(slot,id):
+  hub_slot = slot
  show_selection()
 
 func show_attributes(slot: int) -> void:

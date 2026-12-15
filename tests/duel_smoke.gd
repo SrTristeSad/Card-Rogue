@@ -1082,6 +1082,7 @@ func test_campaign_flow() -> void:
   check(false,"cria campeao para campanha")
   lab.queue_free()
   return
+ lab.show_selection()
  var identity: String = lab.profile.data.slots[0].id
  check(lab.profile.record_duel(0,identity,"skip",true,false,1,1,false,1)==-1,"nao pula duelo da campanha")
  lab.start_challenge(0)
@@ -1090,6 +1091,19 @@ func test_campaign_flow() -> void:
  check(hub_progress is ProgressBar and hub_progress.value==0 and hub_progress.max_value==Campaign.TOTAL,"hub mostra checkpoint confirmado")
  check(lab.root.find_child("HubNextEncounter",true,false).text.contains(str(Campaign.scene(0).title)),"hub indica somente proximo confronto")
  check(lab.root.find_child("HubCampaign0",true,false) is Button and lab.root.find_child("HubServices",true,false) is HBoxContainer,"hub organiza campanha e servicos")
+ var hub_before: Dictionary = lab.profile.data.duplicate(true)
+ var hub_hash: String = FileAccess.get_sha256(lab.profile.path)
+ check(lab.root.find_child("HubRoster",true,false) is HBoxContainer and lab.root.find_child("HubSlot1",true,false) is Button,"dois espacos acessiveis no hub")
+ var hub_resources: Node = lab.root.find_child("HubChampionResources",true,false)
+ check(hub_resources is Label and hub_resources.text.contains("%d HP" % Champions.BASE_HP.warrior),"hub mostra atributos reais")
+ lab.switch_hub_slot(1)
+ check(lab.hub_slot==1 and lab.root.find_child("HubCreate1",true,false) is Button and not is_instance_valid(lab.root.find_child("HubCampaign0",true,false)),"espaco vazio tem criacao sem iniciar campanha")
+ lab.switch_hub_slot(0)
+ check(lab.hub_slot==0 and lab.root.find_child("HubCampaign0",true,false) is Button,"retorno ao campeao original")
+ check(lab.profile.data==hub_before and FileAccess.get_sha256(lab.profile.path)==hub_hash,"navegacao no hub nao altera perfil")
+ await process_frame
+ await process_frame
+ check(lab.root.get_combined_minimum_size().x<=1232,"hub sem rolagem horizontal")
  lab.start_campaign(0)
  check(lab.screen_mode=="story" and lab.campaign_index==0 and lab.tower_route[0]=="goblin","primeira cena fixa")
  var story_hp = lab.root.find_child("StoryEnemyHP",true,false)
