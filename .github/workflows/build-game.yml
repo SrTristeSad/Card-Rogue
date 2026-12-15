@@ -1,0 +1,170 @@
+name: Build Windows and Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - export_presets.cfg
+      - .github/workflows/build-game.yml
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare isolated Godot directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "XDG_DATA_HOME=$RUNNER_TEMP/card-rogue-data" >> "$GITHUB_ENV"
+          echo "XDG_CONFIG_HOME=$RUNNER_TEMP/card-rogue-config" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/card-rogue-data" "$RUNNER_TEMP/card-rogue-config" "$RUNNER_TEMP/godot" export/windows export/android
+          python3 - <<'PY'
+          import os, pathlib, re
+          project = pathlib.Path("project.godot").read_text()
+          version = re.search(r'^config/version="([^"]+)"', project, re.M).group(1)
+          major, minor, patch = map(int, version.split("."))
+          if not (0 <= minor < 1000 and 0 <= patch < 1000):
+              raise ValueError("Version components outside supported range")
+          code = major * 1000000 + minor * 1000 + patch
+          if not 0 < code <= 2100000000:
+              raise ValueError("Invalid Android version code")
+          path = pathlib.Path("export_presets.cfg")
+          text = path.read_text()
+          text, n = re.subn(r'^version/code=\d+$', f"version/code={code}", text, flags=re.M)
+          assert n == 1
+          text, n = re.subn(r'^version/name="[^"]+"$', f'version/name="{version}"', text, flags=re.M)
+          assert n == 1
+          path.write_text(text)
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              out.write(f"GAME_VERSION={version}\nANDROID_VERSION_CODE={code}\n")
+          PY
+      - name: Install Godot 4.3 and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.3-stable
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" "$base/Godot_v4.3-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/templates.tpz" "$base/Godot_v4.3-stable_export_templates.tpz"
+          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/export-templates"
+          mkdir -p "$XDG_DATA_HOME/godot/export_templates"
+          mv "$RUNNER_TEMP/export-templates/templates" "$XDG_DATA_HOME/godot/export_templates/4.3.stable"
+          test -s "$XDG_DATA_HOME/godot/export_templates/4.3.stable/windows_release_x86_64.exe"
+          test -s "$XDG_DATA_HOME/godot/export_templates/4.3.stable/android_debug.apk"
+          rm "$RUNNER_TEMP/templates.tpz"
+      - name: Import resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          Godot_v4.3-stable_linux.x86_64 --version
+          timeout 180s Godot_v4.3-stable_linux.x86_64 --headless --path . --editor --import 2>&1 | tee "$RUNNER_TEMP/build-import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/build-import.log"; then exit 1; fi
+      - name: Export Windows x86_64
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 180s Godot_v4.3-stable_linux.x86_64 --headless --path . --export-release "Windows Desktop" "$PWD/export/windows/CardRogue.exe" 2>&1 | tee "$RUNNER_TEMP/build-windows.log"
+          if grep -Ei 'SCRIPT ERROR|Parse Error|Failed to load script|Export failed|ERROR:' "$RUNNER_TEMP/build-windows.log"; then exit 1; fi
+          test -s export/windows/CardRogue.exe
+          test -s export/windows/CardRogue.pck
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          exe = Path("export/windows/CardRogue.exe")
+          with exe.open("rb") as f:
+              assert f.read(2) == b"MZ", "Missing DOS signature"
+              f.seek(0x3c)
+              offset = struct.unpack("<I", f.read(4))[0]
+              f.seek(offset)
+              assert f.read(4) == b"PE\0\0", "Missing PE signature"
+              assert struct.unpack("<H", f.read(2))[0] == 0x8664, "Not Windows x86-64"
+          with Path("export/windows/CardRogue.pck").open("rb") as f:
+              assert f.read(4) == b"GDPC", "Invalid Godot pack"
+          PY
+          cp -r licenses export/windows/
+          printf 'Card Rogue %s - Windows x64\nExtract all files into one directory, then run CardRogue.exe.\nKeep CardRogue.pck beside the executable.\n' "$GAME_VERSION" > export/windows/LEIA-ME.txt
+          (cd export/windows && zip -q -r "../CardRogue-$GAME_VERSION-Windows-x64.zip" .)
+          unzip -tq "export/CardRogue-$GAME_VERSION-Windows-x64.zip"
+          sha256sum "export/CardRogue-$GAME_VERSION-Windows-x64.zip"
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardRogue-${{ env.GAME_VERSION }}-Windows-x64
+          path: export/CardRogue-${{ env.GAME_VERSION }}-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Configure Android SDK and temporary debug signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          test -d "$SDK_ROOT"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;34.0.0" "platforms;android-34"
+          test -x "$SDK_ROOT/build-tools/34.0.0/apksigner"
+          mkdir -p "$XDG_CONFIG_HOME/godot"
+          cat > "$XDG_CONFIG_HOME/godot/editor_settings-4.3.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$SDK_ROOT"
+          EOF
+          keytool -genkeypair -keyalg RSA -keysize 2048 -alias androiddebugkey -keypass android -keystore "$RUNNER_TEMP/card-rogue-debug.keystore" -storepass android -dname "CN=Card Rogue Debug,O=Development,C=BR" -validity 9999 -storetype PKCS12
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$RUNNER_TEMP/card-rogue-debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          echo "CARD_ANDROID_SDK=$SDK_ROOT" >> "$GITHUB_ENV"
+      - name: Export Android APK (ARM64 and ARMv7)
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$PWD/export/android/CardRogue-$GAME_VERSION-Android-debug.apk"
+          timeout 180s Godot_v4.3-stable_linux.x86_64 --headless --path . --export-debug "Android Debug" "$apk" 2>&1 | tee "$RUNNER_TEMP/build-android.log"
+          if grep -Ei 'SCRIPT ERROR|Parse Error|Failed to load script|Export failed|ERROR:' "$RUNNER_TEMP/build-android.log"; then exit 1; fi
+          test -s "$apk"
+          unzip -tq "$apk"
+          "$CARD_ANDROID_SDK/build-tools/34.0.0/apksigner" verify --verbose "$apk"
+          "$CARD_ANDROID_SDK/build-tools/34.0.0/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/apk-info.txt"
+          grep -F "name='com.srtristesad.cardrogue' versionCode='$ANDROID_VERSION_CODE' versionName='$GAME_VERSION'" "$RUNNER_TEMP/apk-info.txt"
+          python3 - "$apk" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = z.namelist()
+              for abi in ("arm64-v8a", "armeabi-v7a"):
+                  assert any(p.startswith(f"lib/{abi}/") and p.endswith(".so") for p in names), f"Missing ABI: {abi}"
+          PY
+          (cd export/android && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Upload Android build
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardRogue-${{ env.GAME_VERSION }}-Android
+          path: |
+            export/android/*.apk
+            export/android/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Preserve build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardRogue-build-logs
+          path: |
+            ${{ runner.temp }}/build-import.log
+            ${{ runner.temp }}/build-windows.log
+            ${{ runner.temp }}/build-android.log
+            ${{ runner.temp }}/apk-info.txt
+          if-no-files-found: warn
+          retention-days: 7
