@@ -200,15 +200,22 @@ func compare_patch(hero: String,original: Dictionary,adjusted: Dictionary,attrs:
 const BLOOD_STEP = 29
 const BLOOD_SEEDS = [10007,10009,10037,10039,10061,10067,10069,10079,10091,10093,10099,10103,10111,10133,10139,10141,10151,10159,10163,10169,10177,10181,10193,10211,10223,10243,10247,10253,10259,10267,10271,10273]
 const BLOOD_VARIANTS = ["baseline","hp_70","attrs_50","sustain_deck","combined"]
+# Independent follow-up: compare stronger candidates against the actual v0.0.95 patch.
+const BLOOD_FOLLOWUP_SEEDS = [11003,11027,11047,11057,11059,11069,11071,11083,11087,11093,11113,11117,11119,11131,11149,11159,11161,11171,11173,11177,11197,11213,11239,11243,11251,11257,11261,11273,11279,11287,11299,11311]
+const BLOOD_FOLLOWUP_VARIANTS = ["hp_70","hp_60","hp_70_attrs_50","hp_60_attrs_75"]
 const BLOOD_SWAPS = [["blood_oath","guard"],["renegade_hunger","arcane"],["renegade_fangs","strike"]]
 
 func blood_candidate(original: Dictionary,variant: String) -> Dictionary:
  var enemy: Dictionary = original.duplicate(true)
  if variant in ["hp_70","combined"]:
   enemy.hp = maxi(1,roundi(float(original.hp)*(0.70 if variant=="hp_70" else 0.80)))
- if variant in ["attrs_50","combined"]:
+ if variant in ["hp_60","hp_60_attrs_75"]:
+  enemy.hp = maxi(1,roundi(float(original.hp)*0.60))
+ elif variant=="hp_70_attrs_50":
+  enemy.hp = maxi(1,roundi(float(original.hp)*0.70))
+ if variant in ["attrs_50","combined","hp_70_attrs_50","hp_60_attrs_75"]:
   for key in enemy.attributes:
-   enemy.attributes[key] = roundi(float(original.attributes[key])*(0.50 if variant=="attrs_50" else 0.75))
+   enemy.attributes[key] = roundi(float(original.attributes[key])*(0.50 if variant in ["attrs_50","hp_70_attrs_50"] else 0.75))
  if variant in ["sustain_deck","combined"]:
   for pair in BLOOD_SWAPS:
    var index: int = enemy.deck.find(pair[0])
@@ -222,18 +229,18 @@ func blood_candidate(original: Dictionary,variant: String) -> Dictionary:
   return {}
  return enemy
 
-func blood_experiment(hero: String,original: Dictionary,attrs: Dictionary,deck: Array) -> Dictionary:
+func blood_experiment(hero: String,original: Dictionary,attrs: Dictionary,deck: Array,variants: Array,seeds: Array) -> Dictionary:
  var results: Dictionary = {}
  var baseline: Dictionary = {}
  var attempts: int = 0
  var errors: int = 0
- for variant in BLOOD_VARIANTS:
+ for variant in variants:
   var enemy: Dictionary = blood_candidate(original,variant)
   if enemy.is_empty():
    errors += 1
    continue
   var counts: Dictionary = {"wins":0,"losses":0,"timeouts":0,"errors":0,"paired_valid":0,"rescued":0,"regressed":0,"round_sum":0,"metrics":{}}
-  for seed_value in BLOOD_SEEDS:
+  for seed_value in seeds:
    attempts += 1
    var outcome: Dictionary = simulate(hero,enemy,attrs,seed_value,deck,true)
    if outcome.has("error"):
@@ -247,7 +254,7 @@ func blood_experiment(hero: String,original: Dictionary,attrs: Dictionary,deck: 
    counts.round_sum += int(outcome.rounds)
    for key in outcome.metrics:
     counts.metrics[key] = int(counts.metrics.get(key,0))+int(outcome.metrics[key])
-   if variant=="baseline":
+   if variant==variants[0]:
     baseline[seed_value] = won
    elif baseline.has(seed_value):
     counts.paired_valid += 1
@@ -262,6 +269,7 @@ func blood_experiment(hero: String,original: Dictionary,attrs: Dictionary,deck: 
 func progression() -> Dictionary:
  var rows: Array = []
  var blood: Dictionary = {"step":BLOOD_STEP+1,"seeds":BLOOD_SEEDS,"variants":BLOOD_VARIANTS,"classes":{},"attempts":0,"errors":0}
+ var blood_followup: Dictionary = {"step":BLOOD_STEP+1,"seeds":BLOOD_FOLLOWUP_SEEDS,"variants":BLOOD_FOLLOWUP_VARIANTS,"classes":{},"attempts":0,"errors":0}
  var patch_rows: Array = []
  var patch_attempts: int = 0
  var patch_errors: int = 0
@@ -318,20 +326,25 @@ func progression() -> Dictionary:
     patch_attempts += int(patch.attempts)
     patch_errors += int(patch.errors)
    if step==BLOOD_STEP:
-    var boss_test: Dictionary = blood_experiment(hero,enemy,attrs,state.deck)
+    var boss_test: Dictionary = blood_experiment(hero,enemy,attrs,state.deck,BLOOD_VARIANTS,BLOOD_SEEDS)
     blood.classes[hero] = boss_test.variants
     blood.attempts += int(boss_test.attempts)
     blood.errors += int(boss_test.errors)
+    var followup: Dictionary = blood_experiment(hero,enemy,attrs,state.deck,BLOOD_FOLLOWUP_VARIANTS,BLOOD_FOLLOWUP_SEEDS)
+    blood_followup.classes[hero] = followup.variants
+    blood_followup.attempts += int(followup.attempts)
+    blood_followup.errors += int(followup.errors)
    earn_story_rewards(state,step)
   if step==BLOOD_STEP:
    print("CAMPAIGN_BLOOD: "+JSON.stringify(blood))
+   print("CAMPAIGN_BLOOD_FOLLOWUP: "+JSON.stringify(blood_followup))
   if patched:
    patch_rows.append(patch_row)
    print("CAMPAIGN_PATCH: "+JSON.stringify(patch_row))
   rows.append(row)
   print("CAMPAIGN_PROGRESSION: "+JSON.stringify(row))
   xp += Campaign.experience(step)
- return {"method":"actual new-profile starter vs affordable scripted deck changes, identical seed and attributes; assumes each prior encounter completed once, no mission or loss rewards","seeds":PROGRESSION_SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"totals":totals,"plans":UPGRADE_PLANS,"blood_experiment":blood,"patch":{"method":"live adjustment vs original; same evolved deck, attributes and independent seed","seeds":PATCH_SEEDS,"attempts":patch_attempts,"errors":patch_errors,"encounters":patch_rows}}
+ return {"method":"actual new-profile starter vs affordable scripted deck changes, identical seed and attributes; assumes each prior encounter completed once, no mission or loss rewards","seeds":PROGRESSION_SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"totals":totals,"plans":UPGRADE_PLANS,"blood_experiment":blood,"blood_followup":blood_followup,"patch":{"method":"live adjustment vs original; same evolved deck, attributes and independent seed","seeds":PATCH_SEEDS,"attempts":patch_attempts,"errors":patch_errors,"encounters":patch_rows}}
 
 func run() -> void:
  var rows: Array = []
@@ -386,5 +399,5 @@ func run() -> void:
   return
  file.store_string(JSON.stringify({"method":"AI vs AI; free classes, historical Catalog.DECKS (not current new-account mage), deterministic seeds, victory XP only, fixed attribute allocation; flags are exploratory, not human win rates","seeds":SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"confirmation":confirmed,"progression":progressed},"  "))
  file.close()
- print("CAMPAIGN_SUMMARY: "+JSON.stringify({"encounters":rows.size(),"attempts":attempts,"errors":errors,"confirmation_encounters":confirmed.encounters.size(),"confirmation_attempts":confirmed.attempts,"confirmation_errors":confirmed.errors,"progression_attempts":progressed.attempts,"progression_errors":progressed.errors,"progression_totals":progressed.totals,"patch_attempts":progressed.patch.attempts,"patch_errors":progressed.patch.errors,"blood_attempts":progressed.blood_experiment.attempts,"blood_errors":progressed.blood_experiment.errors}))
- quit(0 if errors==0 and attempts==Campaign.TOTAL*2*SEEDS.size() and confirmed.errors==0 and confirmed.attempts==confirmed.encounters.size()*2*VARIANTS.size()*CONFIRM_SEEDS.size() and progressed.errors==0 and progressed.attempts==Campaign.TOTAL*4*PROGRESSION_SEEDS.size() and progressed.patch.errors==0 and progressed.patch.attempts==Tower.STORY_BALANCE.size()*4*PATCH_SEEDS.size() and progressed.blood_experiment.errors==0 and progressed.blood_experiment.attempts==2*BLOOD_VARIANTS.size()*BLOOD_SEEDS.size() else 1)
+ print("CAMPAIGN_SUMMARY: "+JSON.stringify({"encounters":rows.size(),"attempts":attempts,"errors":errors,"confirmation_encounters":confirmed.encounters.size(),"confirmation_attempts":confirmed.attempts,"confirmation_errors":confirmed.errors,"progression_attempts":progressed.attempts,"progression_errors":progressed.errors,"progression_totals":progressed.totals,"patch_attempts":progressed.patch.attempts,"patch_errors":progressed.patch.errors,"blood_attempts":progressed.blood_experiment.attempts,"blood_errors":progressed.blood_experiment.errors,"blood_followup_attempts":progressed.blood_followup.attempts,"blood_followup_errors":progressed.blood_followup.errors}))
+ quit(0 if errors==0 and attempts==Campaign.TOTAL*2*SEEDS.size() and confirmed.errors==0 and confirmed.attempts==confirmed.encounters.size()*2*VARIANTS.size()*CONFIRM_SEEDS.size() and progressed.errors==0 and progressed.attempts==Campaign.TOTAL*4*PROGRESSION_SEEDS.size() and progressed.patch.errors==0 and progressed.patch.attempts==Tower.STORY_BALANCE.size()*4*PATCH_SEEDS.size() and progressed.blood_experiment.errors==0 and progressed.blood_experiment.attempts==2*BLOOD_VARIANTS.size()*BLOOD_SEEDS.size() and progressed.blood_followup.errors==0 and progressed.blood_followup.attempts==2*BLOOD_FOLLOWUP_VARIANTS.size()*BLOOD_FOLLOWUP_SEEDS.size() else 1)

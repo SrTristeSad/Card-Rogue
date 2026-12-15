@@ -54,7 +54,8 @@ const STORY_BALANCE = {
  9:{"hp_percent":85,"attr_percent":100},
  10:{"hp_percent":85,"attr_percent":100},
  24:{"hp_percent":90,"attr_percent":75},
- 26:{"hp_percent":90,"attr_percent":75}
+ 26:{"hp_percent":90,"attr_percent":75},
+ 29:{"hp_percent":70,"attr_percent":100}
 }
 
 static func adjust_story_encounter(result: Dictionary,step: int,enabled: bool) -> Dictionary:
