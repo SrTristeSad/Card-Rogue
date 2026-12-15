@@ -134,3 +134,48 @@ static func enumerate_hands(n: int,left: int,start: int,mask: int,flags: int,sim
 
 static func percentage(count: int,hands: int) -> float:
  return 100.0*float(count)/maxi(1,hands)
+
+# A derrota sugere efeitos, nao uma compra nem uma troca automatica.
+# Fadiga nao tem uma carta universal de resposta: conserva a dica de uso do monte.
+static func review_topics(review: Array) -> Array[String]:
+ var topics: Array[String] = []
+ for item in review:
+  var id: String = str(item.get("id",""))
+  if id in ["blocked","healed","status"] and not topics.has(id):
+   topics.append(id)
+ return topics
+
+static func tactical_effects(card: Dictionary,topics: Array) -> Array[String]:
+ var labels: Array[String] = []
+ if Catalog.is_offensive(card):
+  if "blocked" in topics:
+   if int(card.get("pierce",0))>0:
+    labels.append("Perfuração")
+   if not Catalog.attack_statuses(card).is_empty():
+    labels.append("Efeito persistente (se causar dano)")
+  if "healed" in topics and int(card.get("execute_bonus",0))>0:
+   labels.append("Execução com vida baixa")
+ if "status" in topics and card.type=="action":
+  for effect in Catalog.effect_list(card):
+   if str(effect.get("effect",""))=="cleanse" and int(effect.get("value",0))>0:
+    if not labels.has("Purificação"):
+     labels.append("Purificação")
+ return labels
+
+# Uma abertura de combo so conta quando um material real esta no rascunho.
+# O custo combinado deve caber na capacidade atual de energia.
+static func tactical_options(id: String,deck: Array,topics: Array,cap: int) -> Array[String]:
+ var options: Array[String] = []
+ if topics.is_empty() or not Catalog.DATA.has(id):
+  return options
+ var card: Dictionary = Catalog.DATA[id]
+ if card.type!="combo" and int(card.cost)<=cap:
+  options.append_array(tactical_effects(card,topics))
+ for relation in relations(id,deck):
+  var fused: Dictionary = relation.card
+  if int(fused.cost)>cap:
+   continue
+  var effects: Array[String] = tactical_effects(fused,topics)
+  if not effects.is_empty():
+   options.append("Com %s (%d EN): %s" % [Catalog.DATA[relation.other].name,int(fused.cost),", ".join(effects)])
+ return options

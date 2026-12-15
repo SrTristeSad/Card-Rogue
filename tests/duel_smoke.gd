@@ -1142,7 +1142,20 @@ func test_campaign_flow() -> void:
  lab.render()
  check(lab.result_saved and lab.result_receipt.xp==10 and lab.result_receipt.level_after==2 and lab.profile.data.campaign_step==0,"derrota elegivel concede XP sem avancar historia")
  check(is_instance_valid(lab.root.find_child("ResultTacticalReview",true,false)),"dica visivel apos derrota com dano bloqueado")
- lab.retry_campaign_scene()
+ var review_profile: Dictionary = lab.profile.data.duplicate(true)
+ var review_hash: String = FileAccess.get_sha256(lab.profile.path)
+ check(lab.root.find_child("ResultReviewDeck",true,false) is Button,"resultado oferece cartas uteis")
+ lab.open_review_editor()
+ check(lab.screen_mode=="deck_editor" and lab.deck_filter=="tactical" and lab.preparation_review_topics()==["blocked"],"diagnostico abre filtro contextual")
+ var reviewed_ids: Array = lab.filtered_cards("tactical","warrior",true)
+ var reviewed_legal: bool = true
+ for id in reviewed_ids:
+  if not Catalog.allowed(id,"warrior") or not lab.profile.data.collection.has(id) or lab.tactical_card_options(id).is_empty():
+   reviewed_legal = false
+ check(reviewed_legal and not reviewed_ids.is_empty(),"filtro mostra somente cartas possuidas compativeis")
+ check(lab.draft_deck==review_profile.slots[0].deck and lab.profile.data==review_profile and FileAccess.get_sha256(lab.profile.path)==review_hash,"diagnostico nao compra nem edita cartas")
+ lab.return_from_preparation()
+ check(lab.preparation_review_topics().is_empty(),"filtro contextual descartado ao sair")
  var retried: Dictionary = Tower.story_encounter(0,2)
  var retry_hp = lab.root.find_child("StoryEnemyHP",true,false)
  check(lab.screen_mode=="story" and lab.campaign_index==0 and lab.tower_level==2,"nova tentativa recalcula nivel")
@@ -2185,6 +2198,15 @@ func test_result_receipt() -> void:
  check(review.size()==2 and review[0].id=="status" and review[1].id=="fatigue","limiar e desempate deterministicos")
  observed = history.build([{"type":"sacrifice","side":0,"amount":30,"hp_after":42}],1)
  check(results.tactical_review(results.summary(game.view_for(0),observed,false,true,receipt)).is_empty(),"sacrificio isolado nao gera dica falsa de fadiga")
+ var analysis = preload("res://scripts/duel/deck_analysis.gd")
+ check(analysis.review_topics([{"id":"blocked"},{"id":"fatigue"},{"id":"blocked"},{"id":"status"}])==["blocked","status"],"topicos de carta excluem fadiga e duplicatas")
+ check(analysis.tactical_options("shield_break",[],["blocked"],9).has("Perfuração"),"recomenda perfuracao real")
+ check(analysis.tactical_options("action_cleanse",[],["status"],9).has("Purificação"),"recomenda purificacao real")
+ check(analysis.tactical_options("warrior_execution",[],["healed"],9).has("Execução com vida baixa"),"recomenda execucao condicional")
+ check(analysis.tactical_options("guard",[],["blocked","healed","status"],9).is_empty(),"nao sugere carta sem efeito relevante")
+ check(analysis.tactical_options("samurai_edge",[],["blocked"],9).is_empty() and not analysis.tactical_options("samurai_edge",["strike"],["blocked"],9).is_empty(),"combo exige material no rascunho")
+ check(analysis.tactical_options("samurai_edge",["strike"],["blocked"],1).is_empty(),"combo acima da capacidade nao recomendado")
+ check(analysis.tactical_options("action_draw",["action_focus"],["fatigue"],9).is_empty(),"fadiga nao recomenda compra de cartas")
 
 func test_grimoire() -> void:
  var guide = preload("res://scripts/duel/grimoire.gd")

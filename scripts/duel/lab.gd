@@ -738,7 +738,7 @@ func start_challenge(slot: int) -> void:
 
 # Keep the exact encounter, including replay/challenge and the story recap,
 # while the player voluntarily edits the deck or visits the card shop.
-func open_story_preparation(destination: String) -> void:
+func open_story_preparation(destination: String,review_topics: Array = []) -> void:
  if screen_mode!="story" or training_active or not profile.readable or destination not in ["editor","shop","training"]:
   return
  if selected_slot<0 or selected_slot>=profile.data.slots.size() or campaign_index<0 or campaign_index>=Campaign.TOTAL:
@@ -748,6 +748,7 @@ func open_story_preparation(destination: String) -> void:
   return
  preparation_context = {"slot":selected_slot,"identity":selected_identity,"checkpoint":int(profile.data.campaign_step),"step":campaign_index,"replay":campaign_replay,"challenge":challenge_active,"challenge_valid":challenge_valid,"transition":story_transition}
  if destination=="editor":
+  preparation_context["review_topics"] = review_topics.duplicate()
   open_deck_editor(selected_slot)
  elif destination=="shop":
   show_shop()
@@ -1064,6 +1065,29 @@ func render_duel_result() -> void:
   line(tips,"O QUE EXPERIMENTAR NA PRÓXIMA TENTATIVA",18).modulate = Color("82d8cc")
   for item in review:
    line(tips,str(item.label),16)
+  if result_saved and tower_number>0 and (not challenge_active or training_story_step>=0) and (not training_active or training_story_step>=0) and not DeckAnalysis.review_topics(review).is_empty():
+   var consult: Button = action(tips,"Consultar cartas úteis",open_review_editor)
+   consult.name = "ResultReviewDeck"
+
+func open_review_editor() -> void:
+ if screen_mode!="combat" or playback_busy or is_instance_valid(card_preview) or is_instance_valid(abandon_dialog) or not result_saved or game.winner!=1 or not profile.readable or tower_number<=0:
+  return
+ if training_active and training_story_step<0:
+  return
+ if challenge_active and not training_active:
+  return
+ var topics: Array[String] = DeckAnalysis.review_topics(DuelResult.tactical_review(public_duel_result()))
+ if topics.is_empty():
+  return
+ var old_step: int = campaign_index
+ var old_slot: int = selected_slot
+ var old_identity: String = selected_identity
+ if training_active:
+  exit_training()
+ else:
+  retry_campaign_scene()
+ if screen_mode=="story" and campaign_index==old_step and selected_slot==old_slot and selected_identity==old_identity:
+  open_story_preparation("editor",topics)
 
 func add_result_fighter(parent: Node,side: int,stats: Dictionary) -> void:
  var tint: Color = Color("82b9ae") if side==0 else Color("bf777c")
@@ -2323,7 +2347,7 @@ func open_deck_editor(slot: int) -> void:
  var entry: Dictionary = profile.data.slots[slot]
  editor_identity = entry.id
  draft_deck = entry.deck.duplicate()
- deck_filter = "all"
+ deck_filter = "all" if preparation_review_topics().is_empty() else "tactical"
  deck_page = 0
  deck_recipes_open = false
  deck_analysis_open = false
@@ -2516,6 +2540,8 @@ func show_deck_editor() -> void:
  var collection_panel: Control = collection.get_parent() as Control
  collection_panel.size_flags_stretch_ratio = 1.5
  line(collection,"COLECAO DISPONIVEL",22)
+ if deck_filter=="tactical":
+  line(collection,"Opções da sua coleção. Considere custo e materiais; nenhuma carta será trocada automaticamente.",16)
  add_filters(collection,deck_filter,true)
  add_deck_search(collection)
  var ids: Array[String] = filtered_cards(deck_filter,entry["class"],true)
@@ -2531,6 +2557,10 @@ func show_deck_editor() -> void:
   var used: int = draft_deck.count(id)
   var body: VBoxContainer = market_card(grid,id)
   line(body,"%d/%d copias em uso | Limite %d" % [used,owned,Catalog.copy_limit(id)],16)
+  if deck_filter=="tactical":
+   var options: Array[String] = tactical_card_options(id)
+   for option in options.slice(0,3):
+    line(body,str(option),14).modulate = Color("82d8cc")
   var links: Array = DeckAnalysis.relations(id,draft_deck)
   if not links.is_empty():
    line(body,"SINERGIA | %d receita(s) com o baralho" % links.size(),14).modulate = Color("f0d39b")
@@ -2930,6 +2960,23 @@ func market_card(parent: Node,id: String) -> VBoxContainer:
   note.modulate = Color("cbbd99")
  return body
 
+# Contexto restrito ao editor aberto a partir do resultado do confronto.
+func preparation_review_topics() -> Array:
+ if preparation_context.is_empty() or editor_slot!=int(preparation_context.get("slot",-1)) or editor_identity!=str(preparation_context.get("identity","")):
+  return []
+ if int(preparation_context.get("checkpoint",-1))!=int(profile.data.campaign_step):
+  return []
+ return preparation_context.get("review_topics",[])
+
+func tactical_card_options(id: String) -> Array[String]:
+ if editor_slot<0 or editor_slot>=profile.data.slots.size():
+  return []
+ var entry: Dictionary = profile.data.slots[editor_slot]
+ if entry.is_empty() or str(entry.id)!=editor_identity or not Catalog.allowed(id,entry["class"]) or int(profile.data.collection.get(id,0))<=0:
+  return []
+ var cap: int = DuelEngine.ENERGY_LIMIT+int(Champions.bonuses(entry.attributes).capacity)
+ return DeckAnalysis.tactical_options(id,draft_deck,preparation_review_topics(),cap)
+
 func filtered_cards(filter: String,hero: String = "",owned_only: bool = false) -> Array[String]:
  var result: Array[String] = []
  for id in Catalog.DATA:
@@ -2945,6 +2992,8 @@ func filtered_cards(filter: String,hero: String = "",owned_only: bool = false) -
   if filter=="reaction" and card.type!="reaction":
    continue
   if filter=="exclusive" and not Catalog.EXCLUSIVE.has(id):
+   continue
+  if owned_only and filter=="tactical" and tactical_card_options(id).is_empty():
    continue
   if owned_only and not DeckAnalysis.matches(id,filter,draft_deck,profile.data.collection):
    continue
@@ -2970,6 +3019,9 @@ func add_filters(parent: Node,current: String,editor: bool) -> void:
    var button: Button = action(strategic,names[id],set_filter.bind(id,true),current==id)
    button.add_theme_font_size_override("font_size",14)
    button.clip_text = true
+  if not preparation_review_topics().is_empty():
+   var tactical_button: Button = action(parent,"Cartas úteis contra a última dificuldade",set_filter.bind("tactical",true),current=="tactical")
+   tactical_button.name = "DeckTacticalFilter"
 
 func set_filter(value: String,editor: bool) -> void:
  if editor:
