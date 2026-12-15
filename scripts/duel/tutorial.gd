@@ -5,7 +5,7 @@ const LESSONS = [
  ["attack","Atacar","Um ataque ou fusão ofensiva por turno. O custo em energia e o dano aparecem antes da confirmação."],
  ["action","Usar ação","Uma ação de suporte por turno, além do ataque. Cura, compra, foco e recarga têm condições próprias."],
  ["trap","Preparar armadilha","Até três espaços. A armadilha fica oculta e reage ao gatilho indicado; o prazo conta turnos do adversário."],
- ["fusion","Fundir duas cartas","Escolha uma carta e um material compatível da mão. Confirme o resultado e pague a soma dos custos. Uma fusão ofensiva gasta o ataque; a de suporte gasta a ação; a de armadilha ocupa um espaço."],
+ ["fusion","Ativar fusão","Use uma abertura de combo e seu material. Para receitas extras, ative o Selo de Fusão e escolha dois materiais da mão. Confirme o resultado e pague a soma dos custos. Uma fusão ofensiva gasta o ataque; a de suporte gasta a ação; a de armadilha ocupa um espaço."],
  ["turn","Encerrar turno","Quando terminar suas jogadas, encerre o turno. O adversário joga; no próximo turno você compra e recupera energia."]
 ]
 
@@ -108,7 +108,7 @@ static func explain(lesson: String,item: Dictionary) -> Dictionary:
  var cost: int = int(card.cost)
  var detail: String = ""
  if int(item.partner)>=0:
-  detail = "%s + %s = %s. Custo total: %d EN. %s %s" % [Catalog.DATA[item.id].name,Catalog.DATA[item.material].name,name,cost,Catalog.describe(card),Catalog.fusion_rule(card)]
+  detail = ("Selo de Fusão + " if card.get("activation","")==Catalog.FUSION_SEAL else "")+"%s + %s = %s. Custo total: %d EN. %s %s" % [Catalog.DATA[item.id].name,Catalog.DATA[item.material].name,name,cost,Catalog.describe(card),Catalog.fusion_rule(card)]
  else:
   detail = "%s: %d EN. %s" % [name,cost,Catalog.describe(card)]
  match lesson:
@@ -125,6 +125,6 @@ static func explain(lesson: String,item: Dictionary) -> Dictionary:
    result.short = "Prepare uma armadilha"
    result.text = "A armadilha fica oculta até o gatilho. "+detail
   "fusion":
-   result.short = "Combine duas cartas"
+   result.short = "Ative a fusão"
    result.text = "Escolha o material, confira o resultado e confirme se desejar. "+detail
  return result

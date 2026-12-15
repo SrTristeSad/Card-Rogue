@@ -419,6 +419,15 @@ static func challenge_met(tower: int,round_value: int,hp: int,max_hp: int,prepar
 static func gold_reward(won: bool, eligible_loss: bool) -> int:
  return 80 if won else (15 if eligible_loss else 0)
 
+# Perfis existentes recebem uma copia sem custo, somente ao solicitar.
+# Nao substitui cartas nem muda a versao do save.
+func claim_fusion_seal() -> bool:
+ if not readable or int(data.collection.get(Catalog.FUSION_SEAL,0))>0:
+  return false
+ var next: Dictionary = data.duplicate(true)
+ next.collection[Catalog.FUSION_SEAL] = 1
+ return write_profile(next)
+
 func buy_card(id: String) -> bool:
  if not Catalog.DATA.has(id) or int(data.collection.get(id,0))>=Catalog.copy_limit(id) or int(data.gold)<Catalog.price(id):
   return false

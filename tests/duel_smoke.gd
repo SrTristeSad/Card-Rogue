@@ -371,7 +371,7 @@ func test_lab_ui() -> void:
   return
  lab.start_campaign(0)
  lab.begin_encounter(0)
- lab.game.sides[0].hand = ["strike","heavy","double_cut","guard","riposte","renewal","last_stand"]
+ lab.game.sides[0].hand = ["strike","heavy","double_cut","guard","riposte","renewal",Catalog.FUSION_SEAL]
  lab.game.sides[0].energy = 1
  lab.tutorial_enabled = true
  lab.tutorial_progress.clear()
@@ -483,10 +483,14 @@ func test_lab_ui() -> void:
  lab.close_preview()
  check(lab.game.sides[0].hand==before and lab.game.sides[0].energy==4,"cancelar preserva cartas e energia")
  lab.show_card_preview(3,"guard")
- lab.select_fusion_material(4)
- check(lab.fusion_result_label.text=="Defesa vingativa" and lab.fusion_result_kind.text=="ARMADILHA" and lab.fusion_cost_label.text=="3 EN | Restam 1","previa da armadilha fundida")
- lab.select_fusion_material(5)
- check(lab.fusion_result_label.text=="Guarda restauradora" and not lab.fusion_choices[4].button_pressed and lab.fusion_choices[5].button_pressed,"troca material sem executar")
+ check(not is_instance_valid(lab.fusion_confirm),"carta comum não inicia fusão")
+ lab.close_preview()
+ lab.show_card_preview(6,Catalog.FUSION_SEAL)
+ check(is_instance_valid(lab.fusion_confirm) and lab.fusion_confirm.disabled and lab.card_preview.find_child("SealFusionPreview",true,false)!=null,"Selo abre seleção de três cartas")
+ lab.select_seal_recipe(3,4)
+ check(lab.fusion_result_label.text=="Defesa vingativa" and lab.fusion_result_kind.text=="ARMADILHA" and lab.fusion_cost_label.text=="3 EN | Restam 1","previa da armadilha com Selo")
+ lab.select_seal_recipe(3,5)
+ check(lab.fusion_result_label.text=="Guarda restauradora" and not lab.fusion_choices[3*DuelEngine.HAND_LIMIT+4].button_pressed and lab.fusion_choices[3*DuelEngine.HAND_LIMIT+5].button_pressed,"troca materiais sem executar")
  lab.close_preview()
  check(lab.game.sides[0].hand==before and lab.game.sides[0].field.is_empty(),"previa de armadilha nao revela nem prepara")
  lab.game.sides[0].field = [{"id":"guard","material":"riposte","remaining":1}]
@@ -730,7 +734,7 @@ func test_lab_ui() -> void:
   DirAccess.remove_absolute(path+".tmp")
 
 func test_new_cards() -> void:
- check(Catalog.DATA.size()==121 and Catalog.EXCLUSIVE.size()==75,"catalogo expandido")
+ check(Catalog.DATA.size()==122 and Catalog.EXCLUSIVE.size()==75,"catalogo expandido")
  for id in Catalog.DATA:
   check(Catalog.RARITY.has(id) and not Catalog.describe(Catalog.DATA[id]).is_empty(),"metadados e descricao "+id)
  var game = fixture()
@@ -1606,6 +1610,12 @@ func test_full_catalog_legality() -> void:
   var game = fixture()
   var card: Dictionary = Catalog.DATA[id]
   game.sides[0].hand = [id]
+  if id==Catalog.FUSION_SEAL:
+   check(not game.play(0,0),"iniciador não pode ser usado sozinho")
+   game.sides[0].hand = [id,"strike","heavy"]
+   game.sides[0].energy = 9
+   check(game.play(0,1,2,0) and game.sides[0].hand.is_empty(),"iniciador ativa dois materiais")
+   continue
   var partner: int = -1
   if card.type=="combo":
    game.sides[0].hand.append(card.combo_parts[0])
@@ -1689,6 +1699,9 @@ func test_extra_fusions() -> void:
   var duel = fixture()
   duel.sides[0].hand = [parts[0],parts[1]]
   duel.sides[0].energy = 9
+  var untouched: Dictionary = duel.sides[0].duplicate(true)
+  check(not duel.play(0,0,1) and duel.sides[0]==untouched,"receita exige Selo de Fusão "+key)
+  duel.sides[0].hand.append(Catalog.FUSION_SEAL)
   duel.sides[0].hp = 40
   var draw_before: int = duel.sides[0].draw.size()
   var expected_draw: int = 0
@@ -1698,11 +1711,11 @@ func test_extra_fusions() -> void:
   check(duel.fusion_reason(0,0,1).is_empty() and duel.play(0,0,1),"receita executavel "+key)
   check(duel.sides[0].hand.size()==expected_draw and duel.sides[0].draw.size()==draw_before-expected_draw,"consumo e compra corretos "+key)
   if card.type=="reaction":
-   check(duel.sides[0].field.size()==1 and duel.sides[0].discard.is_empty(),"armadilha ocupa um espaco "+key)
+   check(duel.sides[0].field.size()==1 and duel.sides[0].discard==[Catalog.FUSION_SEAL],"armadilha ocupa um espaco e consome iniciador "+key)
   else:
-   check(duel.sides[0].discard.size()==2,"dois materiais descartados "+key)
+   check(duel.sides[0].discard.size()==3 and Catalog.FUSION_SEAL in duel.sides[0].discard,"iniciador e dois materiais descartados "+key)
  var game = fixture()
- game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].hand = ["guard","riposte",Catalog.FUSION_SEAL]
  game.sides[0].energy = 3
  check(game.play(0,0,1) and game.sides[0].energy==0,"prepara defesa vingativa")
  check(game.events[-1].type=="prepared" and not game.events[-1].has("material") and not game.view_for(1).opponent.has("field"),"fusao de armadilha permanece oculta")
@@ -1711,34 +1724,35 @@ func test_extra_fusions() -> void:
  check(game.play(1,0) and game.sides[0].hp==67 and game.sides[1].hp==63,"bloqueia oito e contra-ataca nove")
  check(game.sides[0].field.is_empty() and game.sides[0].discard.has("guard") and game.sides[0].discard.has("riposte"),"dois materiais no descarte apos ativar")
  game = fixture()
- game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].hand = ["guard","riposte",Catalog.FUSION_SEAL]
  game.sides[0].energy = 3
  check(game.play(0,0,1),"armadilha para expirar")
  game.end_turn(0)
  game.end_turn(1)
- check(game.sides[0].field.is_empty() and game.sides[0].discard.size()==2,"expiracao conserva materiais")
+ check(game.sides[0].field.is_empty() and game.sides[0].discard.size()==3,"expiracao conserva materiais e iniciador")
  game = fixture()
- game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].hand = ["guard","riposte",Catalog.FUSION_SEAL]
  game.sides[0].energy = 3
  check(game.play(0,0,1),"armadilha para desarmar")
  game.end_turn(0)
  game.sides[1].hand = ["action_disarm"]
- check(game.play(1,0) and game.sides[0].discard.size()==2 and game.sides[0].field.is_empty(),"desarme conserva materiais")
+ check(game.play(1,0) and game.sides[0].discard.size()==3 and game.sides[0].field.is_empty(),"desarme conserva materiais e iniciador")
  game = fixture()
- game.sides[0].hand = ["flame_enchantment","heavy"]
+ game.sides[0].hand = ["flame_enchantment","heavy",Catalog.FUSION_SEAL]
  game.sides[0].energy = 3
  check(game.play(0,0,1) and game.sides[1].hp==54 and game.sides[1].statuses.has("burn") and game.sides[0].attacked,"espada flamejante")
  game = fixture()
- game.sides[0].hand = ["action_heal","action_mana"]
+ game.sides[0].hand = ["action_heal","action_mana",Catalog.FUSION_SEAL]
  game.sides[0].hp = 40
  check(game.play(0,0,1) and game.sides[0].hp==45 and game.sides[0].energy==3 and game.sides[0].action_used and not game.sides[0].attacked,"suporte cura e recarrega")
  game = fixture()
- game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].hand = ["guard","riposte",Catalog.FUSION_SEAL]
  game.sides[0].field = [{"id":"guard","remaining":1},{"id":"guard","remaining":1},{"id":"guard","remaining":1}]
- check(not game.play(0,0,1) and game.sides[0].hand.size()==2,"limite de armadilhas protege fusao")
+ check(not game.play(0,0,1) and game.sides[0].hand.size()==3,"limite de armadilhas protege fusao")
 
 func test_deck_fusion_recipes() -> void:
- var pairs: Array = Catalog.deck_fusions(["heavy","double_cut","heavy","strike","guard","riposte"])
+ check(Catalog.deck_fusions(["guard","riposte"]).is_empty(),"receita comum sem Selo não disponível")
+ var pairs: Array = Catalog.deck_fusions(["heavy","double_cut","heavy","strike","guard","riposte",Catalog.FUSION_SEAL])
  check(pairs.size()==4,"receitas distintas sem duplicar copias")
  var names: Array = []
  for pair in pairs:
@@ -1775,7 +1789,7 @@ func test_fusion_visuals() -> void:
  check(lab.hit_vfx({"id":"toxic_combo","material":"venom_dart","school":"physical"})=="poison","fusao venenosa tem impacto proprio")
  check(lab.hit_vfx({"id":"strike","school":"physical"})=="slash","ataque comum permanece")
  var game = fixture()
- game.sides[0].hand = ["flame_enchantment","heavy"]
+ game.sides[0].hand = ["flame_enchantment","heavy",Catalog.FUSION_SEAL]
  game.sides[0].energy = 3
  check(game.play(0,0,1),"fusao para validar eventos")
  var impacts: Array = []
@@ -1784,7 +1798,7 @@ func test_fusion_visuals() -> void:
    impacts.append(event)
  check(impacts.size()==1 and impacts[0].material=="heavy" and impacts[0].id=="flame_enchantment","um impacto publica os dois materiais")
  game = fixture()
- game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].hand = ["guard","riposte",Catalog.FUSION_SEAL]
  game.sides[0].energy = 3
  check(game.play(0,0,1),"preparo oculto para validar revelacao")
  check(not game.events[-1].has("material") and not game.events[-1].has("id"),"preparo nao dispara animacao de fusao")
@@ -2044,7 +2058,7 @@ func test_tutorial() -> void:
  game.sides[0].attacked = true
  hint = tutorial.next_hint(game,progress)
  check(hint.index==-1,"nao sugere segundo ataque")
- game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].hand = ["guard","riposte",Catalog.FUSION_SEAL]
  hint = tutorial.next_hint(game,progress)
  check(hint.lesson=="fusion" and hint.card.type=="reaction","fusao de armadilha apos ataque")
  var trap_progress: Dictionary = {}
@@ -2054,7 +2068,7 @@ func test_tutorial() -> void:
  hint = tutorial.next_hint(game,progress)
  check(hint.index==-1,"nao sugere armadilha sem espaco")
  game.sides[0].field.clear()
- game.sides[0].hand = ["action_heal","action_mana"]
+ game.sides[0].hand = ["action_heal","action_mana",Catalog.FUSION_SEAL]
  game.sides[0].hp = 40
  hint = tutorial.next_hint(game,progress)
  check(hint.lesson=="fusion" and hint.card.type=="action","fusao de suporte")
@@ -2064,7 +2078,7 @@ func test_tutorial() -> void:
  game.active = 1
  check(tutorial.next_hint(game,progress).index==-1,"sem sugestoes durante turno inimigo")
  game.active = 0
- game.sides[0].hand = ["guard","riposte"]
+ game.sides[0].hand = ["guard","riposte",Catalog.FUSION_SEAL]
  tutorial.record_play(progress,Catalog.fuse_cards("guard","riposte"),1)
  progress["turn"] = true
  check(tutorial.completed(progress)==6 and tutorial.next_hint(game,progress).lesson=="review","seis licoes concluidas")
@@ -2081,12 +2095,12 @@ func test_tutorial() -> void:
 
 func test_deck_analysis() -> void:
  var analysis = preload("res://scripts/duel/deck_analysis.gd")
- var deck: Array = ["double_cut","heavy","strike","guard","riposte","action_heal"]
+ var deck: Array = ["double_cut","heavy","strike","guard","riposte","action_heal",Catalog.FUSION_SEAL]
  var before: Array = deck.duplicate()
  var stats: Dictionary = analysis.overview(deck)
- check(stats.total==6 and stats.attack==2 and stats.combo==1 and stats.reaction==2 and stats.action==1,"categorias separadas")
- check(stats.total_energy==9 and is_equal_approx(stats.average,1.5),"custo base")
- check(stats.curve["0-1"]==3 and stats.curve["2-3"]==3,"curva por copias")
+ check(stats.total==7 and stats.attack==2 and stats.combo==1 and stats.reaction==2 and stats.action==2,"categorias separadas")
+ check(stats.total_energy==9 and is_equal_approx(stats.average,9.0/7.0),"custo base")
+ check(stats.curve["0-1"]==4 and stats.curve["2-3"]==3,"curva por copias")
  check(stats.orphans.is_empty() and stats.fusion_types.attack==3 and stats.fusion_types.reaction==2 and stats.fusion_types.action==0,"receitas distintas por categoria")
  check(analysis.orphan("double_cut",["double_cut","guard"]) and not analysis.orphan("double_cut",deck),"combo sem material")
  var orphaned: Dictionary = analysis.overview(["double_cut","double_cut","guard"])
@@ -2102,11 +2116,13 @@ func test_deck_analysis() -> void:
  check(opening=={"hands":3,"attack":2,"pair":1,"affordable":0},"enumeracao de duas em tres, energia 3")
  opening = analysis.opening(pair,4,2)
  check(opening=={"hands":3,"attack":2,"pair":1,"affordable":1},"mesmo par acessivel com quatro energia")
- opening = analysis.opening(["guard","guard","riposte"],3,2)
- check(opening=={"hands":3,"attack":0,"pair":2,"affordable":2},"probabilidade conta copias fisicas")
+ opening = analysis.opening(["guard","guard","riposte",Catalog.FUSION_SEAL],3,3)
+ check(opening=={"hands":4,"attack":0,"pair":2,"affordable":2},"probabilidade conta iniciador e copias fisicas")
  opening = analysis.opening(["action_heal","guard"],2,2)
+ check(opening=={"hands":1,"attack":0,"pair":0,"affordable":0},"sem iniciador nao ha fusao")
+ opening = analysis.opening(["action_heal","guard",Catalog.FUSION_SEAL],2,3)
  check(opening=={"hands":1,"attack":0,"pair":1,"affordable":1},"fusao de armadilha nao conta como ataque")
- opening = analysis.opening(["action_heal","action_mana"],2,2)
+ opening = analysis.opening(["action_heal","action_mana",Catalog.FUSION_SEAL],2,3)
  check(opening=={"hands":1,"attack":0,"pair":1,"affordable":1},"fusao de suporte nao conta como ataque")
  check(analysis.opening(["guard"],3,5).hands==0,"mao impossivel")
  check(analysis.overview([]).average==0.0 and analysis.overview([],{"energy":6}).cap==11,"rascunho vazio e bonus de capacidade")
@@ -2155,9 +2171,14 @@ func test_training() -> void:
  check(not training.prepare(game,recipe) and game.sides==before,"custo acima da capacidade recusado")
  game = fixture()
  var trap: Dictionary = {"first":"guard","second":"riposte"}
+ var trap_before: Array = game.sides.duplicate(true)
+ check(not training.prepare(game,trap) and game.sides==trap_before,"treino sem iniciador rejeitado")
+ var sealed_deck: Array = Catalog.initial_deck("warrior",Catalog.new_account_collection())
+ game.setup(sealed_deck,Catalog.DECKS.mage,123)
  check(training.prepare(game,trap) and game.play(0,0,1) and game.sides[0].field.size()==1 and game.sides[0].field[0].material=="riposte","exercicio de armadilha")
  var support_deck: Array = Catalog.DECKS.warrior.duplicate()
  support_deck[0] = "action_mana"
+ support_deck[1] = Catalog.FUSION_SEAL
  game = DuelEngine.new()
  game.setup(support_deck,Catalog.DECKS.mage,42)
  check(training.prepare(game,{"first":"action_heal","second":"action_mana"}) and game.sides[0].hp==60 and game.play(0,0,1) and game.sides[0].hp==65,"exercicio de cura e suporte")
@@ -2216,6 +2237,8 @@ func test_tactical_planning() -> void:
  plan = AI.choose_plan(view)
  check(plan.index==-1 or (game.fusion_reason(0,int(plan.index),int(plan.partner)).is_empty() if int(plan.partner)>=0 else game.invalid_reason(0,int(plan.index)).is_empty()),"nao escolhe suporte fundido ilegal")
  check(AI.candidate_partners(["double_cut","heavy","heavy"],0,4)==[1],"materiais repetidos nao duplicam ramos")
+ check(AI.candidate_partners(["guard","riposte"],0,3)==[-1] and AI.candidate_partners([Catalog.FUSION_SEAL],0,3).is_empty(),"IA não burla iniciador")
+ check(AI.remaining_hand(["guard","riposte",Catalog.FUSION_SEAL,"strike"],0,1)==["strike"],"planejamento consome três cartas")
  var own: Dictionary = view.own
  var enemy: Dictionary = view.opponent
  var plain: float = AI.reaction_score(Catalog.DATA.riposte,"riposte",[{"id":"guard","remaining":1}],own,enemy)
@@ -2238,7 +2261,7 @@ func test_tactical_planning() -> void:
   check(plan.index==-1 or (game.fusion_reason(0,int(plan.index),int(plan.partner)).is_empty() if int(plan.partner)>=0 else game.invalid_reason(0,int(plan.index)).is_empty()),"plano legal "+style)
  # Testa a previsao de recarga e cura sem consultar cartas ocultas.
  game = fixture()
- game.sides[0].hand = ["action_heal","action_mana","strike"]
+ game.sides[0].hand = ["action_heal","action_mana","strike",Catalog.FUSION_SEAL]
  game.sides[0].energy = 3
  game.sides[0].hp = 40
  view = game.view_for(0)
@@ -2378,10 +2401,10 @@ func test_grimoire() -> void:
  var guide = preload("res://scripts/duel/grimoire.gd")
  var all: Array = guide.all_recipes()
  var initial: Dictionary = Catalog.starter_collection()
- check(all.size()==81 and guide.cards({},initial).size()==121,"catalogo completo")
+ check(all.size()==81 and guide.cards({},initial).size()==122,"catalogo completo")
  check(guide.collection_count(initial)==initial.size(),"progresso da colecao")
  check(guide.cards({"ownership":"owned"},initial).size()==initial.size(),"filtro possuidas")
- check(guide.cards({"ownership":"missing"},initial).size()==121-initial.size(),"filtro ausentes")
+ check(guide.cards({"ownership":"missing"},initial).size()==122-initial.size(),"filtro ausentes")
  check(guide.normalized("  PURIFICAÇÃO  ")=="purificacao","busca ignora acentos")
  check(guide.text_matches("Golpe","") and guide.text_matches("Golpe","   ") and guide.recipes(all,{},initial).size()==all.size(),"busca vazia nao elimina cartas ou receitas")
  check(guide.cards({"query":"purificação"},initial).has("action_cleanse"),"busca por nome")
@@ -2398,8 +2421,8 @@ func test_grimoire() -> void:
   for hero in Catalog.DECKS:
    check((hero in guide.compatible_classes(recipe))==(Catalog.allowed(recipe.first,hero) and Catalog.allowed(recipe.second,hero)),"compatibilidade "+str(hero))
  var sample: Array = guide.recipes(all,{"query":"defesa vingativa"},initial)
- check(sample.size()==1 and sample[0].card.type=="reaction" and guide.materials_owned(sample[0],{"guard":1,"riposte":1}),"busca por resultado e materiais")
- check(not guide.materials_owned(sample[0],{"guard":1}),"material ausente")
+ check(sample.size()==1 and sample[0].card.type=="reaction" and guide.materials_owned(sample[0],{"guard":1,"riposte":1,"fusion_seal":1}),"busca por resultado e materiais")
+ check(not guide.materials_owned(sample[0],{"guard":1,"riposte":1}) and not guide.materials_owned(sample[0],{"guard":1}),"material ou iniciador ausente")
  check(guide.sources("strike",profiles).size()==2,"colecao inicial")
  check(guide.sources("shield_break",profiles).size()>=2,"recompensa de torre")
  check(guide.sources("action_cleanse",profiles).size()>=2,"recompensa da campanha")
@@ -2508,9 +2531,9 @@ func test_attribute_ui() -> void:
 func test_balance_audit() -> void:
  var audit = preload("res://scripts/duel/balance_audit.gd")
  var scan: Dictionary = audit.scan()
- check(scan.cards.size()==121 and scan.recipes.size()==81,"auditoria cobre catalogo integral")
+ check(scan.cards.size()==122 and scan.recipes.size()==81,"auditoria cobre catalogo integral")
  check(scan.incompatible_recipes.is_empty() and scan.above_base_capacity.is_empty(),"todas receitas cabem na capacidade base e em alguma classe")
- var expected: Dictionary = {"warrior":[13502,11524,10219],"mage":[13502,8715,6248],"hunter":[14217,8398,7811],"samurai":[13502,10501,9037],"renegade":[14712,8938,6667]}
+ var expected: Dictionary = {"warrior":[13502,5726,3751],"mage":[13502,5726,3751],"hunter":[14217,4570,3751],"samurai":[13502,5726,3751],"renegade":[14712,4570,2736]}
  for hero in audit.HEROES:
   var opening: Dictionary = scan.starters[hero].opening
   check(opening.hands==15504 and [opening.attack,opening.pair,opening.affordable]==expected[hero],"abertura exata "+hero)
@@ -2542,7 +2565,7 @@ func test_balance_experiment() -> void:
   check(deck.size()==20 and deck.count(spec.remove)==original[spec.hero].count(spec.remove)-1 and deck.count(spec.add)==original[spec.hero].count(spec.add)+1,"uma troca legal "+spec.id)
   check(Catalog.DECKS==original,"variante nao altera baralhos reais")
  var game = fixture()
- game.sides[0].hand = ["guard","riposte","guard","heavy"]
+ game.sides[0].hand = ["guard","riposte","guard","heavy",Catalog.FUSION_SEAL]
  game.sides[0].energy = 3
  var before: Array = game.sides.duplicate(true)
  var options: Dictionary = audit.reaction_options(game,0)
@@ -2588,9 +2611,9 @@ func test_mage_balance_preset() -> void:
  check(Catalog.mage_balance_deck(improved,fresh).is_empty(),"nao repete ajuste")
  for hero in Catalog.DECKS:
   if hero!="mage":
-   check(Catalog.initial_deck(hero,fresh)==Catalog.DECKS[hero],"outro campeao preservado "+hero)
+   check(Catalog.initial_deck(hero,fresh).count(Catalog.FUSION_SEAL)==1 and Catalog.valid_deck(Catalog.initial_deck(hero,fresh),hero,fresh),"iniciador no baralho novo "+hero)
  var opening: Dictionary = preload("res://scripts/duel/deck_analysis.gd").opening(improved)
- check(opening.hands==15504 and opening.attack==14217 and opening.pair==9030 and opening.affordable==6248,"variante identica a comparacao 0.0.92")
+ check(opening.hands==15504 and opening.attack==13502 and opening.pair==6335 and opening.affordable==3214,"abertura com Selo de Fusão e variante do mago")
  var profile = Champions.new()
  profile.path = "user://mage-balance-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
  check(profile.create_champion(0,"mage") and profile.data.slots[0].deck==improved,"novo campeao usa variante")
@@ -2604,6 +2627,9 @@ func test_mage_balance_preset() -> void:
  loaded.path = profile.path
  check(loaded.load_profile() and loaded.data==old and FileAccess.get_sha256(profile.path)==bytes_before,"carregamento antigo nao migra ou grava")
  check(loaded.create_champion(1,"mage") and loaded.data.slots[1].deck==original,"criacao em perfil antigo conserva legalidade")
+ var old_decks: Array = loaded.data.slots.duplicate(true)
+ var old_gold: int = int(loaded.data.gold)
+ check(loaded.claim_fusion_seal() and not loaded.claim_fusion_seal() and loaded.data.slots==old_decks and loaded.data.gold==old_gold,"resgate gratuito único sem editar baralhos")
  DirAccess.remove_absolute(profile.path)
  if FileAccess.file_exists(profile.path+".tmp"):
   DirAccess.remove_absolute(profile.path+".tmp")

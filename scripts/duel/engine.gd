@@ -81,6 +81,8 @@ func hand_reason(side: int,index: int) -> String:
  return ""
 
 func card_reason(side: int,card: Dictionary) -> String:
+ if card.get("fusion_activator",false):
+  return "Ative o Selo de Fusão e selecione dois materiais"
  var s: Dictionary = sides[side]
  if int(card.cost)>int(s.energy):
   return "Energia insuficiente"
@@ -119,13 +121,18 @@ func invalid_reason(side: int,index: int) -> String:
    return "Energia insuficiente para as duas cartas"
  return ""
 
-func fusion_reason(side: int,index: int,partner: int) -> String:
+func fusion_reason(side: int,index: int,partner: int,activation: int = -1) -> String:
  var why: String = hand_reason(side,index)
  if not why.is_empty():
   return why
  var state: Dictionary = sides[side]
- if partner not in Catalog.combo_partners(state.hand,index):
-  return "Selecione outra carta compativel da mao"
+ if partner<0 or partner>=state.hand.size() or partner==index or not Catalog.can_fuse(str(state.hand[index]),str(state.hand[partner])):
+  return "Selecione outra carta compatível da mão"
+ if Catalog.requires_fusion_seal(str(state.hand[index]),str(state.hand[partner])):
+  if Catalog.activation_index(state.hand,index,partner,activation)<0:
+   return "Selo de Fusão obrigatório na mão"
+ elif activation!=-1:
+  return "Esta abertura já inicia o combo"
  var result: Dictionary = fusion_card(side,index,partner)
  return card_reason(side,result)
 
@@ -145,7 +152,7 @@ func fusion_card(side: int,index: int,partner: int) -> Dictionary:
  var result: Dictionary = Catalog.fuse_cards(str(state.hand[index]),str(state.hand[partner]))
  return apply_bonuses(side,result) if not result.is_empty() else {}
 
-func play(side: int,index: int,partner: int = -1) -> bool:
+func play(side: int,index: int,partner: int = -1,activation: int = -1) -> bool:
  if not hand_reason(side,index).is_empty():
   return false
  var s: Dictionary = sides[side]
@@ -153,14 +160,21 @@ func play(side: int,index: int,partner: int = -1) -> bool:
  var material: String = ""
  var card: Dictionary = effective_card(side,id)
  if partner!=-1 or card.type=="combo":
-  if not fusion_reason(side,index,partner).is_empty():
+  if not fusion_reason(side,index,partner,activation).is_empty():
    return false
   material = str(s.hand[partner])
   card = fusion_card(side,index,partner)
-  s.hand.remove_at(maxi(index,partner))
-  s.hand.remove_at(mini(index,partner))
+  var consumed: Array[int] = [index,partner]
+  if Catalog.requires_fusion_seal(id,material):
+   consumed.append(Catalog.activation_index(s.hand,index,partner,activation))
+   # O iniciador e consumido de imediato; materiais de armadilhas ficam ocultos no campo.
+   s.discard.append(Catalog.FUSION_SEAL)
+  consumed.sort()
+  consumed.reverse()
+  for position in consumed:
+   s.hand.remove_at(position)
  else:
-  if not invalid_reason(side,index).is_empty():
+  if activation!=-1 or not invalid_reason(side,index).is_empty():
    return false
   s.hand.remove_at(index)
  s.energy -= int(card.cost)

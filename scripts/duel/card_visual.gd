@@ -12,15 +12,21 @@ const SHORT_RARITY = {"common":"COM","uncommon":"INC","rare":"RAR","epic":"EPI",
 const TRIGGERS = {"attack":"ATAQUE","heavy":"PESADO","light":"LEVE","magic":"MAGIA","physical":"FISICO","combo":"COMBO","low_hp":"HP <= 1/3"}
 
 static func palette(card: Dictionary) -> Dictionary:
+ if card.get("fusion_activator",false):
+  return {"edge":"78c9f4","paper":"203249","band":"284968"}
  return PALETTES.get(str(card.type),PALETTES.attack)
 
 static func color(card: Dictionary) -> Color:
  return Color(palette(card).edge)
 
 static func category(card: Dictionary) -> String:
+ if card.get("fusion_activator",false):
+  return "FUSÃO"
  return str({"attack":"ATAQUE","combo":"COMBO","action":"ACAO","reaction":"ARMADILHA"}.get(card.type,"CARTA"))
 
 static func symbol_key(id: String,card: Dictionary) -> String:
+ if id==Catalog.FUSION_SEAL:
+  return "combo"
  if id=="flame_enchantment":
   return "fire"
  if card.type=="action" or card.type=="reaction":
@@ -43,6 +49,8 @@ static func symbol_path(id: String,card: Dictionary) -> String:
  return "res://assets/duel/card_symbols/"+symbol_key(id,card)+".svg"
 
 static func primary(card: Dictionary) -> String:
+ if card.get("fusion_activator",false):
+  return "ATIVAR FUSÃO"
  if Catalog.is_offensive(card):
   var damage: int = 0
   for hit in card.hits:
@@ -68,6 +76,8 @@ static func primary(card: Dictionary) -> String:
  return Catalog.effect_text(card)
 
 static func secondary(card: Dictionary) -> String:
+ if card.get("fusion_activator",false):
+  return "REQUER 2 MATERIAIS"
  if card.type=="reaction":
   return "%s | %s" % [TRIGGERS.get(str(card.trigger),str(card.trigger)),("ATE ATIVAR" if int(card.duration)==0 else "%d T" % int(card.duration))]
  if card.type=="action":
