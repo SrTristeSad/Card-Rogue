@@ -215,10 +215,25 @@ const WALL_SEEDS = [13001,13003,13007,13009,13033,13037,13043,13049,13063,13093,
 const CROWN_STEPS = [41,42,45,48,49]
 const CROWN_VARIANTS = ["baseline","hp_70","hp_60","hp_70_attrs_50","hp_60_attrs_75"]
 const CROWN_SEEDS = [14009,14011,14029,14033,14051,14057,14071,14081,14083,14087,14107,14143,14149,14153,14159,14173,14177,14197,14207,14221,14243,14249,14251,14281,14293,14303,14321,14323,14327,14341,14347,14369]
+# Novas sementes independentes; carcereiro e capitao precisam de mais opcoes.
+# Para o regente, testar ajustes suaves em vez de repetir a reducao de 40%.
+const CROWN_FOLLOWUP_STEPS = [41,45,49]
+const CROWN_GUARD_VARIANTS = ["baseline","hp_60_attrs_75","hp_60_attrs_50","hp_50_attrs_75","hp_50_attrs_50"]
+const CROWN_REGENT_VARIANTS = ["baseline","hp_90","hp_85","hp_90_attrs_75","hp_85_attrs_75"]
+const CROWN_FOLLOWUP_SEEDS = [15013,15017,15031,15053,15061,15073,15077,15083,15091,15101,15107,15121,15131,15137,15139,15149]
+const CROWN_FOLLOWUP_SCALING = {
+ "hp_60_attrs_50":[60,50],"hp_50_attrs_75":[50,75],"hp_50_attrs_50":[50,50],
+ "hp_90":[90,100],"hp_85":[85,100],"hp_90_attrs_75":[90,75],"hp_85_attrs_75":[85,75]
+}
 const BLOOD_SWAPS = [["blood_oath","guard"],["renegade_hunger","arcane"],["renegade_fangs","strike"]]
 
 func blood_candidate(original: Dictionary,variant: String) -> Dictionary:
  var enemy: Dictionary = original.duplicate(true)
+ if CROWN_FOLLOWUP_SCALING.has(variant):
+  var scale_values: Array = CROWN_FOLLOWUP_SCALING[variant]
+  enemy.hp = maxi(1,roundi(float(original.hp)*float(scale_values[0])/100.0))
+  for key in enemy.attributes:
+   enemy.attributes[key] = roundi(float(original.attributes[key])*float(scale_values[1])/100.0)
  if variant in ["hp_70","combined"]:
   enemy.hp = maxi(1,roundi(float(original.hp)*(0.70 if variant=="hp_70" else 0.80)))
  if variant in ["hp_60","hp_60_attrs_75"]:
@@ -293,6 +308,7 @@ func progression() -> Dictionary:
  var bronze: Dictionary = {"step":BRONZE_STEP+1,"seeds":BRONZE_SEEDS,"variants":BRONZE_VARIANTS,"classes":{},"attempts":0,"errors":0}
  var wall: Dictionary = {"steps":[38,39],"seeds":WALL_SEEDS,"variants":WALL_VARIANTS,"encounters":[],"attempts":0,"errors":0}
  var crown: Dictionary = {"steps":[42,43,46,49,50],"seeds":CROWN_SEEDS,"variants":CROWN_VARIANTS,"encounters":[],"attempts":0,"errors":0}
+ var crown_followup: Dictionary = {"steps":[42,46,50],"seeds":CROWN_FOLLOWUP_SEEDS,"guard_variants":CROWN_GUARD_VARIANTS,"regent_variants":CROWN_REGENT_VARIANTS,"encounters":[],"attempts":0,"errors":0}
  var patch_rows: Array = []
  var patch_attempts: int = 0
  var patch_errors: int = 0
@@ -316,6 +332,7 @@ func progression() -> Dictionary:
   var patch_row: Dictionary = {"step":step+1,"enemy":enemy.name,"classes":{}}
   var wall_row: Dictionary = {"step":step+1,"enemy":enemy.name,"level":level_value,"classes":{},"attempts":0,"errors":0}
   var crown_row: Dictionary = {"step":step+1,"enemy":enemy.name,"level":level_value,"classes":{},"attempts":0,"errors":0}
+  var followup_row: Dictionary = {"step":step+1,"enemy":enemy.name,"level":level_value,"classes":{},"attempts":0,"errors":0}
   var patched: bool = Tower.STORY_BALANCE.has(step)
   var adjusted: Dictionary = Tower.story_encounter(step,level_value) if patched else {}
   for hero in ["warrior","mage"]:
@@ -374,6 +391,12 @@ func progression() -> Dictionary:
     crown_row.classes[hero] = crown_test.variants
     crown_row.attempts += int(crown_test.attempts)
     crown_row.errors += int(crown_test.errors)
+   if step in CROWN_FOLLOWUP_STEPS:
+    var followup_variants: Array = CROWN_REGENT_VARIANTS if step==49 else CROWN_GUARD_VARIANTS
+    var crown_retest: Dictionary = boss_experiment(hero,enemy,attrs,state.deck,followup_variants,CROWN_FOLLOWUP_SEEDS)
+    followup_row.classes[hero] = crown_retest.variants
+    followup_row.attempts += int(crown_retest.attempts)
+    followup_row.errors += int(crown_retest.errors)
    earn_story_rewards(state,step)
   if step in WALL_STEPS:
    wall.encounters.append(wall_row)
@@ -385,6 +408,11 @@ func progression() -> Dictionary:
    crown.attempts += int(crown_row.attempts)
    crown.errors += int(crown_row.errors)
    print("CAMPAIGN_CROWN: "+JSON.stringify(crown_row))
+  if step in CROWN_FOLLOWUP_STEPS:
+   crown_followup.encounters.append(followup_row)
+   crown_followup.attempts += int(followup_row.attempts)
+   crown_followup.errors += int(followup_row.errors)
+   print("CAMPAIGN_CROWN_FOLLOWUP: "+JSON.stringify(followup_row))
   if step==BRONZE_STEP:
    print("CAMPAIGN_BRONZE: "+JSON.stringify(bronze))
   if step==BLOOD_STEP:
@@ -396,7 +424,7 @@ func progression() -> Dictionary:
   rows.append(row)
   print("CAMPAIGN_PROGRESSION: "+JSON.stringify(row))
   xp += Campaign.experience(step)
- return {"method":"actual new-profile starter vs affordable scripted deck changes, identical seed and attributes; assumes each prior encounter completed once, no mission or loss rewards","seeds":PROGRESSION_SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"totals":totals,"plans":UPGRADE_PLANS,"blood_experiment":blood,"blood_followup":blood_followup,"bronze_experiment":bronze,"wall_experiment":wall,"crown_experiment":crown,"patch":{"method":"live adjustment vs original; same evolved deck, attributes and independent seed","seeds":PATCH_SEEDS,"attempts":patch_attempts,"errors":patch_errors,"encounters":patch_rows}}
+ return {"method":"actual new-profile starter vs affordable scripted deck changes, identical seed and attributes; assumes each prior encounter completed once, no mission or loss rewards","seeds":PROGRESSION_SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"totals":totals,"plans":UPGRADE_PLANS,"blood_experiment":blood,"blood_followup":blood_followup,"bronze_experiment":bronze,"wall_experiment":wall,"crown_experiment":crown,"crown_followup":crown_followup,"patch":{"method":"live adjustment vs original; same evolved deck, attributes and independent seed","seeds":PATCH_SEEDS,"attempts":patch_attempts,"errors":patch_errors,"encounters":patch_rows}}
 
 # Focused mode preserves the same progression economy and skips unrelated duels.
 func run_focused(path: String,mode: String) -> void:
@@ -525,5 +553,5 @@ func run() -> void:
   return
  file.store_string(JSON.stringify({"method":"AI vs AI; free classes, historical Catalog.DECKS (not current new-account mage), deterministic seeds, victory XP only, fixed attribute allocation; flags are exploratory, not human win rates","seeds":SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"confirmation":confirmed,"progression":progressed},"  "))
  file.close()
- print("CAMPAIGN_SUMMARY: "+JSON.stringify({"encounters":rows.size(),"attempts":attempts,"errors":errors,"confirmation_encounters":confirmed.encounters.size(),"confirmation_attempts":confirmed.attempts,"confirmation_errors":confirmed.errors,"progression_attempts":progressed.attempts,"progression_errors":progressed.errors,"progression_totals":progressed.totals,"patch_attempts":progressed.patch.attempts,"patch_errors":progressed.patch.errors,"blood_attempts":progressed.blood_experiment.attempts,"blood_errors":progressed.blood_experiment.errors,"blood_followup_attempts":progressed.blood_followup.attempts,"blood_followup_errors":progressed.blood_followup.errors,"bronze_attempts":progressed.bronze_experiment.attempts,"bronze_errors":progressed.bronze_experiment.errors,"wall_attempts":progressed.wall_experiment.attempts,"wall_errors":progressed.wall_experiment.errors,"crown_attempts":progressed.crown_experiment.attempts,"crown_errors":progressed.crown_experiment.errors}))
- quit(0 if errors==0 and attempts==Campaign.TOTAL*2*SEEDS.size() and confirmed.errors==0 and confirmed.attempts==confirmed.encounters.size()*2*VARIANTS.size()*CONFIRM_SEEDS.size() and progressed.errors==0 and progressed.attempts==Campaign.TOTAL*4*PROGRESSION_SEEDS.size() and progressed.patch.errors==0 and progressed.patch.attempts==Tower.STORY_BALANCE.size()*4*PATCH_SEEDS.size() and progressed.blood_experiment.errors==0 and progressed.blood_experiment.attempts==2*BLOOD_VARIANTS.size()*BLOOD_SEEDS.size() and progressed.blood_followup.errors==0 and progressed.blood_followup.attempts==2*BLOOD_FOLLOWUP_VARIANTS.size()*BLOOD_FOLLOWUP_SEEDS.size() and progressed.bronze_experiment.errors==0 and progressed.bronze_experiment.attempts==2*BRONZE_VARIANTS.size()*BRONZE_SEEDS.size() and progressed.wall_experiment.errors==0 and progressed.wall_experiment.encounters.size()==WALL_STEPS.size() and progressed.wall_experiment.attempts==2*WALL_STEPS.size()*WALL_VARIANTS.size()*WALL_SEEDS.size() and progressed.crown_experiment.errors==0 and progressed.crown_experiment.encounters.size()==CROWN_STEPS.size() and progressed.crown_experiment.attempts==2*CROWN_STEPS.size()*CROWN_VARIANTS.size()*CROWN_SEEDS.size() else 1)
+ print("CAMPAIGN_SUMMARY: "+JSON.stringify({"encounters":rows.size(),"attempts":attempts,"errors":errors,"confirmation_encounters":confirmed.encounters.size(),"confirmation_attempts":confirmed.attempts,"confirmation_errors":confirmed.errors,"progression_attempts":progressed.attempts,"progression_errors":progressed.errors,"progression_totals":progressed.totals,"patch_attempts":progressed.patch.attempts,"patch_errors":progressed.patch.errors,"blood_attempts":progressed.blood_experiment.attempts,"blood_errors":progressed.blood_experiment.errors,"blood_followup_attempts":progressed.blood_followup.attempts,"blood_followup_errors":progressed.blood_followup.errors,"bronze_attempts":progressed.bronze_experiment.attempts,"bronze_errors":progressed.bronze_experiment.errors,"wall_attempts":progressed.wall_experiment.attempts,"wall_errors":progressed.wall_experiment.errors,"crown_attempts":progressed.crown_experiment.attempts,"crown_errors":progressed.crown_experiment.errors,"crown_followup_attempts":progressed.crown_followup.attempts,"crown_followup_errors":progressed.crown_followup.errors}))
+ quit(0 if errors==0 and attempts==Campaign.TOTAL*2*SEEDS.size() and confirmed.errors==0 and confirmed.attempts==confirmed.encounters.size()*2*VARIANTS.size()*CONFIRM_SEEDS.size() and progressed.errors==0 and progressed.attempts==Campaign.TOTAL*4*PROGRESSION_SEEDS.size() and progressed.patch.errors==0 and progressed.patch.attempts==Tower.STORY_BALANCE.size()*4*PATCH_SEEDS.size() and progressed.blood_experiment.errors==0 and progressed.blood_experiment.attempts==2*BLOOD_VARIANTS.size()*BLOOD_SEEDS.size() and progressed.blood_followup.errors==0 and progressed.blood_followup.attempts==2*BLOOD_FOLLOWUP_VARIANTS.size()*BLOOD_FOLLOWUP_SEEDS.size() and progressed.bronze_experiment.errors==0 and progressed.bronze_experiment.attempts==2*BRONZE_VARIANTS.size()*BRONZE_SEEDS.size() and progressed.wall_experiment.errors==0 and progressed.wall_experiment.encounters.size()==WALL_STEPS.size() and progressed.wall_experiment.attempts==2*WALL_STEPS.size()*WALL_VARIANTS.size()*WALL_SEEDS.size() and progressed.crown_experiment.errors==0 and progressed.crown_experiment.encounters.size()==CROWN_STEPS.size() and progressed.crown_experiment.attempts==2*CROWN_STEPS.size()*CROWN_VARIANTS.size()*CROWN_SEEDS.size() and progressed.crown_followup.errors==0 and progressed.crown_followup.encounters.size()==CROWN_FOLLOWUP_STEPS.size() and progressed.crown_followup.attempts==2*(2*CROWN_GUARD_VARIANTS.size()+CROWN_REGENT_VARIANTS.size())*CROWN_FOLLOWUP_SEEDS.size() else 1)

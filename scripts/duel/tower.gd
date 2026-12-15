@@ -59,7 +59,11 @@ const STORY_BALANCE = {
  # Confrontos 38/39: experimento pareado de 32 sementes por classe.
  37:{"hp_percent":60,"attr_percent":75},
  38:{"hp_percent":60,"attr_percent":75},
- 39:{"hp_percent":60,"attr_percent":75}
+ 39:{"hp_percent":60,"attr_percent":75},
+ # Coroa Vazia: preservar atributos quando o ajuste de HP basta.
+ 42:{"hp_percent":60,"attr_percent":100},
+ 45:{"hp_percent":60,"attr_percent":75},
+ 48:{"hp_percent":60,"attr_percent":100}
 }
 
 static func adjust_story_encounter(result: Dictionary,step: int,enabled: bool) -> Dictionary:
