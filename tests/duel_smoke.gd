@@ -50,6 +50,7 @@ func run() -> void:
  test_combat_motion()
  test_bundled_actors()
  test_boss_visuals()
+ test_duel_audio()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -456,7 +457,7 @@ func test_lab_ui() -> void:
  await process_frame
  await process_frame
  check(is_instance_valid(lab.boss_power_label) and lab.boss_power_label.text=="PODER: DISPONIVEL","poder anunciado no combate")
- check(is_instance_valid(lab.boss_power_marker) and is_equal_approx(lab.boss_power_marker.anchor_left,0.5),"marca visual de metade do HP")
+ check(is_instance_valid(lab.boss_power_marker) and is_equal_approx(lab.boss_power_marker.position.x+lab.boss_power_marker.size.x*0.5,lab.arena_bars[1].size.x*0.5) and is_equal_approx(lab.boss_power_marker.size.y,lab.arena_bars[1].size.y),"marca visual de metade do HP")
  check(lab.arena_actors[1].has_node("BossSeal") and not lab.arena_actors[0].has_node("BossSeal"),"selo apenas no chefe")
  check(lab.root.get_combined_minimum_size().y<=704,"interface do chefe cabe na altura de referencia")
  var saved_power: bool = lab.game.enemy_power_used
@@ -1445,3 +1446,48 @@ func test_boss_visuals() -> void:
   actor.free()
  check(special==30 and bosses==10 and crests.size()==10,"dez chefes, vinte minichefes, dez emblemas")
  check(visual.profile(-1).is_empty() and visual.profile(Campaign.TOTAL).is_empty(),"limites do catalogo visual")
+
+func test_duel_audio() -> void:
+ var audio = preload("res://scripts/duel/duel_audio.gd")
+ var signatures: Dictionary = {}
+ for id in audio.CUES:
+  var stream: AudioStreamWAV = audio.cue(id)
+  var data: PackedByteArray = stream.data
+  var count: int = data.size()/2
+  var peak: int = 0
+  for i in range(count):
+   peak = maxi(peak,absi(data.decode_s16(i*2)))
+  check(stream.mix_rate==22050 and not stream.stereo and stream.format==AudioStreamWAV.FORMAT_16_BITS,"formato PCM "+id)
+  check(count==roundi(float(audio.CUES[id][0])*22050) and peak>100 and peak<=24576,"duracao e pico "+id)
+  check(data.decode_s16(0)==0 and data.decode_s16(data.size()-2)==0,"bordas sem salto "+id)
+  signatures[data.hex_encode().sha256_text()] = true
+ check(signatures.size()==audio.CUES.size(),"sons distintos")
+ check(audio.cue("__missing__")==null,"som desconhecido sem erro")
+ for id in audio.AMBIENCES:
+  var stream: AudioStreamWAV = audio.ambience(id)
+  var data: PackedByteArray = stream.data
+  var count: int = data.size()/2
+  var peak: int = 0
+  for i in range(count):
+   peak = maxi(peak,absi(data.decode_s16(i*2)))
+  check(count==88200 and stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and stream.loop_end==count and stream.loop_begin==0,"loop exato "+id)
+  check(peak>100 and peak<=6554 and absi(data.decode_s16(0)-data.decode_s16(data.size()-2))<1500,"pico e continuidade "+id)
+ check(audio.ambience("__missing__")==null,"ambiente desconhecido")
+ check(audio.ambience_for(1)=="stone" and audio.ambience_for(2)=="forge" and audio.ambience_for(9)=="arcane","ambiente por capitulo")
+ check(audio.attack_cue("arrow","poison")=="arrow" and audio.attack_cue("magic","fire")=="fire" and audio.attack_cue("heavy","heavy")=="heavy","lancamentos diferenciados")
+ check(audio.reaction_cue("cancel")=="dodge" and audio.reaction_cue("shield")=="block","reacoes distintas")
+ check(audio.fusion_cue("reaction")=="fusion_trap" and audio.fusion_cue("action")=="fusion_support" and audio.fusion_cue("combo")=="fusion_attack","fusoes distintas")
+ var lab = load("res://duel_lab.tscn").instantiate()
+ var sample: AudioStream = lab.sound_for("fusion_support")
+ check(sample!=null and lab.sound_for("fusion_support")==sample,"cache de audio")
+ check(lab.sound_for("__missing__")==null,"fallback de som ausente")
+ lab.free()
+ var visual = preload("res://scripts/duel/boss_visual.gd")
+ var bar = ProgressBar.new()
+ bar.size = Vector2(200,20)
+ var marker: ColorRect = visual.threshold(bar,Color.WHITE)
+ check(marker.position==Vector2(99,0) and marker.size==Vector2(2,20),"marcador central em 200")
+ bar.size = Vector2(320,24)
+ visual.place_threshold(bar,marker)
+ check(marker.position==Vector2(159,0) and marker.size==Vector2(2,24),"marcador central apos redimensionar")
+ bar.free()

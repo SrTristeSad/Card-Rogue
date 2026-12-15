@@ -77,8 +77,14 @@ static func threshold(bar: ProgressBar,tint: Color) -> ColorRect:
  marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
  marker.color = tint
  bar.add_child(marker)
- marker.set_anchor_and_offset(SIDE_LEFT,0.5,-1.0)
- marker.set_anchor_and_offset(SIDE_RIGHT,0.5,1.0)
- marker.set_anchor_and_offset(SIDE_TOP,0.0,0.0)
- marker.set_anchor_and_offset(SIDE_BOTTOM,1.0,0.0)
+ # O ProgressBar pode reordenar anchors quando o tamanho ainda e zero.
+ # Calcule a posicao real e atualize a cada redimensionamento.
+ bar.resized.connect(place_threshold.bind(bar,marker))
+ place_threshold(bar,marker)
  return marker
+
+static func place_threshold(bar: ProgressBar,marker: ColorRect) -> void:
+ if not is_instance_valid(bar) or not is_instance_valid(marker):
+  return
+ marker.position = Vector2(bar.size.x*0.5-1.0,0.0)
+ marker.size = Vector2(2.0,bar.size.y)

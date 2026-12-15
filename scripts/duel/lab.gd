@@ -4,6 +4,7 @@ const Catalog = preload("res://scripts/duel/cards.gd")
 const FusionFX = preload("res://scripts/duel/fusion_fx.gd")
 const CombatMotion = preload("res://scripts/duel/combat_motion.gd")
 const BossVisual = preload("res://scripts/duel/boss_visual.gd")
+const DuelAudio = preload("res://scripts/duel/duel_audio.gd")
 const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
@@ -28,7 +29,12 @@ var energy_labels: Array[Label] = []
 var status_labels: Array[Label] = []
 var arena_layer: Control
 var combat_caption: Label
-var sfx: AudioStreamPlayer
+var sfx_players: Array[AudioStreamPlayer] = []
+var sfx_cursor: int = 0
+var sound_cache: Dictionary = {}
+var ambience_player: AudioStreamPlayer
+var ambience_volume: int = 0
+var ambience_id: String = ""
 var sfx_volume: int = 65
 var tower_number: int = 0
 var tower_floor: int = 0
@@ -101,8 +107,17 @@ func _ready() -> void:
   var stored: Variant = config.get_value("audio","effects",65)
   if stored is int:
    sfx_volume = clampi(stored,0,100)
- sfx = AudioStreamPlayer.new()
- add_child(sfx)
+  var stored_ambience: Variant = config.get_value("audio","ambience",0)
+  if stored_ambience is int:
+   ambience_volume = clampi(stored_ambience,0,100)
+ for i in range(4):
+  var voice = AudioStreamPlayer.new()
+  voice.name = "SfxVoice%d" % i
+  add_child(voice)
+  sfx_players.append(voice)
+ ambience_player = AudioStreamPlayer.new()
+ ambience_player.name = "ArenaAmbience"
+ add_child(ambience_player)
  var shade = ColorRect.new()
  shade.color = Color("151b27")
  shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -126,6 +141,8 @@ func _ready() -> void:
  show_selection()
 
 func clear(combat: bool = false) -> void:
+ if not combat:
+  sync_ambience("")
  hand_scroll = null
  screen_mode = "combat" if combat else "menu"
  close_preview()
@@ -426,6 +443,7 @@ func render() -> void:
  if is_instance_valid(hand_scroll):
   hand_position = hand_scroll.scroll_horizontal
  clear(true)
+ sync_ambience(DuelAudio.ambience_for(tower_number))
  arena_actors.clear()
  arena_bars.clear()
  arena_hp_texts.clear()
@@ -1013,12 +1031,12 @@ func show_strike(source: int,target: int,event: Dictionary) -> Dictionary:
  var animation: String = CombatMotion.animation(kind,fused)
  if not animate_motion or DisplayServer.get_name()=="headless":
   actor_act(source,animation)
-  play_sfx("combo" if fused else "attack")
+  play_sfx(DuelAudio.attack_cue(kind,hit_vfx(event)))
   return {}
  if CombatMotion.is_ranged(kind):
   actor_act(source,animation)
   await pause_visual(attack_frame_delay(actor,animation,true))
-  play_sfx("combo" if fused else "attack")
+  play_sfx(DuelAudio.attack_cue(kind,hit_vfx(event)))
   var origin: Vector2 = actor.position-Vector2(0,48)
   var destination: Vector2 = arena_actors[target].position-Vector2(0,48)
   var projectile = Node2D.new()
@@ -1061,7 +1079,7 @@ func show_strike(source: int,target: int,event: Dictionary) -> Dictionary:
  await approach.finished
  actor_act(source,animation)
  await pause_visual(attack_frame_delay(actor,animation,false))
- play_sfx("combo" if fused else "attack")
+ play_sfx(DuelAudio.attack_cue(kind,hit_vfx(event)))
  return plan
 
 func retreat_striker(side: int,plan: Dictionary) -> Tween:
@@ -1112,6 +1130,8 @@ func playback_events() -> void:
     await reveal_public_card(str(event.id),side,material)
     for item in Catalog.effect_list(action_card):
      if item.effect=="focus" or item.effect=="draw":
+      if item.effect=="focus":
+       play_sfx("focus")
       await play_vfx("focus" if item.effect=="focus" else "energy",side)
     await pause_visual(0.15)
    "sacrifice":
@@ -1126,6 +1146,7 @@ func playback_events() -> void:
     await play_vfx("heal",side)
    "boss_power":
     update_boss_power_display(true)
+    play_sfx("boss")
     show_message(who+" ativou "+str(event.name)+"!")
     show_impact(side,str(BossVisual.EFFECT_LABELS.get(str(event.effect),"PODER"))+" ESPECIAL",BossVisual.EFFECT_COLORS.get(str(event.effect),Color("f3c382")))
     actor_act(side,"special")
@@ -1133,6 +1154,7 @@ func playback_events() -> void:
      await play_vfx("focus",side)
     await pause_visual(0.45)
    "action_draw":
+    play_sfx("draw")
     show_message(who+" comprou %d carta(s)." % int(event.amount))
     show_impact(side,"+%d CARTA(S)" % int(event.amount),Color("94c9f4"))
     await pause_visual(0.15)
@@ -1150,7 +1172,7 @@ func playback_events() -> void:
     actor_act(side,"special")
     var reaction_label: String = str({"shield":"BLOQUEIO","counter":"CONTRA-ATAQUE","heal":"RECUPERACAO","cancel":"ATAQUE CANCELADO","energy":"RECARGA","drain_energy":"DRENO","weaken":"DANO REDUZIDO"}.get(event.effect,"REACAO"))
     show_impact(side,reaction_label,Color("d8bcff"))
-    play_sfx("reaction")
+    play_sfx(DuelAudio.reaction_cue(str(event.effect)))
     var reaction_fx: String = str({"shield":"shield","counter":"counter","heal":"heal","cancel":"counter","energy":"energy","drain_energy":"energy"}.get(event.effect,"shield"))
     if event.effect!="heal":
      await play_vfx(reaction_fx,side)
@@ -1160,6 +1182,7 @@ func playback_events() -> void:
     var removed: Dictionary = Catalog.DATA[event.id] if material.is_empty() else Catalog.fuse_cards(str(event.id),material)
     show_message(who+" perdeu uma reacao: "+str(removed.name))
     await reveal_public_card(str(event.id),side,material,false)
+    play_sfx("dispel")
     show_impact(side,"DESARMADO",Color("d8bcff"))
     await play_vfx("counter",side)
    "weaken":
@@ -1168,6 +1191,8 @@ func playback_events() -> void:
     await pause_visual(0.18)
    "interrupted":
     show_message("Golpe interrompido por "+("esquiva." if event.reason=="dodge" else "contra-ataque."))
+    if event.reason!="dodge":
+     play_sfx("counter")
     show_impact(side,"CANCELADO",Color("cfdbf6"))
     await pause_visual(0.22)
    "damage":
@@ -1183,6 +1208,8 @@ func playback_events() -> void:
      actor_act(side,"hurt")
      recoil_actor(side,amount,strike_kind(event)=="heavy")
      play_sfx("damage")
+    elif blocked>0:
+     play_sfx("block")
     show_impact(side,"-%d" % amount if amount>0 else "BLOQUEADO",Color("ffb1a0") if amount>0 else Color("94c9f4"))
     show_message(prefix+"%s perdeu %d HP" % [who,amount]+(" | %d bloqueado" % blocked if blocked>0 else ""))
     var retreat: Tween
@@ -1205,6 +1232,7 @@ func playback_events() -> void:
     show_message(who+" sofreu "+str(Catalog.STATUS_NAMES[event.status])+" por %d turnos" % int(event.remaining))
     await play_vfx(status_vfx(str(event.status)),side)
    "cleanse":
+    play_sfx("cleanse")
     var removed_names: Array[String] = []
     for effect in event.removed:
      removed_names.append(str(Catalog.STATUS_NAMES[effect]))
@@ -1213,6 +1241,7 @@ func playback_events() -> void:
     await play_vfx("heal",side)
     await pause_visual(0.20)
    "status_tick":
+    play_sfx(status_vfx(str(event.status)))
     update_health(side,int(event.hp_after))
     show_message("%s: %s causou %d dano | %d turno(s)" % [who,Catalog.STATUS_NAMES[event.status],event.amount,event.remaining])
     show_impact(side,"-%d" % int(event.amount),Color("ffb1a0"))
@@ -1223,12 +1252,14 @@ func playback_events() -> void:
     show_impact(1-side,"PERFUROU",Color("e8c482"))
     await pause_visual(0.22)
    "energy":
+    play_sfx("energy")
     var delta: int = int(event.amount)
     show_message("%s %s %d energia | Agora %d" % [who,"recuperou" if delta>=0 else "perdeu",absi(delta),event.energy_after])
     show_impact(side,"%+d EN" % delta,Color("e8c482"))
     await play_vfx("energy",side)
     await pause_visual(0.22)
    "critical":
+    play_sfx("critical")
     show_message(who+" acertou um critico!")
     show_impact(side,"CRITICO!",Color("ffd273"))
     await pause_visual(0.18)
@@ -1236,6 +1267,7 @@ func playback_events() -> void:
     show_message(who+" perdeu uma reacao expirada.")
     await pause_visual(0.15)
    "fatigue":
+    play_sfx("fatigue")
     update_health(side,int(event.hp_after))
     show_message("%s sofreu %d de fadiga" % [who,event.amount])
     show_impact(side,"-%d" % int(event.amount),Color("ffb1a0"))
@@ -1683,20 +1715,62 @@ func add_icon(parent: Node,id: String,side: int) -> void:
  picture.custom_minimum_size = Vector2(side,side)
  parent.add_child(picture)
 
-func play_sfx(id: String) -> void:
- if sfx_volume<=0 or DisplayServer.get_name()=="headless":
-  return
+func sound_for(id: String) -> AudioStream:
+ if sound_cache.has(id):
+  return sound_cache[id]
  var path: String = "res://assets/duel/sfx/"+id+".wav"
- if not ResourceLoader.exists(path):
+ var stream: AudioStream
+ if ResourceLoader.exists(path):
+  stream = load(path) as AudioStream
+ if stream==null:
+  stream = DuelAudio.cue(id)
+ sound_cache[id] = stream
+ return stream
+
+func play_sfx(id: String) -> void:
+ if sfx_volume<=0 or DisplayServer.get_name()=="headless" or sfx_players.is_empty():
   return
- sfx.stream = load(path) as AudioStream
- sfx.volume_db = linear_to_db(float(sfx_volume)/100.0)-6.0
- sfx.play()
+ var stream: AudioStream = sound_for(id)
+ if stream==null:
+  return
+ var voice: AudioStreamPlayer = null
+ for candidate in sfx_players:
+  if not candidate.playing:
+   voice = candidate
+   break
+ if voice==null:
+  voice = sfx_players[sfx_cursor]
+  sfx_cursor = (sfx_cursor+1)%sfx_players.size()
+  voice.stop()
+ voice.stream = stream
+ # Reserva margem para ate quatro vozes simultaneas.
+ voice.volume_db = linear_to_db(float(sfx_volume)/100.0)-15.0
+ voice.play()
+
+func sync_ambience(id: String) -> void:
+ if not is_instance_valid(ambience_player):
+  return
+ if id.is_empty() or ambience_volume<=0 or DisplayServer.get_name()=="headless":
+  ambience_player.stop()
+  ambience_id = ""
+  return
+ ambience_player.volume_db = linear_to_db(float(ambience_volume)/100.0)-12.0
+ if ambience_id==id and ambience_player.playing:
+  return
+ ambience_player.stop()
+ var key: String = "ambience:"+id
+ if not sound_cache.has(key):
+  sound_cache[key] = DuelAudio.ambience(id)
+ ambience_player.stream = sound_cache[key]
+ ambience_id = id if ambience_player.stream!=null else ""
+ if not ambience_id.is_empty():
+  ambience_player.play()
 
 func show_asset_credits() -> void:
  clear()
  line(root,"CREDITOS",32)
  line(root,"Card Rogue: seis conjuntos vetoriais de contingencia, editaveis, incluidos no repositorio.",16)
+ line(root,"Card Rogue: efeitos sonoros e ambientes sintetizados por codigo original.",16)
  line(root,"LuizMelo: Huntress, Martial Hero 2 e Monsters Creatures Fantasy (CC0).")
  line(root,"https://luizmelo.itch.io/monsters-creatures-fantasy",16)
  line(root,"Matt Firth (shikashipx) e game-icons.net: Shikashi Fantasy Icons v2. Icones recortados para o jogo; CC BY.")
@@ -1995,6 +2069,10 @@ func show_fusion_reveal(id: String,material: String,side: int) -> void:
   stage.queue_free()
 
 func reveal_public_card(id: String,side: int,material: String = "",animate_fusion: bool = true) -> void:
+ if not material.is_empty() and animate_fusion:
+  var combined: Dictionary = Catalog.fuse_cards(id,material)
+  if not combined.is_empty():
+   play_sfx(DuelAudio.fusion_cue(str(combined.type)))
  if not animate_motion or DisplayServer.get_name()=="headless" or not is_instance_valid(arena_layer):
   return
  if not material.is_empty() and animate_fusion:
@@ -2179,6 +2257,14 @@ func show_new_settings() -> void:
  root.add_child(buttons)
  action(buttons,"-10%",adjust_new_volume.bind(-10),sfx_volume<=0)
  action(buttons,"+10%",adjust_new_volume.bind(10),sfx_volume>=100)
+ line(root,"Volume ambiente: %d%%" % ambience_volume,22)
+ var ambient_buttons = HBoxContainer.new()
+ root.add_child(ambient_buttons)
+ action(ambient_buttons,"-10%",adjust_ambience_volume.bind(-10),ambience_volume<=0)
+ action(ambient_buttons,"+10%",adjust_ambience_volume.bind(10),ambience_volume>=100)
+ action(ambient_buttons,"Ouvir ambiente",preview_ambience,ambience_volume<=0)
+ action(ambient_buttons,"Parar ambiente",stop_ambience_preview)
+ line(root,"Ambiente de pedra, forja ou magia durante os duelos. Volume independente dos efeitos.",16)
  action(root,"Voltar",show_selection)
 
 func toggle_new_motion() -> void:
@@ -2188,15 +2274,30 @@ func toggle_new_motion() -> void:
 
 func adjust_new_volume(delta: int) -> void:
  sfx_volume = clampi(sfx_volume+delta,0,100)
+ if sfx_volume==0:
+  for voice in sfx_players:
+   voice.stop()
  save_new_settings()
  play_sfx("purchase")
  show_new_settings()
+
+func adjust_ambience_volume(delta: int) -> void:
+ ambience_volume = clampi(ambience_volume+delta,0,100)
+ save_new_settings()
+ show_new_settings()
+
+func preview_ambience() -> void:
+ sync_ambience("stone")
+
+func stop_ambience_preview() -> void:
+ sync_ambience("")
 
 func save_new_settings() -> void:
  var config = ConfigFile.new()
  config.load("user://settings.cfg")
  config.set_value("video","card_motion",animate_motion)
  config.set_value("audio","effects",sfx_volume)
+ config.set_value("audio","ambience",ambience_volume)
  config.save("user://settings.cfg")
 
 func scroll_hand(direction: int) -> void:
