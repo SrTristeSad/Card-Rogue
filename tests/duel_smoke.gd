@@ -2366,6 +2366,13 @@ func test_result_receipt() -> void:
  check(analysis.tactical_options("samurai_edge",[],["blocked"],9).is_empty() and not analysis.tactical_options("samurai_edge",["strike"],["blocked"],9).is_empty(),"combo exige material no rascunho")
  check(analysis.tactical_options("samurai_edge",["strike"],["blocked"],1).is_empty(),"combo acima da capacidade nao recomendado")
  check(analysis.tactical_options("action_draw",["action_focus"],["fatigue"],9).is_empty(),"fadiga nao recomenda compra de cartas")
+ check(analysis.tactical_options("action_disarm",[],["blocked"],9).has("Desarme de reações preparadas"),"desarme recomendado contra bloqueio")
+ check(analysis.tactical_options("mage_unbind",[],["healed"],9).has("Desarme de reações preparadas"),"desarme recomendado contra cura por reacao")
+ check(analysis.tactical_options("warrior_rend_guard",[],["blocked"],9).has("Remove reações restantes (se causar dano)"),"ruptura informa condicao de dano")
+ var prism_options: Array[String] = analysis.tactical_options("mage_shattered_prism",["arcane"],["blocked"],9)
+ check(prism_options.size()==1 and prism_options[0].contains("Remove reações restantes (se causar dano)"),"fusao de ruptura exige material e informa condicao")
+ check(analysis.tactical_options("mage_shattered_prism",[],["blocked"],9).is_empty() and analysis.tactical_options("mage_shattered_prism",["arcane"],["blocked"],3).is_empty(),"ruptura por fusao respeita material e capacidade")
+ check(analysis.tactical_options("action_disarm",[],["status","fatigue"],9).is_empty(),"desarme nao resolve efeitos ou fadiga")
 
 func test_grimoire() -> void:
  var guide = preload("res://scripts/duel/grimoire.gd")

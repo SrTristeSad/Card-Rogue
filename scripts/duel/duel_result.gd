@@ -57,8 +57,8 @@ static func tactical_review(report: Dictionary) -> Array:
  var own: Dictionary = report.fighters[0]
  var enemy: Dictionary = report.fighters[1]
  var candidates: Array = [
-  {"id":"blocked","amount":int(enemy.blocked),"label":"O adversário bloqueou %d de dano. Considere perfuração ou ataques que apliquem efeitos." % int(enemy.blocked)},
-  {"id":"healed","amount":int(enemy.healed),"label":"O adversário recuperou %d HP. Experimente concentrar dano antes que ele se recupere." % int(enemy.healed)},
+  {"id":"blocked","amount":int(enemy.blocked),"label":"O adversário bloqueou %d de dano. Considere perfuração ou desarme de reações preparadas." % int(enemy.blocked)},
+  {"id":"healed","amount":int(enemy.healed),"label":"O adversário recuperou %d HP. Concentre dano e, se houver reações de cura preparadas, experimente desarmá-las." % int(enemy.healed)},
   {"id":"status","amount":int(own.status_damage),"label":"Você perdeu %d HP por efeitos persistentes. Considere cartas de purificação." % int(own.status_damage)},
   {"id":"fatigue","amount":int(own.get("fatigue",0)),"label":"Você perdeu %d HP por fadiga. Evite compras desnecessárias quando o monte estiver acabando." % int(own.get("fatigue",0))}
  ]

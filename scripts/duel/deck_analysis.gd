@@ -155,11 +155,19 @@ static func tactical_effects(card: Dictionary,topics: Array) -> Array[String]:
     labels.append("Efeito persistente (se causar dano)")
   if "healed" in topics and int(card.get("execute_bonus",0))>0:
    labels.append("Execução com vida baixa")
- if "status" in topics and card.type=="action":
+ # Desarme por acao descarta reacoes sem ativa-las. Ruptura ofensiva
+ # depende de causar dano e so remove as reacoes que ainda restarem.
+ var against_reactions: bool = "blocked" in topics or "healed" in topics
+ if against_reactions and Catalog.is_offensive(card) and int(card.get("rupture",0))>0:
+  labels.append("Remove reações restantes (se causar dano)")
+ if card.type=="action":
   for effect in Catalog.effect_list(card):
-   if str(effect.get("effect",""))=="cleanse" and int(effect.get("value",0))>0:
-    if not labels.has("Purificação"):
-     labels.append("Purificação")
+   if int(effect.get("value",0))<=0:
+    continue
+   if "status" in topics and str(effect.get("effect",""))=="cleanse" and not labels.has("Purificação"):
+    labels.append("Purificação")
+   if against_reactions and str(effect.get("effect",""))=="dispel" and not labels.has("Desarme de reações preparadas"):
+    labels.append("Desarme de reações preparadas")
  return labels
 
 # Uma abertura de combo so conta quando um material real esta no rascunho.
