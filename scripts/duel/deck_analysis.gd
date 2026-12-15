@@ -179,3 +179,26 @@ static func tactical_options(id: String,deck: Array,topics: Array,cap: int) -> A
   if not effects.is_empty():
    options.append("Com %s (%d EN): %s" % [Catalog.DATA[relation.other].name,int(fused.cost),", ".join(effects)])
  return options
+
+# Compara copias fisicas, sem considerar a ordem de um baralho embaralhado.
+static func deck_changes(saved: Array,draft: Array) -> Dictionary:
+ var added: Array = []
+ var removed: Array = []
+ for id in Catalog.DATA:
+  var difference: int = draft.count(id)-saved.count(id)
+  if difference>0:
+   added.append({"id":str(id),"count":difference})
+  elif difference<0:
+   removed.append({"id":str(id),"count":-difference})
+ return {"added":added,"removed":removed}
+
+# Diferencas em pontos percentuais, nao variacao percentual relativa.
+static func opening_delta(saved: Dictionary,draft: Dictionary) -> Dictionary:
+ if int(saved.get("hands",0))<=0 or int(draft.get("hands",0))<=0:
+  return {}
+ var result: Dictionary = {}
+ for key in ["attack","pair","affordable"]:
+  var first: float = percentage(int(saved[key]),int(saved.hands))
+  var second: float = percentage(int(draft[key]),int(draft.hands))
+  result[key] = {"saved":first,"draft":second,"delta":second-first}
+ return result

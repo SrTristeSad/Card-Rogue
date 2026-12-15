@@ -136,6 +136,8 @@ var deck_sort: String = "catalog"
 var deck_search_field: LineEdit
 var deck_opening_key: String = ""
 var deck_opening_cache: Dictionary = {}
+var saved_opening_key: String = ""
+var saved_opening_cache: Dictionary = {}
 var hand_position: int = 0
 var preview_buttons: Array[Button] = []
 var abandon_dialog: ConfirmationDialog
@@ -2355,6 +2357,8 @@ func open_deck_editor(slot: int) -> void:
  deck_sort = "catalog"
  deck_opening_key = ""
  deck_opening_cache.clear()
+ saved_opening_key = ""
+ saved_opening_cache.clear()
  show_deck_editor()
 
 func toggle_deck_analysis() -> void:
@@ -2369,6 +2373,56 @@ func opening_for_draft() -> Dictionary:
   deck_opening_key = key
   deck_opening_cache = DeckAnalysis.opening(sorted_deck)
  return deck_opening_cache
+
+func opening_for_saved(deck: Array) -> Dictionary:
+ var sorted_deck: Array = deck.duplicate()
+ sorted_deck.sort()
+ var key: String = ",".join(sorted_deck)
+ if key!=saved_opening_key or saved_opening_cache.is_empty():
+  saved_opening_key = key
+  saved_opening_cache = DeckAnalysis.opening(sorted_deck)
+ return saved_opening_cache
+
+func restore_saved_draft() -> void:
+ if screen_mode!="deck_editor" or not profile.readable or editor_slot<0 or editor_slot>=profile.data.slots.size():
+  return
+ var entry: Dictionary = profile.data.slots[editor_slot]
+ if entry.is_empty() or str(entry.id)!=editor_identity:
+  return
+ draft_deck = entry.deck.duplicate()
+ deck_page = 0
+ show_deck_editor()
+
+func add_deck_comparison(parent: Node,entry: Dictionary,stats: Dictionary) -> void:
+ var changes: Dictionary = DeckAnalysis.deck_changes(entry.deck,draft_deck)
+ var body: VBoxContainer = menu_panel(parent,Color("82b9ae"))
+ body.name = "DeckComparison"
+ line(body,"BARALHO SALVO × RASCUNHO",21)
+ if changes.added.is_empty() and changes.removed.is_empty():
+  line(body,"As cópias são iguais às do baralho salvo.",16)
+  return
+ for group in [["added","Adicionadas"],["removed","Removidas"]]:
+  var names: Array[String] = []
+  for item in changes[group[0]]:
+   names.append("%s ×%d" % [Catalog.DATA[item.id].name,int(item.count)])
+  line(body,"%s: %s" % [group[1],"Nenhuma" if names.is_empty() else ", ".join(names)],16)
+ var saved: Dictionary = DeckAnalysis.overview(entry.deck,entry.attributes)
+ line(body,"Cartas: %d → %d | Custo médio base: %.2f → %.2f EN" % [saved.total,stats.total,saved.average,stats.average],16)
+ line(body,"Receitas distintas: %d → %d | Combos sem material: %d → %d" % [saved.recipes.size(),stats.recipes.size(),saved.orphan_copies,stats.orphan_copies],16)
+ line(body,"Ataques/combos: %d → %d | Ações: %d → %d | Armadilhas: %d → %d" % [int(saved.attack)+int(saved.combo),int(stats.attack)+int(stats.combo),saved.action,stats.action,saved.reaction,stats.reaction],16)
+ if entry.deck.size()==Catalog.DECK_SIZE and draft_deck.size()==Catalog.DECK_SIZE:
+  var delta: Dictionary = DeckAnalysis.opening_delta(opening_for_saved(entry.deck),opening_for_draft())
+  if not delta.is_empty():
+   line(body,"MÃO INICIAL | Salvo → Rascunho",18)
+   for item in [["Ataque com energia inicial","attack"],["Par compatível","pair"],["Par com energia inicial","affordable"]]:
+    var values: Dictionary = delta[item[1]]
+    var difference: float = float(values.delta)
+    line(body,"%s: %.1f%% → %.1f%% (%+.1f p.p.)" % [item[0],values.saved,values.draft,difference],16)
+   line(body,"Probabilidades exatas de mãos de cinco cartas, não estimativas de vitória. Os efeitos e condições das jogadas não são simulados.",14)
+ else:
+  line(body,"Complete as 20 cartas para comparar as probabilidades das mãos iniciais.",15)
+ var undo: Button = action(body,"Restaurar baralho salvo",restore_saved_draft,not profile.readable)
+ undo.name = "RestoreSavedDraft"
 
 func add_deck_analysis(parent: Node,stats: Dictionary) -> void:
  var body: VBoxContainer = menu_panel(parent,Color("82b9ae"))
@@ -2501,6 +2555,7 @@ func show_deck_editor() -> void:
   add_mage_balance_hint(root)
  if deck_analysis_open:
   add_deck_analysis(root,stats)
+  add_deck_comparison(root,entry,stats)
  if deck_recipes_open:
   var recipe_panel: VBoxContainer = menu_panel(root,Color("b69a65"))
   line(recipe_panel,"FUSOES POSSIVEIS COM O BARALHO ATUAL",20)

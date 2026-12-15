@@ -535,6 +535,29 @@ func test_lab_ui() -> void:
  check(lab.deck_analysis_open and is_instance_valid(lab.root.find_child("DeckAnalysis",true,false)),"painel de analise abre")
  check(lab.deck_opening_cache.hands==15504,"analise usa todas as maos de 5 em 20")
  check(lab.draft_deck==strategic_before and lab.profile.data.slots[0].deck==saved_deck,"analise nao modifica baralho")
+ check(is_instance_valid(lab.root.find_child("DeckComparison",true,false)),"painel compara baralho salvo e rascunho")
+ var comparison_profile: Dictionary = lab.profile.data.duplicate(true)
+ var comparison_hash: String = FileAccess.get_sha256(lab.profile.path)
+ lab.remove_draft(first_id)
+ check(lab.draft_deck.size()==19 and lab.root.find_child("RestoreSavedDraft",true,false) is Button,"rascunho incompleto pode restaurar o salvo")
+ lab.restore_saved_draft()
+ check(lab.draft_deck==saved_deck and lab.profile.data==comparison_profile and FileAccess.get_sha256(lab.profile.path)==comparison_hash,"restauracao altera apenas rascunho")
+ var alternative: String = ""
+ for id in Catalog.DATA:
+  if id!=first_id and Catalog.allowed(id,"warrior") and lab.draft_deck.count(id)<mini(int(lab.profile.data.collection.get(id,0)),Catalog.copy_limit(id)):
+   alternative = str(id)
+   break
+ check(not alternative.is_empty(),"colecao possui alternativa para comparar")
+ if not alternative.is_empty():
+  lab.remove_draft(first_id)
+  lab.add_draft(alternative)
+  check(lab.draft_deck.size()==20 and int(lab.saved_opening_cache.get("hands",0))==15504 and int(lab.deck_opening_cache.get("hands",0))==15504,"compara todas as maos dos dois baralhos completos")
+  var saved_cache: Dictionary = lab.saved_opening_cache.duplicate(true)
+  lab.set_filter("reaction",true)
+  check(lab.saved_opening_cache==saved_cache and lab.profile.data==comparison_profile,"filtro preserva comparacao e perfil")
+  lab.restore_saved_draft()
+  check(lab.draft_deck==saved_deck and FileAccess.get_sha256(lab.profile.path)==comparison_hash,"reverte troca sem salvar")
+ strategic_before = lab.draft_deck.duplicate()
  var cached_opening: Dictionary = lab.deck_opening_cache.duplicate(true)
  lab.set_filter("synergy",true)
  check(lab.deck_opening_cache==cached_opening and lab.deck_page==0,"filtro preserva analise")
@@ -1961,6 +1984,15 @@ func test_deck_analysis() -> void:
  check(analysis.opening(["guard"],3,5).hands==0,"mao impossivel")
  check(analysis.overview([]).average==0.0 and analysis.overview([],{"energy":6}).cap==11,"rascunho vazio e bonus de capacidade")
  check(is_equal_approx(analysis.percentage(1,4),25.0),"percentual")
+ var original: Array = ["strike","strike","guard"]
+ var revised: Array = ["guard","heavy","heavy"]
+ var differences: Dictionary = analysis.deck_changes(original,revised)
+ check(differences.added==[{"id":"heavy","count":2}] and differences.removed==[{"id":"strike","count":2}],"comparacao conta copias adicionadas e removidas")
+ check(analysis.deck_changes(["strike","guard"],["guard","strike"])=={"added":[],"removed":[]},"comparacao ignora ordem")
+ check(original==["strike","strike","guard"] and revised==["guard","heavy","heavy"],"comparacao nao modifica entradas")
+ var opening_diff: Dictionary = analysis.opening_delta({"hands":4,"attack":1,"pair":2,"affordable":1},{"hands":4,"attack":3,"pair":1,"affordable":0})
+ check(is_equal_approx(opening_diff.attack.delta,50.0) and is_equal_approx(opening_diff.pair.delta,-25.0) and is_equal_approx(opening_diff.affordable.delta,-25.0),"diferencas em pontos percentuais")
+ check(analysis.opening_delta({"hands":0},opening).is_empty() and analysis.opening_delta(opening,{}).is_empty(),"comparacao sem mao valida indisponivel")
  for hero in Catalog.DECKS:
   var starter: Array = Catalog.DECKS[hero]
   var result: Dictionary = analysis.opening(starter)
