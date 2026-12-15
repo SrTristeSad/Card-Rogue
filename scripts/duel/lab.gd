@@ -16,6 +16,8 @@ var playback_busy: bool = false
 var animate_motion: bool = true
 var arena_actors: Array[AnimatedSprite2D] = []
 var arena_bars: Array[ProgressBar] = []
+var arena_hp_texts: Array[Label] = []
+var arena_turn_label: Label
 var hp_labels: Array[Label] = []
 var energy_labels: Array[Label] = []
 var status_labels: Array[Label] = []
@@ -421,6 +423,8 @@ func render() -> void:
  clear(true)
  arena_actors.clear()
  arena_bars.clear()
+ arena_hp_texts.clear()
+ arena_turn_label = null
  hp_labels.clear()
  energy_labels.clear()
  status_labels.clear()
@@ -530,37 +534,104 @@ func card_style(bg: Color,edge: Color) -> StyleBoxFlat:
 
 func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
  var fields = HBoxContainer.new()
+ fields.name = "ReactionFields"
  fields.add_theme_constant_override("separation",12)
  root.add_child(fields)
  for side in range(2):
   var slots = HBoxContainer.new()
+  slots.name = "OwnTraps" if side==0 else "EnemyTraps"
   slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
   fields.add_child(slots)
-  inline_line(slots,"VOCE" if side==0 else "INIM. %d/3" % int(enemy.field_count),12)
+  inline_line(slots,"ARM. %d/3" % own.field.size() if side==0 else "INIM. %d/3" % int(enemy.field_count),12)
   for i in range(3):
    var occupied: bool = i<own.field.size() if side==0 else i<int(enemy.field_count)
-   var slot = PanelContainer.new()
-   slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-   slot.custom_minimum_size = Vector2(0,30)
-   slot.add_theme_stylebox_override("panel",card_style(Color("30243e") if occupied else Color("1a212b"),Color("9076bc") if occupied else Color("394252")))
-   slots.add_child(slot)
-   var value: String = "Vazio"
-   if occupied:
-    if side==0:
-     var entry: Dictionary = own.field[i]
-     var prepared: Dictionary = Catalog.field_card(entry)
-     value = "%s%s | %s" % ["F | " if not str(entry.get("material","")).is_empty() else "",prepared.name,"Ate ativar" if int(entry.remaining)==0 else "%d turno(s)" % int(entry.remaining)]
-     if not str(entry.get("material","")).is_empty():
-      slot.add_theme_stylebox_override("panel",card_style(Color("362c40"),Color("d5b575")))
-    else:
-     value = "? | Oculta"
-   var slot_label: Label = inline_line(slot,value,12,true)
-   slot_label.tooltip_text = value
+   var node_name: String = "TrapSlot%d" % i
    if occupied and side==0:
-    slot_label.tooltip_text += "\n"+Catalog.describe(Catalog.field_card(own.field[i]))
-   slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-   slot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-   slot_label.max_lines_visible = 1
+    var entry: Dictionary = own.field[i]
+    var prepared: Dictionary = Catalog.field_card(entry)
+    var fused: bool = not str(entry.get("material","")).is_empty()
+    var duration: String = "ATE ATIVAR" if int(entry.remaining)==0 else "%d T" % int(entry.remaining)
+    var button = Button.new()
+    button.name = node_name
+    button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    button.custom_minimum_size = Vector2(0,30)
+    button.clip_text = true
+    button.text = "%s%s | %s" % ["F | " if fused else "",prepared.name,duration]
+    button.tooltip_text = Catalog.describe(prepared)
+    button.add_theme_font_size_override("font_size",12)
+    var edge: Color = Color("d5b575") if fused else Color("9076bc")
+    button.add_theme_stylebox_override("normal",card_style(Color("362c40") if fused else Color("30243e"),edge))
+    button.add_theme_stylebox_override("hover",card_style(Color("453853"),edge.lightened(0.18)))
+    button.add_theme_stylebox_override("pressed",card_style(Color("252039"),edge))
+    button.pressed.connect(show_prepared_reaction.bind(i))
+    slots.add_child(button)
+   else:
+    var slot = PanelContainer.new()
+    slot.name = node_name
+    slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    slot.custom_minimum_size = Vector2(0,30)
+    slot.add_theme_stylebox_override("panel",card_style(Color("30243e") if occupied else Color("1a212b"),Color("9076bc") if occupied else Color("394252")))
+    slots.add_child(slot)
+    var value: String = "? | Oculta" if occupied else "Vazio"
+    var slot_label: Label = inline_line(slot,value,12,true)
+    slot_label.tooltip_text = value
+    slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    slot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    slot_label.max_lines_visible = 1
+
+# Somente armadilhas do jogador podem ser inspecionadas; sem custo ou mudanca de estado.
+func show_prepared_reaction(index: int) -> void:
+ if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or game.sides.size()!=2 or index<0 or index>=game.sides[0].field.size():
+  return
+ close_preview()
+ lock_preview_buttons(root)
+ var entry: Dictionary = game.sides[0].field[index]
+ var prepared: Dictionary = Catalog.field_card(entry)
+ var overlay = ColorRect.new()
+ overlay.color = Color(0.035,0.045,0.07,0.94)
+ overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+ overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ card_preview = overlay
+ add_child(overlay)
+ var panel = PanelContainer.new()
+ panel.name = "PreparedReaction"
+ panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+ var half_width: float = minf(380.0,maxf(120.0,size.x*0.5-20.0))
+ var half_height: float = minf(240.0,maxf(100.0,size.y*0.5-16.0))
+ panel.offset_left = -half_width
+ panel.offset_right = half_width
+ panel.offset_top = -half_height
+ panel.offset_bottom = half_height
+ panel.add_theme_stylebox_override("panel",card_style(Color("322b45"),Color("d5b575") if entry.has("material") else Color("9076bc")))
+ overlay.add_child(panel)
+ var body = VBoxContainer.new()
+ body.add_theme_constant_override("separation",8)
+ panel.add_child(body)
+ var scroll = ScrollContainer.new()
+ scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+ body.add_child(scroll)
+ var details = VBoxContainer.new()
+ details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ scroll.add_child(details)
+ line(details,"ARMADILHA PREPARADA",17).modulate = Color("b39bdc")
+ var title: Label = line(details,str(prepared.name),25)
+ title.name = "PreparedName"
+ var materials = HBoxContainer.new()
+ details.add_child(materials)
+ var ids: Array = [entry.id]
+ if entry.has("material"):
+  ids.append(entry.material)
+ for id in ids:
+  var column = VBoxContainer.new()
+  column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  materials.add_child(column)
+  add_card_art(column,str(id),58)
+  inline_line(column,str(Catalog.DATA[id].name),15,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ line(details,"Restam: "+("ate ativar" if int(entry.remaining)==0 else "%d turno(s)" % int(entry.remaining)),17)
+ line(details,Catalog.describe(prepared),18)
+ line(details,"Esta armadilha ja foi preparada. A consulta nao modifica o duelo.",15)
+ action(body,"Fechar [Esc]",close_preview).grab_focus()
 
 func card_icon_path(id: String) -> String:
  var c: Dictionary = Catalog.DATA[id]
@@ -1122,6 +1193,7 @@ func playback_events() -> void:
     show_message(who+" descartou a compra: mao cheia.")
     await pause_visual(0.12)
    "turn":
+    update_arena_turn(side)
     show_message("Seu turno." if side==0 else "Turno inimigo.")
     play_sfx("turn")
     await pause_visual(0.18)
@@ -1418,8 +1490,24 @@ func retry_campaign_scene() -> void:
  story_transition = "A derrota nao encerra a historia. Prepare-se para tentar novamente."
  show_story()
 
+# Layout de combate separado da apresentacao das cenas da historia.
+func arena_pose(stage_size: Vector2,side: int) -> Dictionary:
+ var ratio: float = clampf((stage_size.y-48.0)/170.0,0.60,1.18)*clampf(stage_size.x/850.0,0.68,1.0)
+ return {"position":Vector2(stage_size.x*(0.28 if side==0 else 0.72),maxf(0.0,stage_size.y-20.0)),"ratio":ratio}
+
+func position_combat_actors(stage: Control,actors: Array[AnimatedSprite2D]) -> void:
+ for side in range(actors.size()):
+  var actor: AnimatedSprite2D = actors[side]
+  if not is_instance_valid(actor):
+   continue
+  var pose: Dictionary = arena_pose(stage.size,side)
+  actor.position = pose.position
+  var base_scale: Vector2 = actor.get_meta("arena_base_scale",actor.scale)
+  actor.scale = base_scale*float(pose.ratio)
+
 func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  var arena = Control.new()
+ arena.name = "CombatArena"
  arena_layer = arena
  arena.custom_minimum_size = Vector2(0,180)
  arena.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1438,31 +1526,80 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
   sprite.scale *= 0.60
   if side==1:
    style_enemy_actor(sprite)
+  sprite.set_meta("arena_base_scale",sprite.scale)
   add_actor_shadow(sprite)
-  sprite.position = Vector2(arena.size.x*(0.23 if side==0 else 0.77),arena.custom_minimum_size.y-18)
   sprite.act("death" if game.winner==1-side else "idle")
   arena_actors.append(sprite)
- arena.resized.connect(position_story_actors.bind(arena,arena_actors.duplicate()))
- var bars = HBoxContainer.new()
- bars.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
- bars.offset_left = 18
- bars.offset_right = -18
- bars.offset_top = 5
- bars.add_theme_constant_override("separation",32)
- arena.add_child(bars)
- for state in [own,enemy]:
+ arena.resized.connect(position_combat_actors.bind(arena,arena_actors.duplicate()))
+ position_combat_actors(arena,arena_actors)
+ for side in range(2):
+  var state: Dictionary = own if side==0 else enemy
+  var group = VBoxContainer.new()
+  group.name = "ArenaHealth%d" % side
+  group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+  group.z_index = 2
+  arena.add_child(group)
+  group.set_anchor_and_offset(SIDE_LEFT,0.10 if side==0 else 0.56,0.0)
+  group.set_anchor_and_offset(SIDE_RIGHT,0.44 if side==0 else 0.90,0.0)
+  group.offset_top = 3
+  group.offset_bottom = 42
+  group.add_theme_constant_override("separation",1)
+  var hp: Label = inline_line(group,"",13,true)
+  hp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+  hp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+  hp.add_theme_color_override("font_outline_color",Color("141923"))
+  hp.add_theme_constant_override("outline_size",4)
+  hp.modulate = Color("e1f0dc") if side==0 else Color("ffe1d5")
+  arena_hp_texts.append(hp)
   var bar = ProgressBar.new()
+  bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
   bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-  bar.custom_minimum_size = Vector2(0,18)
+  bar.custom_minimum_size = Vector2(0,12)
   bar.max_value = float(state.max_hp)
   bar.value = float(state.hp)
   bar.show_percentage = false
+  var background = StyleBoxFlat.new()
+  background.bg_color = Color("1e2430")
+  background.border_color = Color("566071")
+  background.set_border_width_all(1)
+  background.set_corner_radius_all(3)
+  bar.add_theme_stylebox_override("background",background)
   var fill = StyleBoxFlat.new()
-  fill.bg_color = Color("b64e50")
+  fill.bg_color = Color("72ab8d") if side==0 else Color("bf6967")
   fill.set_corner_radius_all(3)
   bar.add_theme_stylebox_override("fill",fill)
-  bars.add_child(bar)
+  group.add_child(bar)
   arena_bars.append(bar)
+  update_arena_health(side,int(state.hp))
+ arena_turn_label = Label.new()
+ arena_turn_label.name = "ArenaTurn"
+ arena_turn_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ arena_turn_label.z_index = 2
+ arena_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ arena_turn_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ arena_turn_label.clip_text = true
+ arena_turn_label.add_theme_font_size_override("font_size",13)
+ arena_turn_label.add_theme_color_override("font_outline_color",Color("141923"))
+ arena_turn_label.add_theme_constant_override("outline_size",4)
+ arena.add_child(arena_turn_label)
+ arena_turn_label.set_anchor_and_offset(SIDE_LEFT,0.44,0.0)
+ arena_turn_label.set_anchor_and_offset(SIDE_RIGHT,0.56,0.0)
+ arena_turn_label.offset_top = 4
+ arena_turn_label.offset_bottom = 35
+ update_arena_turn(int(game.active))
+
+func update_arena_health(side: int,hp: int) -> void:
+ if side<arena_bars.size() and is_instance_valid(arena_bars[side]):
+  arena_bars[side].value = float(hp)
+ if side<arena_hp_texts.size() and is_instance_valid(arena_hp_texts[side]):
+  var title: String = "VOCE" if side==0 else rival_name
+  arena_hp_texts[side].text = "%s | %d/%d HP" % [title,hp,int(game.sides[side].max_hp)]
+
+func update_arena_turn(side: int) -> void:
+ if not is_instance_valid(arena_turn_label):
+  return
+ arena_turn_label.text = ("VITORIA" if game.winner==0 else "DERROTA") if game.winner!=-1 and not playback_busy else ("SEU TURNO" if side==0 else "INIMIGO")
+ arena_turn_label.modulate = Color("e9d09c") if side==0 else Color("e3a7a1")
 
 func available_actor(id: String) -> String:
  if ResourceLoader.exists("res://assets/actors/"+id+"/idle.png"):
@@ -2000,8 +2137,7 @@ func scroll_hand(direction: int) -> void:
   hand_scroll.scroll_horizontal += direction*int(HAND_CARD_SIZE.x+HAND_CARD_GAP)
 
 func update_health(side: int,hp: int) -> void:
- if side<arena_bars.size() and is_instance_valid(arena_bars[side]):
-  arena_bars[side].value = float(hp)
+ update_arena_health(side,hp)
  if side>=hp_labels.size() or not is_instance_valid(hp_labels[side]):
   return
  var state: Dictionary = game.sides[side]

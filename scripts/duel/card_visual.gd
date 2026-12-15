@@ -142,7 +142,7 @@ static func make_face(parent: Control,id: String,card: Dictionary,texture: Textu
  block(face,Rect2(116,4,44,21),Color("17212e"))
  label(face,"Energy","%d EN" % int(card.cost),Rect2(116,4,44,21),13,Color("f5dfab"))
  label(face,"Name",str(card.name),Rect2(5,27,154,34),15,Color("f2ebdc"),true)
- block(face,Rect2(5,63,154,40),Color("19222d"))
+ var art_bg: ColorRect = block(face,Rect2(5,63,154,40),Color("19222d"))
  var icon = TextureRect.new()
  icon.name = "Art"
  icon.texture = texture
@@ -153,12 +153,28 @@ static func make_face(parent: Control,id: String,card: Dictionary,texture: Textu
  face.add_child(icon)
  icon.position = Vector2(48,63)
  icon.size = Vector2(68,40)
- label(face,"Level","NV %d" % int(card.level),Rect2(7,74,39,18),11,Color("aeb9ca"))
- label(face,"Rarity",str(SHORT_RARITY[rarity]),Rect2(118,74,39,18),11,rare_color)
- block(face,Rect2(5,104,154,1),Color(rare_color.r,rare_color.g,rare_color.b,0.8))
- label(face,"Main",primary(card),Rect2(4,107,156,23),15,edge)
- label(face,"Detail",secondary(card),Rect2(4,130,156,18),11,Color("c8d0dc"))
+ var level_label: Label = label(face,"Level","NV %d" % int(card.level),Rect2(7,74,39,18),11,Color("aeb9ca"))
+ var rarity_label: Label = label(face,"Rarity",str(SHORT_RARITY[rarity]),Rect2(118,74,39,18),11,rare_color)
+ var separator: ColorRect = block(face,Rect2(5,104,154,1),Color(rare_color.r,rare_color.g,rare_color.b,0.8))
+ var main: Label = label(face,"Main",primary(card),Rect2(4,104,156,21),15,edge)
+ var detail: Label = label(face,"Detail",secondary(card),Rect2(4,127,156,18),10,Color("c8d0dc"))
  var footer_color: Color = Color("f1d397") if can_fuse else (Color("a9d9ba") if normal_legal else Color("9ca6b5"))
- block(face,Rect2(5,152,154,19),Color(style.band) if normal_legal or can_fuse else Color("272c35"))
- label(face,"Footer","FUSAO DISPONIVEL" if can_fuse else ("USAR / VER" if normal_legal else "BLOQUEADA / VER"),Rect2(5,152,154,19),11,footer_color)
+ var footer_bg: ColorRect = block(face,Rect2(5,145,154,23),Color(style.band) if normal_legal or can_fuse else Color("272c35"))
+ var footer: Label = label(face,"Footer","FUSAO DISPONIVEL" if can_fuse else ("USAR / VER" if normal_legal else "BLOQUEADA / VER"),Rect2(5,145,154,23),10,footer_color)
+ # O minimo real do Label depende da fonte, nao apenas do tamanho solicitado.
+ footer.size.y = maxf(23.0,footer.get_combined_minimum_size().y)
+ footer.position.y = 169.0-footer.size.y
+ footer_bg.position.y = footer.position.y
+ footer_bg.size.y = footer.size.y
+ detail.position.y = footer.position.y-detail.size.y-1.0
+ main.position.y = detail.position.y-main.size.y-1.0
+ separator.position.y = main.position.y-2.0
+ var art_top: float = maxf(63.0,face.get_node("Name").get_rect().end.y+1.0)
+ var art_height: float = maxf(1.0,separator.position.y-art_top-1.0)
+ art_bg.position.y = art_top
+ art_bg.size.y = art_height
+ icon.position.y = art_top
+ icon.size.y = art_height
+ level_label.position.y = art_top+maxf(0.0,(art_height-level_label.size.y)*0.5)
+ rarity_label.position.y = art_top+maxf(0.0,(art_height-rarity_label.size.y)*0.5)
  return face

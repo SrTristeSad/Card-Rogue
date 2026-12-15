@@ -46,6 +46,7 @@ func run() -> void:
  test_deck_fusion_recipes()
  test_fusion_visuals()
  test_card_faces()
+ test_arena_pose()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -373,6 +374,17 @@ func test_lab_ui() -> void:
    if child is Control:
     check(child.get_rect().end.x<=face.size.x+0.1 and child.get_rect().end.y<=face.size.y+0.1,"elemento dentro da carta "+str(child.name))
  check(hand.get_child(0).get_node("CardFace/Energy").text=="1 EN","energia visivel sem abrir carta")
+ for tile in hand.get_children():
+  var face: Control = tile.get_node("CardFace")
+  check(face.get_node("Main").get_rect().end.y<=face.get_node("Detail").position.y+0.1 and face.get_node("Detail").get_rect().end.y<=face.get_node("Footer").position.y+0.1,"indicadores da carta sem sobreposicao")
+ check(lab.arena_actors[0].position.x<lab.arena_layer.size.x*0.5 and lab.arena_actors[1].position.x>lab.arena_layer.size.x*0.5,"combatentes em lados distintos")
+ check(lab.arena_bars.size()==2 and lab.arena_hp_texts.size()==2 and lab.arena_turn_label.text=="SEU TURNO","vida e turno visiveis na arena")
+ lab.update_arena_health(0,31)
+ check(lab.arena_bars[0].value==31 and lab.arena_hp_texts[0].text.contains("31/"),"vida da arena sincronizada")
+ lab.update_arena_health(0,int(lab.game.sides[0].hp))
+ lab.update_arena_turn(1)
+ check(lab.arena_turn_label.text=="INIMIGO","turno inimigo visivel")
+ lab.update_arena_turn(0)
  var before: Array = lab.game.sides[0].hand.duplicate()
  lab.confirm_preview(0,"strike")
  check(lab.game.sides[0].hand==before,"confirmacao sem modal nao joga carta")
@@ -413,6 +425,24 @@ func test_lab_ui() -> void:
  check(lab.fusion_result_label.text=="Guarda restauradora" and not lab.fusion_choices[4].button_pressed and lab.fusion_choices[5].button_pressed,"troca material sem executar")
  lab.close_preview()
  check(lab.game.sides[0].hand==before and lab.game.sides[0].field.is_empty(),"previa de armadilha nao revela nem prepara")
+ lab.game.sides[0].field = [{"id":"guard","material":"riposte","remaining":1}]
+ lab.game.sides[1].field = [{"id":"action_heal","material":"guard","remaining":1}]
+ lab.render()
+ await process_frame
+ await process_frame
+ var own_slot: Node = lab.root.get_node("ReactionFields/OwnTraps/TrapSlot0")
+ var enemy_slot: Node = lab.root.get_node("ReactionFields/EnemyTraps/TrapSlot0")
+ check(own_slot is Button and own_slot.text.contains("Defesa vingativa"),"armadilha propria identificavel e tocavel")
+ check(not (enemy_slot is Button) and enemy_slot.get_child(0).text=="? | Oculta","armadilha inimiga nao permite inspecao")
+ check(lab.root.get_combined_minimum_size().y<=704,"campo com armadilha preparada cabe na tela")
+ var state_before: Dictionary = lab.game.sides[0].duplicate(true)
+ lab.show_prepared_reaction(0)
+ check(is_instance_valid(lab.card_preview) and lab.card_preview.has_node("PreparedReaction"),"consulta de armadilha preparada abre painel")
+ lab.enemy_turn()
+ check(lab.game.active==0 and lab.game.sides[0]==state_before,"consulta bloqueia comandos sem consumir recursos")
+ lab.close_preview()
+ lab.game.sides[0].field.clear()
+ lab.game.sides[1].field.clear()
  check(lab.cached_vfx("__missing_test_asset__")==null and lab.vfx_cache.has("__missing_test_asset__"),"efeito ausente usa fallback seguro")
  lab.show_selection()
  check(lab.screen_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_AUTO,"menus continuam rolaveis")
@@ -1294,4 +1324,14 @@ func test_card_faces() -> void:
  check(face.get_node("Footer").text=="FUSAO DISPONIVEL" and face.get_node("Type").text=="ARMADILHA","fusao opcional visivel")
  check(face.get_node("Art") is TextureRect and face.get_node("Rarity").text=="COM","arte e raridade separadas")
  host.free()
+ lab.free()
+
+func test_arena_pose() -> void:
+ var lab = load("res://duel_lab.tscn").instantiate()
+ for viewport in [Vector2(1232,218),Vector2(600,180),Vector2(1600,300)]:
+  var left: Dictionary = lab.arena_pose(viewport,0)
+  var right: Dictionary = lab.arena_pose(viewport,1)
+  check(is_equal_approx(left.position.x+right.position.x,viewport.x),"arena simetrica")
+  check(left.position.y==viewport.y-20 and right.position.y==left.position.y,"piso consistente")
+  check(left.ratio>0.0 and left.ratio<=1.18 and is_equal_approx(left.ratio,right.ratio),"escala proporcional limitada")
  lab.free()
