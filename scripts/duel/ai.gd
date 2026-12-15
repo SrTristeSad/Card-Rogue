@@ -1,6 +1,8 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const MAX_DEPTH = 4
+const MAX_NODES = 1600
+const DuelEngine = preload("res://scripts/duel/engine.gd")
 const STYLES = {
  "balanced":{"attack":1.0,"shield":1.0,"counter":1.0,"heal":1.0,"cancel":1.0,"energy":1.0,"drain_energy":1.0,"reserve":1.0},
  "aggressive":{"attack":1.22,"shield":0.85,"counter":1.05,"heal":0.85,"cancel":0.90,"energy":1.0,"drain_energy":0.95,"reserve":0.85},
@@ -27,26 +29,134 @@ static func choose_plan(view: Dictionary,style: String = "balanced") -> Dictiona
  var enemy: Dictionary = view.opponent
  var lethal: Dictionary = lethal_plan(own,enemy)
  if int(lethal.index)>=0:
+  lethal.reason = "lethal"
+  lethal.nodes = 0
   return lethal
- return search(own.hand.duplicate(),int(own.energy),bool(own.attacked),own.field.duplicate(true),own,enemy,0)
+ var setup: Dictionary = support_lethal_plan(own,enemy)
+ if int(setup.index)>=0:
+  setup.reason = "support_lethal"
+  setup.nodes = 0
+  return setup
+ # Cache e limite por decisao. Nao ha estado global nem acesso ao motor real.
+ var context: Dictionary = {"nodes":0,"fusion_values":{}}
+ var plan: Dictionary = search(own.hand.duplicate(),int(own.energy),bool(own.attacked),own.field.duplicate(true),own,enemy,0,context)
+ plan.nodes = context.nodes
+ plan.reason = "reserve" if int(plan.index)<0 else "tactical"
+ return plan
 
 static func candidate_partners(hand: Array,index: int,energy: int) -> Array:
  var options: Array = []
  if Catalog.DATA[hand[index]].type!="combo":
   options.append(-1)
+ var seen: Dictionary = {}
  for partner in Catalog.combo_partners(hand,index,energy):
   if partner<index and Catalog.can_fuse(str(hand[partner]),str(hand[index])):
    continue
+  var id: String = str(hand[partner])
+  if seen.has(id):
+   continue
+  seen[id] = true
   options.append(partner)
  return options
 
 static func candidate_card(hand: Array,index: int,partner: int) -> Dictionary:
  return Catalog.DATA[hand[index]] if partner<0 else Catalog.fuse_cards(str(hand[index]),str(hand[partner]))
 
-static func search(hand: Array, energy: int, attacked: bool, field: Array, own: Dictionary, enemy: Dictionary, depth: int) -> Dictionary:
- var best: Dictionary = {"index":-1,"partner":-1,"score":reserve_value(energy,own,enemy)}
- if depth>=MAX_DEPTH:
+# Valida efeitos que o motor exige antes de executar a acao.
+static func action_legal(card: Dictionary,own: Dictionary,enemy: Dictionary,hand_size: int) -> bool:
+ if bool(own.get("action_used",false)) or int(card.cost)>int(own.energy):
+  return false
+ for item in Catalog.effect_list(card):
+  match str(item.effect):
+   "draw":
+    if int(own.draw_count)<=0 or hand_size>DuelEngine.HAND_LIMIT:
+     return false
+   "cleanse":
+    if own.statuses.is_empty():
+     return false
+   "dispel":
+    if int(enemy.field_count)<=0:
+     return false
+   "sacrifice":
+    if int(own.hp)<=int(item.hp_cost):
+     return false
+   "regen":
+    if int(own.regen_ticks)>0:
+     return false
+ return true
+
+static func remaining_hand(hand: Array,index: int,partner: int) -> Array:
+ var remaining: Array = hand.duplicate()
+ if partner>=0:
+  remaining.remove_at(maxi(index,partner))
+  remaining.remove_at(mini(index,partner))
+ else:
+  remaining.remove_at(index)
+ return remaining
+
+# Simula apenas resultados publicos e deterministas. Uma compra reduz o
+# monte conhecido, mas nunca inventa o ID da carta comprada.
+static func simulate_action(card: Dictionary,own: Dictionary,enemy: Dictionary,remaining: Array) -> void:
+ own.action_used = true
+ own.energy = int(own.energy)-int(card.cost)
+ own.hand = remaining
+ var drawn: int = 0
+ for item in Catalog.effect_list(card):
+  match str(item.effect):
+   "focus":
+    own.focus = maxi(int(own.focus),int(item.value))
+   "heal":
+    own.hp = mini(int(own.max_hp),int(own.hp)+int(item.value)+int(own.bonuses.heal))
+   "cleanse":
+    for effect in Catalog.cleanse_order(own.statuses,int(item.value)):
+     own.statuses.erase(effect)
+   "energy":
+    own.energy = mini(int(own.cap),int(own.energy)+int(item.value))
+   "sacrifice":
+    own.hp = int(own.hp)-int(item.hp_cost)
+    own.energy = mini(int(own.cap),int(own.energy)+int(item.value))
+   "regen":
+    own.regen_ticks = int(item.ticks)
+   "dispel":
+    enemy.field_count = maxi(0,int(enemy.field_count)-int(item.value))
+   "draw":
+    var count: int = mini(int(own.draw_count),mini(int(item.value),maxi(0,DuelEngine.HAND_LIMIT-remaining.size()-drawn)))
+    drawn += count
+    own.draw_count = int(own.draw_count)-count
+
+# Uma acao de suporte que torna possivel um ataque letal tem prioridade
+# sobre heuristicas. A prova usa apenas as cartas ja conhecidas na mao.
+static func support_lethal_plan(own: Dictionary,enemy: Dictionary) -> Dictionary:
+ var best: Dictionary = {"index":-1,"partner":-1}
+ if bool(own.attacked) or bool(own.action_used):
   return best
+ var best_cost: float = INF
+ var hand: Array = own.hand
+ for i in range(hand.size()):
+  for partner in candidate_partners(hand,i,int(own.energy)):
+   var card: Dictionary = candidate_card(hand,i,int(partner))
+   if card.type!="action" or not action_legal(card,own,enemy,hand.size()):
+    continue
+   var next_own: Dictionary = own.duplicate(true)
+   var next_enemy: Dictionary = enemy.duplicate(true)
+   simulate_action(card,next_own,next_enemy,remaining_hand(hand,i,int(partner)))
+   var lethal: Dictionary = lethal_plan(next_own,next_enemy)
+   if int(lethal.index)<0:
+    continue
+   var attack: Dictionary = candidate_card(next_own.hand,int(lethal.index),int(lethal.partner))
+   # Conserva energia, vida e materiais quando ha mais de uma finalizacao.
+   var cost: float = float(int(own.energy)-int(next_own.energy)+int(attack.cost))+float(int(own.hp)-int(next_own.hp))*0.3
+   cost += 0.15*float(int(partner>=0)+int(int(lethal.partner)>=0))
+   if cost<best_cost:
+    best_cost = cost
+    best = {"index":i,"partner":int(partner)}
+ return best
+
+static func search(hand: Array,energy: int,attacked: bool,field: Array,own: Dictionary,enemy: Dictionary,depth: int,context: Dictionary) -> Dictionary:
+ var best: Dictionary = {"index":-1,"partner":-1,"score":reserve_value(energy,own,enemy)+future_fusion_value(hand,energy,own,context)}
+ if depth>=MAX_DEPTH or int(context.nodes)>=MAX_NODES:
+  return best
+ context.nodes = int(context.nodes)+1
  var seen: Array[String] = []
  for i in range(hand.size()):
   var id: String = hand[i]
@@ -60,56 +170,96 @@ static func search(hand: Array, energy: int, attacked: bool, field: Array, own: 
     continue
    var reaction: bool = card.type=="reaction"
    var is_action: bool = card.type=="action"
-   if (reaction and field.size()>=3) or (Catalog.is_offensive(card) and attacked) or (is_action and bool(own.get("action_used",false))):
+   if (reaction and field.size()>=DuelEngine.REACTION_LIMIT) or (Catalog.is_offensive(card) and attacked) or (is_action and not action_legal(card,own,enemy,hand.size())):
     continue
-   var score: float = reaction_score(card,id,field,own,enemy) if reaction else (action_score(card,own,enemy,hand,attacked) if is_action else attack_score(card,own,enemy))
+   var remaining: Array = remaining_hand(hand,i,int(partner))
+   var score: float = reaction_score(card,id,field,own,enemy) if reaction else (action_score(card,own,enemy,hand,attacked,2 if partner>=0 else 1) if is_action else attack_score(card,own,enemy))
+   # A fusao gasta uma segunda carta fisica. Nao e automaticamente melhor.
+   if partner>=0:
+    score -= 1.1
    if score<=0.0:
     continue
-   var remaining: Array = hand.duplicate()
-   if partner>=0:
-    remaining.remove_at(maxi(i,partner))
-    remaining.remove_at(mini(i,partner))
-   else:
-    remaining.remove_at(i)
    var next_field: Array = field.duplicate()
    if reaction:
     next_field.append({"id":id,"material":str(hand[partner]) if partner>=0 else "","remaining":card.duration})
    var next_own: Dictionary = own.duplicate(true)
    var next_enemy: Dictionary = enemy.duplicate(true)
-   var next_energy: int = energy-cost
+   next_own.hand = remaining
+   next_own.energy = energy-cost
    if is_action:
-    next_own.action_used = true
-    for item in Catalog.effect_list(card):
-     if item.effect=="focus":
-      next_own.focus = int(item.value)
-     elif item.effect=="heal":
-      next_own.hp = mini(int(own.max_hp),int(own.hp)+int(item.value)+int(own.bonuses.heal))
-     elif item.effect=="cleanse":
-      for effect in Catalog.cleanse_order(next_own.statuses,int(item.value)):
-       next_own.statuses.erase(effect)
-     elif item.effect=="energy":
-      next_energy = mini(int(own.cap),next_energy+int(item.value))
-     elif item.effect=="sacrifice":
-      next_own.hp -= int(item.hp_cost)
-      next_energy = mini(int(own.cap),next_energy+int(item.value))
-     elif item.effect=="regen":
-      next_own.regen_ticks = int(item.ticks)
-     elif item.effect=="dispel":
-      next_enemy.field_count = maxi(0,int(enemy.field_count)-int(item.value))
+    next_own.energy = energy
+    simulate_action(card,next_own,next_enemy,remaining)
    elif Catalog.is_offensive(card):
+    if int(enemy.field_count)==0:
+     var dealt: int = mini(int(enemy.hp),guaranteed_damage(card,own,enemy))
+     if dealt>=int(enemy.hp):
+      var terminal: float = 1000.0-float(cost)-float(int(partner>=0))*0.15
+      if terminal>float(best.score):
+       best = {"index":i,"partner":int(partner),"score":terminal}
+      continue
+     next_enemy.hp = int(enemy.hp)-dealt
+     if dealt>0:
+      next_own.energy = mini(int(own.cap),int(next_own.energy)+int(card.get("energy_on_hit",0)))
+      next_own.hp = mini(int(own.max_hp),int(own.hp)+floori(float(dealt)*float(card.get("lifesteal",0))/100.0))
+    # Com armadilhas ocultas, dano, cura e recarga nao sao garantidos.
     next_own.focus = 0
     next_own.attacked = true
-   next_own.energy = next_energy
-   var follow: Dictionary = search(remaining,next_energy,attacked or Catalog.is_offensive(card),next_field,next_own,next_enemy,depth+1)
+   var follow: Dictionary = search(remaining,int(next_own.energy),attacked or Catalog.is_offensive(card),next_field,next_own,next_enemy,depth+1,context)
    var total: float = score+float(follow.score)*0.90
    if total>float(best.score)+0.001:
     best = {"index":i,"partner":int(partner),"score":total}
  return best
 
-static func reserve_value(energy: int, own: Dictionary, enemy: Dictionary) -> float:
- # Valor de poupar recursos ate a proxima recuperacao.
- var usable: int = mini(energy,maxi(0,int(own.cap)-3))
- return float(usable)*(1.6 if int(own.hp)>20 else 0.8)*weight(own,"reserve")
+static func reserve_value(energy: int,own: Dictionary,enemy: Dictionary) -> float:
+ # Energia acima do limite menos a recuperacao seria desperdicada.
+ var usable: int = mini(energy,maxi(0,int(own.cap)-DuelEngine.ENERGY_GAIN))
+ var impending: int = 0
+ for item in own.get("statuses",{}).values():
+  impending += int(item.get("damage",0))
+ var effective_hp: int = int(own.hp)-impending
+ return float(usable)*(1.6 if effective_hp>20 else 0.8)*weight(own,"reserve")
+
+# Pequeno valor de conservar um par real para a proxima rodada; nao supoe
+# uma compra futura especifica. Limitado para nao trocar sobrevivencia por combo.
+static func future_fusion_value(hand: Array,energy: int,own: Dictionary,context: Dictionary) -> float:
+ if hand.size()<2 or int(own.hp)<=20:
+  return 0.0
+ var next_energy: int = mini(int(own.cap),energy+DuelEngine.ENERGY_GAIN)
+ var sorted: Array = hand.duplicate()
+ sorted.sort()
+ var key: String = ",".join(sorted)+"|"+str(next_energy)
+ var cache: Dictionary = context.fusion_values
+ if cache.has(key):
+  return float(cache[key])*weight(own,"reserve")
+ var value: float = 0.0
+ for recipe in Catalog.deck_fusions(hand):
+  var card: Dictionary = recipe.card
+  if int(card.cost)>next_energy:
+   continue
+  var mandatory: bool = Catalog.DATA[recipe.first].type=="combo" or Catalog.DATA[recipe.second].type=="combo"
+  var benefit: float = 2.0 if mandatory else 0.8
+  if Catalog.is_offensive(card):
+   benefit += minf(0.8,float(card.hits[0])*0.025)
+  value = maxf(value,benefit)
+ if hand.size()>=DuelEngine.HAND_LIMIT:
+  value *= 0.55
+ cache[key] = value
+ return value*weight(own,"reserve")
+
+# Dano minimo com campo adversario vazio, sem critico.
+static func guaranteed_damage(card: Dictionary,own: Dictionary,enemy: Dictionary) -> int:
+ var amount: int = 0
+ for hit in card.hits:
+  amount += int(hit)
+ var bonus: Dictionary = own.get("bonuses",{})
+ amount += int(bonus.get("magic" if card.school=="magic" else "physical",0))+int(own.get("focus",0))
+ if card.type=="combo":
+  amount += int(bonus.get("combo",0))
+ if int(enemy.hp)*3<=int(enemy.max_hp):
+  amount += int(card.get("execute_bonus",0))
+ if not enemy.get("statuses",{}).is_empty():
+  amount += int(card.get("status_bonus",0))
+ return amount
 
 static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -> float:
  var bonus: Dictionary = own.get("bonuses",{})
@@ -141,7 +291,9 @@ static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -
  var heal: float = minf(float(own.max_hp)-float(own.hp),minf(expected,float(enemy.hp))*float(card.get("lifesteal",0))/100.0)
  score += heal*0.85*weight(own,"heal")
  if expected>0.0:
-  score += float(card.get("energy_on_hit",0))*1.4
+  # Recarga garantida ja entra na simulacao de recursos; com armadilhas,
+  # usa apenas uma estimativa pequena.
+  score += float(card.get("energy_on_hit",0))*(0.35 if hidden==0 else 0.7)
   score += float(mini(hidden,int(card.get("rupture",0))))*2.0
  if damage>=float(enemy.hp):
   score += 22.0/(1.0+float(hidden)*1.8)
@@ -190,17 +342,31 @@ static func reaction_score(card: Dictionary,id: String,field: Array,own: Diction
  var score: float = value*exposure*0.85*weight(own,str(card.effect))
  for entry in field:
   var prepared: Dictionary = Catalog.field_card(entry)
-  if entry.id==id:
+  if entry.id==id and str(entry.get("material",""))==str(card.get("fusion_material","")):
    score *= 0.30
-  elif prepared.effect==card.effect:
-   score *= 0.65
-  elif prepared.effect=="cancel" and prepared.trigger==card.trigger:
-   score *= 0.50
+   continue
+  if not triggers_overlap(str(prepared.trigger),str(card.trigger)):
+   continue
+  # Tambem reconhece o segundo efeito de uma armadilha fundida.
+  var overlap: float = 1.0
+  for item in Catalog.effect_list(prepared):
+   if item.effect==card.effect:
+    overlap = minf(overlap,0.65)
+   elif item.effect=="cancel" and prepared.trigger==card.trigger:
+    overlap = minf(overlap,0.50)
+  score *= overlap
  if field.size()==2:
   score -= 2.0
  if int(enemy.energy)<1:
   score *= 0.7
  return score
+
+static func triggers_overlap(first: String,second: String) -> bool:
+ if (first=="physical" and second=="magic") or (first=="magic" and second=="physical"):
+  return false
+ if (first=="heavy" and second=="light") or (first=="light" and second=="heavy"):
+  return false
+ return true
 
 static func weight(own: Dictionary,key: String) -> float:
  var weights: Dictionary = own.get("weights",STYLES.balanced)
@@ -216,29 +382,18 @@ static func lethal_plan(own: Dictionary,enemy: Dictionary) -> Dictionary:
  if own.attacked or int(enemy.field_count)>0:
   return best
  var cheapest: int = 999
- var bonus: Dictionary = own.get("bonuses",{})
  for i in range(own.hand.size()):
   for partner in candidate_partners(own.hand,i,int(own.energy)):
    var card: Dictionary = candidate_card(own.hand,i,int(partner))
    var cost: int = int(card.cost)
    if not Catalog.is_offensive(card) or cost>int(own.energy) or cost>=cheapest:
     continue
-   var amount: int = 0
-   for hit in card.hits:
-    amount += int(hit)
-   amount += int(bonus.get("magic" if card.school=="magic" else "physical",0))+int(own.get("focus",0))
-   if card.type=="combo":
-    amount += int(bonus.get("combo",0))
-   if int(enemy.hp)*3<=int(enemy.max_hp):
-    amount += int(card.get("execute_bonus",0))
-   if not enemy.get("statuses",{}).is_empty():
-    amount += int(card.get("status_bonus",0))
-   if amount>=int(enemy.hp):
+   if guaranteed_damage(card,own,enemy)>=int(enemy.hp):
     best = {"index":i,"partner":int(partner)}
     cheapest = cost
  return best
 
-static func action_score(card: Dictionary,own: Dictionary,enemy: Dictionary,hand: Array,attacked: bool) -> float:
+static func action_score(card: Dictionary,own: Dictionary,enemy: Dictionary,hand: Array,attacked: bool,consumed: int = 1) -> float:
  if card.has("fusion_effects"):
   var total: float = 0.0
   for item in card.fusion_effects:
@@ -246,12 +401,12 @@ static func action_score(card: Dictionary,own: Dictionary,enemy: Dictionary,hand
     return 0.0
    var single: Dictionary = item.duplicate()
    single.cost = card.cost
-   total += action_score(single,own,enemy,hand,attacked)
+   total += action_score(single,own,enemy,hand,attacked,consumed)
   return total*0.95
  match card.effect:
   "heal": return minf(float(own.max_hp)-float(own.hp),float(card.value)+float(own.bonuses.heal))*weight(own,"heal")
-  "draw": return float(mini(int(own.draw_count),mini(int(card.value),8-hand.size())))*3.1
-  "focus": return float(card.value)*0.85 if int(own.get("focus",0))<int(card.value) and not attacked else 0.0
+  "draw": return float(mini(int(own.draw_count),mini(int(card.value),maxi(0,DuelEngine.HAND_LIMIT-hand.size()+consumed))))*3.1
+  "focus": return float(maxi(0,int(card.value)-int(own.get("focus",0))))*0.85 if not attacked else 0.0
   "energy": return 1.4*float(mini(int(card.value),int(own.cap)-int(own.energy)+int(card.cost)))
   "sacrifice":
    if int(own.hp)<=int(card.hp_cost)+8:

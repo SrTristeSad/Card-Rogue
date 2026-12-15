@@ -55,6 +55,7 @@ func run() -> void:
  test_tutorial()
  test_deck_analysis()
  test_training()
+ test_tactical_planning()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -1794,3 +1795,86 @@ func test_training() -> void:
  check(training.recipes(["double_cut","heavy"],3).is_empty() and training.recipes(["double_cut","heavy"],4).size()==1,"filtra custo de receita do treino")
  for style in training.STYLES:
   check(AI.STYLES.has(style),"estilo existente "+style)
+
+func test_tactical_planning() -> void:
+ var game = fixture()
+ game.sides[0].hand = ["action_focus","strike","guard"]
+ game.sides[0].energy = 3
+ game.sides[1].hp = 10
+ var before: Array = game.sides.duplicate(true)
+ var view: Dictionary = game.view_for(0)
+ var view_before: Dictionary = view.duplicate(true)
+ var plan: Dictionary = AI.choose_plan(view)
+ check(plan.index==0 and plan.partner==-1 and plan.reason=="support_lethal","foco antes de ataque letal")
+ check(game.sides==before and view==view_before,"planejamento nao modifica estado")
+ check(game.play(0,int(plan.index),int(plan.partner)),"foco aceito pelo motor")
+ plan = AI.choose_plan(game.view_for(0))
+ check(plan.reason=="lethal" and game.play(0,int(plan.index),int(plan.partner)) and game.winner==0,"finaliza apos foco")
+ game = fixture()
+ game.sides[0].hand = ["action_mana","double_cut","heavy"]
+ game.sides[0].energy = 3
+ game.sides[1].hp = 25
+ plan = AI.choose_plan(game.view_for(0))
+ check(plan.index==0 and plan.partner==-1 and plan.reason=="support_lethal","recarga habilita fusao letal")
+ check(game.play(0,int(plan.index),int(plan.partner)) and game.sides[0].energy==4,"recarga real")
+ plan = AI.choose_plan(game.view_for(0))
+ check(plan.partner>=0 and plan.reason=="lethal" and game.play(0,int(plan.index),int(plan.partner)) and game.winner==0,"finalizacao da fusao apos recarga")
+ game = fixture()
+ game.sides[0].hand = ["action_disarm","strike","guard"]
+ game.sides[0].energy = 3
+ game.sides[1].hp = 7
+ game.sides[1].field = [{"id":"guard","remaining":1}]
+ plan = AI.choose_plan(game.view_for(0))
+ check(plan.index==0 and plan.reason=="support_lethal","remove ultima reacao antes de finalizar")
+ game.sides[1].field = [{"id":"riposte","remaining":2}]
+ check(AI.choose_plan(game.view_for(0))==plan,"identidade oculta nao muda o plano")
+ check(game.play(0,int(plan.index),int(plan.partner)),"desarme real")
+ plan = AI.choose_plan(game.view_for(0))
+ check(plan.reason=="lethal" and game.play(0,int(plan.index),int(plan.partner)) and game.winner==0,"finaliza apos desarme")
+ game = fixture()
+ game.sides[0].hand = ["action_disarm","strike"]
+ game.sides[0].energy = 3
+ game.sides[1].hp = 7
+ game.sides[1].field = [{"id":"guard","remaining":1},{"id":"ward","remaining":3}]
+ plan = AI.choose_plan(game.view_for(0))
+ check(plan.get("reason","")!="support_lethal" and plan.get("reason","")!="lethal","duas reacoes nao permitem certeza apos desarme unico")
+ game = fixture()
+ game.sides[0].hand = ["action_draw","action_focus"]
+ game.sides[0].draw.clear()
+ game.sides[0].energy = 4
+ view = game.view_for(0)
+ check(not AI.action_legal(Catalog.fuse_cards("action_draw","action_focus"),view.own,view.opponent,2),"suporte fundido respeita monte vazio")
+ plan = AI.choose_plan(view)
+ check(plan.index==-1 or (game.fusion_reason(0,int(plan.index),int(plan.partner)).is_empty() if int(plan.partner)>=0 else game.invalid_reason(0,int(plan.index)).is_empty()),"nao escolhe suporte fundido ilegal")
+ check(AI.candidate_partners(["double_cut","heavy","heavy"],0,4)==[1],"materiais repetidos nao duplicam ramos")
+ var own: Dictionary = view.own
+ var enemy: Dictionary = view.opponent
+ var plain: float = AI.reaction_score(Catalog.DATA.riposte,"riposte",[{"id":"guard","remaining":1}],own,enemy)
+ var covered: float = AI.reaction_score(Catalog.DATA.riposte,"riposte",[{"id":"guard","material":"riposte","remaining":1}],own,enemy)
+ check(covered<plain,"contra-ataque fundido ja preparado reduz redundancia")
+ check(not AI.triggers_overlap("magic","physical") and not AI.triggers_overlap("heavy","light") and AI.triggers_overlap("attack","magic"),"gatilhos diferentes nao recebem mesma penalidade")
+ game = fixture()
+ own = game.view_for(0).own
+ var context: Dictionary = {"nodes":0,"fusion_values":{}}
+ var preserved: float = AI.future_fusion_value(["double_cut","heavy"],1,own,context)
+ check(preserved>0.0 and AI.future_fusion_value(["double_cut","heavy"],0,own,context)==0.0 and AI.future_fusion_value(["double_cut"],1,own,context)==0.0,"reserva considera par e energia do proximo turno")
+ game.sides[0].hand = ["action_mana","action_focus","strike","double_cut","heavy","guard","riposte"]
+ game.sides[0].energy = 9
+ for style in AI.STYLES:
+  view = game.view_for(0)
+  before = game.sides.duplicate(true)
+  plan = AI.choose_plan(view,style)
+  check(int(plan.nodes)<=AI.MAX_NODES and game.sides==before,"busca limitada e pura "+style)
+  check(AI.choose_plan(view,style)==plan,"decisao deterministica "+style)
+  check(plan.index==-1 or (game.fusion_reason(0,int(plan.index),int(plan.partner)).is_empty() if int(plan.partner)>=0 else game.invalid_reason(0,int(plan.index)).is_empty()),"plano legal "+style)
+ # Testa a previsao de recarga e cura sem consultar cartas ocultas.
+ game = fixture()
+ game.sides[0].hand = ["action_heal","action_mana","strike"]
+ game.sides[0].energy = 3
+ game.sides[0].hp = 40
+ view = game.view_for(0)
+ own = view.own.duplicate(true)
+ enemy = view.opponent.duplicate(true)
+ AI.simulate_action(Catalog.fuse_cards("action_heal","action_mana"),own,enemy,["strike"])
+ check(own.hp==45 and own.energy==3 and own.action_used and own.hand==["strike"],"simulacao de suporte fundido")
+ check(game.play(0,0,1) and game.sides[0].hp==own.hp and game.sides[0].energy==own.energy,"simulacao confere com motor")
