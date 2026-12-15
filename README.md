@@ -372,3 +372,10 @@ A mão, inspeção, loja, grimório e revelação de fusão reutilizam as moldur
 - Vinte animações adicionais do PVFX Foundry: efeitos de lançamento, projéteis animados, arcos de espada, fusão, impacto, crítico, esquiva e purificação. Os efeitos são derivados dos eventos do motor e respeitam a opção de movimento. Nenhum cálculo de dano ou regra de cartas foi alterado.
 - **Instalação local:** extraia CardRogue_0.1.17_Recursos.zip junto de project.godot, mesclando assets. Inclui os recursos anteriores, folhas PVFX reorganizadas e três elementos de HUD do pacote original. As artes locais não foram publicadas no repositório. Uma exportação CI sem o pacote usa os fallbacks e não demonstra o visual completo.
 - Testes de roteamento dos efeitos e fallback incluídos. A aparência final precisa de verificação no Godot com o pacote instalado.
+
+
+## 0.1.18 — Composição visual das cartas e HUD superior
+- Vida, energia e efeitos foram reunidos em painéis superiores com retratos originais opcionais e indicador de turno central. A arena não tem barras sobre os combatentes. O monte e descarte continuam públicos, as armadilhas rivais permanecem ocultas.
+- A mão exibe somente cartas reais, centralizadas quando cabem, preservando a rolagem e os alvos de toque. Fusão, compra, descarte, IA e balanceamento não foram modificados.
+- O pacote local CardRogue_0.1.18_Recursos.zip preserva o conteúdo da 0.1.17 e inclui 133 composições e 10 retratos. As composições usam recortes dos sprites, ícones e efeitos originais; assets/duel/card_scenes/ORIGEM.json documenta cada origem. A face da carta usa a composição quando instalada e mantém os ícones anteriores como fallback. Extrair junto de project.godot, mesclando assets. Não republicar os recursos de terceiros sem verificar suas licenças.
+- Validação visual em execução ainda necessária, especialmente no Android com o pacote completo.

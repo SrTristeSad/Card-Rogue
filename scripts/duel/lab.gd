@@ -1127,21 +1127,18 @@ func render() -> void:
  hand_scroll.size_flags_vertical = Control.SIZE_FILL
  root.add_child(hand_scroll)
  var hand = HBoxContainer.new()
+ hand.name = "HandCards"
+ hand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ hand.alignment = BoxContainer.ALIGNMENT_CENTER
  hand.add_theme_constant_override("separation",HAND_CARD_GAP)
  hand_scroll.add_child(hand)
- for i in range(7):
-  if i<own.hand.size():
-   add_hand_card(hand,i,str(own.hand[i]))
-  else:
-   var empty = PanelContainer.new()
-   empty.custom_minimum_size = HAND_CARD_SIZE
-   empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-   empty.add_theme_stylebox_override("panel",card_style(Color("151c26"),Color("2d3747")))
-   hand.add_child(empty)
-   var empty_label: Label = line(empty,"—",21)
-   empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-   empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-   empty_label.modulate = Color("596473")
+ for i in range(own.hand.size()):
+  add_hand_card(hand,i,str(own.hand[i]))
+ if own.hand.is_empty():
+  var empty_label: Label = inline_line(hand,"SEM CARTAS NA MÃO",16,true)
+  empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+  empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+  empty_label.modulate = Color("8492a4")
  hand_scroll.set_deferred("scroll_horizontal",hand_position)
  var controls = HBoxContainer.new()
  root.add_child(controls)
@@ -3096,14 +3093,10 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  arena.clip_contents = true
  root.add_child(arena)
  add_stage_backdrop(arena,campaign_index)
- var player_id: String = champion_actor(champion)
- var enemy_id: String = champion_actor(rival) if training_active else ("wizard" if rival=="mage" else "warrior")
- if tower_number>0:
-  enemy_id = tower_enemy_actor(tower_route[tower_floor])
  for side in range(2):
   var sprite = Actor.new()
   arena.add_child(sprite)
-  var requested: String = player_id if side==0 else enemy_id
+  var requested: String = combat_actor_id(side)
   sprite.configure(available_actor(requested),side==1)
   sprite.scale *= 0.60
   if side==1:
@@ -3114,64 +3107,7 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
   arena_actors.append(sprite)
  arena.resized.connect(position_combat_actors.bind(arena,arena_actors.duplicate()))
  position_combat_actors(arena,arena_actors)
- for side in range(2):
-  var state: Dictionary = own if side==0 else enemy
-  var group = VBoxContainer.new()
-  group.name = "ArenaHealth%d" % side
-  group.mouse_filter = Control.MOUSE_FILTER_IGNORE
-  group.z_index = 2
-  arena.add_child(group)
-  group.set_anchor_and_offset(SIDE_LEFT,0.045 if side==0 else 0.59,0.0)
-  group.set_anchor_and_offset(SIDE_RIGHT,0.41 if side==0 else 0.955,0.0)
-  group.offset_top = 3
-  group.offset_bottom = 42
-  group.add_theme_constant_override("separation",1)
-  var hp: Label = inline_line(group,"",15,true)
-  hp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-  hp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-  hp.add_theme_color_override("font_outline_color",Color("141923"))
-  hp.add_theme_constant_override("outline_size",4)
-  hp.modulate = Color("e1f0dc") if side==0 else Color("ffe1d5")
-  hp.tooltip_text = str(Champions.CLASS_NAMES[champion]) if side==0 else rival_name+"\n"+rival_hint
-  arena_hp_texts.append(hp)
-  var bar = ProgressBar.new()
-  bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-  bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-  bar.custom_minimum_size = Vector2(0,16)
-  bar.max_value = float(state.max_hp)
-  bar.value = float(state.hp)
-  bar.show_percentage = false
-  var background = StyleBoxFlat.new()
-  background.bg_color = Color("1e2430")
-  background.border_color = Color("566071")
-  background.set_border_width_all(1)
-  background.set_corner_radius_all(3)
-  bar.add_theme_stylebox_override("background",background)
-  var fill = StyleBoxFlat.new()
-  fill.bg_color = Color("72ab8d") if side==0 else Color("bf6967")
-  fill.set_corner_radius_all(3)
-  bar.add_theme_stylebox_override("fill",fill)
-  group.add_child(bar)
-  arena_bars.append(bar)
-  if side==1 and not game.enemy_power.is_empty():
-   boss_power_marker = BossVisual.threshold(bar,BossVisual.EFFECT_COLORS.get(str(game.enemy_power.effect),Color("e9c16e")))
-  update_arena_health(side,int(state.hp))
- arena_turn_label = Label.new()
- arena_turn_label.name = "ArenaTurn"
- arena_turn_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
- arena_turn_label.z_index = 2
- arena_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- arena_turn_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
- arena_turn_label.clip_text = true
- arena_turn_label.add_theme_font_size_override("font_size",16)
- arena_turn_label.add_theme_color_override("font_outline_color",Color("141923"))
- arena_turn_label.add_theme_constant_override("outline_size",4)
- arena.add_child(arena_turn_label)
- arena_turn_label.set_anchor_and_offset(SIDE_LEFT,0.41,0.0)
- arena_turn_label.set_anchor_and_offset(SIDE_RIGHT,0.59,0.0)
- arena_turn_label.offset_top = 4
- arena_turn_label.offset_bottom = 35
- update_arena_turn(int(game.active))
+ # The status panels sit above the animated battlefield.
  update_boss_power_display(boss_power_shown)
 
 func update_boss_power_display(used: bool) -> void:
@@ -3575,12 +3511,36 @@ func restore_starter_draft() -> void:
  draft_deck = Catalog.initial_deck(entry["class"],profile.data.collection)
  show_deck_editor()
 
+func combat_actor_id(side: int) -> String:
+ if side==0:
+  return champion_actor(champion)
+ if tower_number>0:
+  return tower_enemy_actor(tower_route[tower_floor])
+ return champion_actor(rival) if training_active else ("wizard" if rival=="mage" else "warrior")
+
 func add_combat_hud(own: Dictionary,enemy: Dictionary) -> void:
  var row = HBoxContainer.new()
  row.name = "CombatResources"
- row.add_theme_constant_override("separation",12)
+ row.add_theme_constant_override("separation",8)
  root.add_child(row)
  for side in range(2):
+  if side==1:
+   var turn_panel = PanelContainer.new()
+   turn_panel.name = "TurnPanel"
+   turn_panel.custom_minimum_size.x = 130
+   var turn_style: StyleBoxFlat = card_style(Color("322a20"),Color("d3b277"))
+   turn_style.content_margin_top = 4
+   turn_style.content_margin_bottom = 4
+   turn_panel.add_theme_stylebox_override("panel",Presentation.skin("gold",turn_style))
+   row.add_child(turn_panel)
+   arena_turn_label = Label.new()
+   arena_turn_label.name = "ArenaTurn"
+   arena_turn_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+   arena_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+   arena_turn_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+   arena_turn_label.clip_text = true
+   arena_turn_label.add_theme_font_size_override("font_size",16)
+   turn_panel.add_child(arena_turn_label)
   var state: Dictionary = own if side==0 else enemy
   var panel = PanelContainer.new()
   panel.name = "PlayerResources" if side==0 else "EnemyResources"
@@ -3592,20 +3552,74 @@ func add_combat_hud(own: Dictionary,enemy: Dictionary) -> void:
   surface.set_border_width_all(1)
   panel.add_theme_stylebox_override("panel",Presentation.skin("frame",surface))
   row.add_child(panel)
-  # Uma unica faixa por lado deixa a arena e os controles na altura de 720.
+  var inside = HBoxContainer.new()
+  inside.add_theme_constant_override("separation",6)
+  panel.add_child(inside)
+  var portrait_texture: Texture2D = Presentation.portrait(combat_actor_id(side))
+  if portrait_texture!=null:
+   var portrait = TextureRect.new()
+   portrait.name = "CombatPortrait"
+   portrait.texture = portrait_texture
+   portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+   portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+   portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+   portrait.custom_minimum_size = Vector2(42,42)
+   portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+   inside.add_child(portrait)
+  var group = VBoxContainer.new()
+  group.name = "ArenaHealth%d" % side
+  group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  group.add_theme_constant_override("separation",1)
+  inside.add_child(group)
+  var health_row = HBoxContainer.new()
+  health_row.add_theme_constant_override("separation",5)
+  group.add_child(health_row)
+  var hp: Label = inline_line(health_row,"",14,true)
+  hp.name = "HealthText"
+  hp.custom_minimum_size.x = 155
+  hp.size_flags_stretch_ratio = 1.5
+  hp.modulate = Color("e1f0dc") if side==0 else Color("ffe1d5")
+  hp.tooltip_text = str(Champions.CLASS_NAMES[champion]) if side==0 else rival_name+"\n"+rival_hint
+  arena_hp_texts.append(hp)
+  var bar = ProgressBar.new()
+  bar.name = "HealthMeter"
+  bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+  bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+  bar.custom_minimum_size = Vector2(55,12)
+  bar.max_value = float(state.max_hp)
+  bar.value = float(state.hp)
+  bar.show_percentage = false
+  var health_track = StyleBoxFlat.new()
+  health_track.bg_color = Color("101720")
+  health_track.border_color = Color("566071")
+  health_track.set_border_width_all(1)
+  health_track.set_corner_radius_all(3)
+  bar.add_theme_stylebox_override("background",health_track)
+  var health_fill = StyleBoxFlat.new()
+  health_fill.bg_color = Color("72ab8d") if side==0 else Color("bf6967")
+  health_fill.set_corner_radius_all(3)
+  bar.add_theme_stylebox_override("fill",health_fill)
+  health_row.add_child(bar)
+  arena_bars.append(bar)
+  if side==1 and not game.enemy_power.is_empty():
+   boss_power_marker = BossVisual.threshold(bar,BossVisual.EFFECT_COLORS.get(str(game.enemy_power.effect),Color("e9c16e")))
+  update_arena_health(side,int(state.hp))
+  var hand_count: int = own.hand.size() if side==0 else int(enemy.hand_count)
+  var counts: Label = inline_line(health_row,"Mão %d" % hand_count,12)
+  counts.modulate = Color("aab8c9")
+  counts.tooltip_text = "Quantidade pública de cartas na mão; identidades do rival permanecem ocultas."
   var energy_row = HBoxContainer.new()
-  energy_row.add_theme_constant_override("separation",6)
-  panel.add_child(energy_row)
-  var badge: Label = inline_line(energy_row,"",15,true)
+  energy_row.add_theme_constant_override("separation",5)
+  group.add_child(energy_row)
+  var badge: Label = inline_line(energy_row,"",14,true)
   badge.name = "EnergyText"
   badge.modulate = Color("a4dded")
-  badge.custom_minimum_size.x = 112
-  badge.size_flags_stretch_ratio = 1.0
+  badge.custom_minimum_size.x = 108
   energy_labels.append(badge)
   var meter = ProgressBar.new()
   meter.name = "EnergyMeter"
-  meter.custom_minimum_size = Vector2(64,12)
-  meter.size_flags_stretch_ratio = 0.7
+  meter.custom_minimum_size = Vector2(55,12)
   meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
   meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
   meter.show_percentage = false
@@ -3623,24 +3637,18 @@ func add_combat_hud(own: Dictionary,enemy: Dictionary) -> void:
   energy_row.add_child(meter)
   energy_bars.append(meter)
   update_energy(side,int(state.energy))
-  var hand_count: int = own.hand.size() if side==0 else int(enemy.hand_count)
-  var counts: Label = inline_line(energy_row,"Mão %d | Monte %d" % [hand_count,int(state.draw_count)],13,true)
-  counts.custom_minimum_size.x = 108
-  counts.size_flags_stretch_ratio = 1.0
-  counts.modulate = Color("aab8c9")
-  counts.tooltip_text = "Quantidade de cartas na mão e no monte; as cartas do rival continuam ocultas."
   var labels: Array[String] = []
   for id in state.get("statuses",{}):
    labels.append("%s %dT" % [Catalog.STATUS_NAMES[id],state.statuses[id].remaining])
   if int(state.get("regen_ticks",0))>0:
    labels.append("Regeneração %dT" % int(state.regen_ticks))
-  var status_label: Label = inline_line(energy_row," | ".join(labels) if not labels.is_empty() else "Sem efeitos",13,true)
-  status_label.custom_minimum_size.x = 110
-  status_label.size_flags_stretch_ratio = 1.2
+  var status_label: Label = inline_line(energy_row," | ".join(labels) if not labels.is_empty() else "Sem efeitos",12,true)
+  status_label.custom_minimum_size.x = 100
   status_label.name = "Effects"
   status_label.modulate = Color("f1c58e") if not labels.is_empty() else Color("aab8c9")
   status_label.tooltip_text = status_label.text
   status_labels.append(status_label)
+ update_arena_turn(int(game.active))
 
 func update_energy(side: int,value: int) -> void:
  if side<0 or side>=energy_labels.size() or not is_instance_valid(energy_labels[side]):

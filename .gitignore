@@ -15,3 +15,5 @@ export_credentials.cfg
 # Optional local visual pack (install beside project.godot).
 /assets/duel/vfx/
 /assets/duel/hud/
+
+/assets/duel/card_scenes/

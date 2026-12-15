@@ -2,11 +2,12 @@ extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
 const FACE_SIZE = Vector2(140,176)
 const PACK_ART = "res://assets/duel/card_art/"
+const PACK_SCENES = "res://assets/duel/card_scenes/"
 const FRAME_NAMES = {"attack":"silver","combo":"gold","action":"green","reaction":"purple"}
 const ORIGINAL_PORTRAITS = {"attack":"portrait_strike","combo":"portrait_combo","shield":"portrait_guard","counter":"portrait_heavy","heal":"portrait_heal","cancel":"portrait_quick","energy":"portrait_draw","drain_energy":"portrait_draw","draw":"portrait_draw","focus":"portrait_fortify","cleanse":"portrait_heal","dispel":"portrait_quick","weaken":"portrait_guard","regen":"portrait_heal","sacrifice":"portrait_heal","fusion":"portrait_combo"}
 # Cartas usam os mesmos dados em combate, loja e inspecao.
 const PALETTES = {
- "attack":{"edge":"d98c78","paper":"35282e","band":"4a3035"},
+ "attack":{"edge":"c6d3e1","paper":"252d3a","band":"354153"},
  "combo":{"edge":"e5be76","paper":"39312a","band":"54442d"},
  "action":{"edge":"83cdb4","paper":"243c37","band":"2e4d45"},
  "reaction":{"edge":"b39bdc","paper":"322b45","band":"463754"}
@@ -17,7 +18,7 @@ const TRIGGERS = {"attack":"ATAQUE","heavy":"PESADO","light":"LEVE","magic":"MAG
 
 static func palette(card: Dictionary) -> Dictionary:
  if card.get("fusion_activator",false):
-  return {"edge":"78c9f4","paper":"203249","band":"284968"}
+  return PALETTES.combo
  return PALETTES.get(str(card.type),PALETTES.attack)
 
 static func color(card: Dictionary) -> Color:
@@ -51,6 +52,14 @@ static func symbol_key(id: String,card: Dictionary) -> String:
 
 static func symbol_path(id: String,card: Dictionary) -> String:
  return "res://assets/duel/card_symbols/"+symbol_key(id,card)+".svg"
+
+# Original composite artwork is used for full card faces only.
+# Public event icons retain their own source art.
+static func scene_texture(id: String) -> Texture2D:
+ var path: String = PACK_SCENES+id+".png"
+ if ResourceLoader.exists(path):
+  return load(path) as Texture2D
+ return null
 
 # Shared asset resolver for hand, inspection, market, grimoire and playback.
 # The optional local pack supplies one named source PNG per catalog entry.
@@ -172,7 +181,7 @@ static func label(parent: Control,node_name: String,value: String,rect: Rect2,fo
  item.size = rect.size
  return item
 
-# Geometria fixa de 164x176: o conteudo nao impõe tamanho ao HBox da mao.
+# Geometria fixa de 140x176: o conteudo nao impõe tamanho ao HBox da mao.
 # Todos os filhos ignoram o mouse; a carta continua um unico alvo de toque.
 static func make_face(parent: Control,id: String,card: Dictionary,texture: Texture2D,index: int,can_fuse: bool,normal_legal: bool,interactive: bool = true) -> Control:
  var face = Control.new()
@@ -192,10 +201,12 @@ static func make_face(parent: Control,id: String,card: Dictionary,texture: Textu
  label(face,"Type",category(card),Rect2(24,5,66,19),11,edge)
  texture_at(face,"EnergyRibbon",load("res://assets/cards/energy.png") as Texture2D,Rect2(91,4,41,21))
  label(face,"Energy","%d EN" % display_cost(card),Rect2(91,4,41,21),13,Color("fff4d9"))
- block(face,Rect2(8,26,124,32),Color("222b36"))
- label(face,"Name",str(card.name),Rect2(9,26,122,32),14,Color("fff5df"),true)
- var art_bg: ColorRect = block(face,Rect2(8,60,124,55),Color("19222d"))
- var icon: TextureRect = texture_at(face,"Art",texture,Rect2(37,60,66,55),true,true)
+ block(face,Rect2(8,25,124,26),Color("222b36"))
+ label(face,"Name",str(card.name),Rect2(9,25,122,26),13,Color("fff5df"),true)
+ var art_bg: ColorRect = block(face,Rect2(8,52,124,63),Color("19222d"))
+ var composed: Texture2D = scene_texture(id)
+ var art_rect: Rect2 = Rect2(8,52,124,63) if composed!=null else Rect2(37,52,66,63)
+ var icon: TextureRect = texture_at(face,"Art",composed if composed!=null else texture,art_rect,true,true)
  var level_label: Label = label(face,"Level","NV %d" % int(card.level),Rect2(9,76,29,16),10,Color("d6dce4"))
  var rarity_label: Label = label(face,"Rarity",str(SHORT_RARITY[rarity]),Rect2(103,76,28,16),10,rare_color)
  var separator: ColorRect = block(face,Rect2(8,115,124,1),rare_color)
@@ -213,7 +224,7 @@ static func make_face(parent: Control,id: String,card: Dictionary,texture: Textu
  detail.position.y = footer.position.y-detail.size.y-1.0
  main.position.y = detail.position.y-main.size.y-1.0
  separator.position.y = main.position.y-2.0
- var art_top: float = maxf(60.0,face.get_node("Name").get_rect().end.y+1.0)
+ var art_top: float = maxf(52.0,face.get_node("Name").get_rect().end.y+1.0)
  var art_height: float = maxf(1.0,separator.position.y-art_top-1.0)
  art_bg.position.y = art_top
  art_bg.size.y = art_height
@@ -221,6 +232,14 @@ static func make_face(parent: Control,id: String,card: Dictionary,texture: Textu
  icon.size.y = art_height
  detail_bg.position.y = main.position.y
  detail_bg.size.y = 169.0-main.position.y
- level_label.position.y = art_top+maxf(0.0,(art_height-level_label.size.y)*0.5)
- rarity_label.position.y = art_top+maxf(0.0,(art_height-rarity_label.size.y)*0.5)
+ if composed!=null:
+  level_label.add_theme_color_override("font_outline_color",Color("121823"))
+  level_label.add_theme_constant_override("outline_size",3)
+  rarity_label.add_theme_color_override("font_outline_color",Color("121823"))
+  rarity_label.add_theme_constant_override("outline_size",3)
+  level_label.position.y = art_top+maxf(0.0,art_height-level_label.size.y)
+  rarity_label.position.y = art_top+maxf(0.0,art_height-rarity_label.size.y)
+ else:
+  level_label.position.y = art_top+maxf(0.0,(art_height-level_label.size.y)*0.5)
+  rarity_label.position.y = art_top+maxf(0.0,(art_height-rarity_label.size.y)*0.5)
  return face

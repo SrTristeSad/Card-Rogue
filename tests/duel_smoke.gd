@@ -49,6 +49,7 @@ func run() -> void:
  test_arena_pose()
  test_combat_motion()
  test_visual_presentation()
+ test_composed_card_assets()
  test_bundled_actors()
  test_boss_visuals()
  test_duel_audio()
@@ -408,7 +409,7 @@ func test_lab_ui() -> void:
  check(hand_width<=1232,"sete cartas cabem na largura logica")
  check(lab.hand_scroll.horizontal_scroll_mode==ScrollContainer.SCROLL_MODE_AUTO and lab.hand_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED,"mao rolavel horizontalmente")
  var hand: HBoxContainer = lab.hand_scroll.get_child(0)
- check(hand.get_child_count()==7,"sete espacos de mao")
+ check(hand.get_child_count()==7 and hand.alignment==BoxContainer.ALIGNMENT_CENTER,"sete cartas reais centralizadas")
  for tile in hand.get_children():
   check(tile is Button and tile.custom_minimum_size.x>=140 and tile.custom_minimum_size.y>=176,"carta inteira e alvo de toque")
   var face: Control = tile.get_node("CardFace")
@@ -435,7 +436,8 @@ func test_lab_ui() -> void:
   var face: Control = tile.get_node("CardFace")
   check(face.get_node("Main").get_rect().end.y<=face.get_node("Detail").position.y+0.1 and face.get_node("Detail").get_rect().end.y<=face.get_node("Footer").position.y+0.1,"indicadores da carta sem sobreposicao")
  check(lab.arena_actors[0].position.x<lab.arena_layer.size.x*0.5 and lab.arena_actors[1].position.x>lab.arena_layer.size.x*0.5,"combatentes em lados distintos")
- check(lab.arena_bars.size()==2 and lab.arena_hp_texts.size()==2 and lab.arena_turn_label.text=="SEU TURNO","vida e turno visiveis na arena")
+ check(lab.arena_bars.size()==2 and lab.arena_hp_texts.size()==2 and lab.arena_turn_label.text=="SEU TURNO","vida e turno visiveis no HUD superior")
+ check(lab.root.get_node("CombatResources").is_ancestor_of(lab.arena_bars[0]) and not lab.arena_layer.is_ancestor_of(lab.arena_bars[0]),"barras de vida nao cobrem a arena")
  check(lab.root.find_child("CombatResources",true,false) is HBoxContainer and lab.energy_bars.size()==2,"HUD agrupa energia de cada combatente")
  check(lab.energy_bars[0].max_value==float(lab.game.sides[0].cap) and lab.energy_bars[0].value==float(lab.game.sides[0].energy),"medidor usa capacidade e energia reais")
  var hud_snapshot: Dictionary = lab.game.sides[0].duplicate(true)
@@ -505,6 +507,17 @@ func test_lab_ui() -> void:
  check(own_slot is Button and own_slot.text.contains("Defesa vingativa"),"armadilha propria identificavel e tocavel")
  check(not (enemy_slot is Button) and enemy_slot.get_child(0).text=="? | Oculta","armadilha inimiga nao permite inspecao")
  check(lab.root.get_combined_minimum_size().y<=704,"campo com armadilha preparada cabe na tela")
+ var full_hand: Array = lab.game.sides[0].hand.duplicate()
+ lab.game.sides[0].hand = ["strike","heavy","guard"]
+ lab.render()
+ await process_frame
+ await process_frame
+ var short_hand: HBoxContainer = lab.hand_scroll.get_child(0)
+ check(short_hand.get_child_count()==3,"mao reduzida nao apresenta cartas vazias")
+ lab.game.sides[0].hand = full_hand
+ lab.render()
+ await process_frame
+ await process_frame
  var state_before: Dictionary = lab.game.sides[0].duplicate(true)
  lab.show_prepared_reaction(0)
  check(is_instance_valid(lab.card_preview) and lab.card_preview.has_node("PreparedReaction"),"consulta de armadilha preparada abre painel")
@@ -2745,3 +2758,10 @@ func test_visual_presentation() -> void:
  check(presentation.swing("heavy",false)=="swing_heavy","ataque pesado tem arco dedicado")
  check(presentation.swing("melee",true)=="swing_fusion","fusao tem arco dedicado")
  check(presentation.skin("__missing_hud__",StyleBoxFlat.new()) is StyleBoxFlat,"HUD ausente preserva fallback")
+
+func test_composed_card_assets() -> void:
+ var card_visual = preload("res://scripts/duel/card_visual.gd")
+ var presentation = preload("res://scripts/duel/visual_presentation.gd")
+ check(card_visual.scene_texture("__missing_card_scene__")==null,"composicao opcional ausente preserva icone")
+ check(presentation.portrait("__missing_portrait__")==null,"retrato ausente nao gera arte substituta")
+ check(presentation.portrait("warrior")!=null,"retrato original tem fallback na folha de sprite")

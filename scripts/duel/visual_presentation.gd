@@ -41,3 +41,20 @@ static func skin(name: String, fallback: StyleBoxFlat, tint: Color = Color.WHITE
   box.set_texture_margin(side,10.0)
   box.set_content_margin(side,fallback.get_content_margin(side))
  return box
+
+# Optional original portrait crops; fallback to the original idle sheet.
+static func portrait(id: String) -> Texture2D:
+ var path: String = "res://assets/duel/hud/portrait_"+id+".png"
+ if ResourceLoader.exists(path):
+  return load(path) as Texture2D
+ var source: String = "res://assets/actors/"+id+"/idle.png"
+ if not ResourceLoader.exists(source):
+  return null
+ var sheet: Texture2D = load(source) as Texture2D
+ if sheet==null or sheet.get_height()<=0 or sheet.get_width()<sheet.get_height():
+  return null
+ var cell: int = sheet.get_height()
+ var atlas = AtlasTexture.new()
+ atlas.atlas = sheet
+ atlas.region = Rect2(0,0,cell,cell)
+ return atlas
