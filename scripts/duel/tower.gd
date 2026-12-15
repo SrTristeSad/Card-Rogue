@@ -56,6 +56,9 @@ const STORY_BALANCE = {
  24:{"hp_percent":90,"attr_percent":75},
  26:{"hp_percent":90,"attr_percent":75},
  29:{"hp_percent":60,"attr_percent":75},
+ # Confrontos 38/39: experimento pareado de 32 sementes por classe.
+ 37:{"hp_percent":60,"attr_percent":75},
+ 38:{"hp_percent":60,"attr_percent":75},
  39:{"hp_percent":60,"attr_percent":75}
 }
 
