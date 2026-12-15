@@ -67,6 +67,13 @@ var preview_partner: int = -1
 var preview_partner_id: String = ""
 var fusion_summary: Label
 var fusion_confirm: Button
+var fusion_choices: Dictionary = {}
+var fusion_material_label: Label
+var fusion_material_art: TextureRect
+var fusion_result_label: Label
+var fusion_cost_label: Label
+var fusion_result_kind: Label
+var deck_recipes_open: bool = false
 var hand_position: int = 0
 var preview_buttons: Array[Button] = []
 var abandon_dialog: ConfirmationDialog
@@ -539,11 +546,16 @@ func add_reaction_fields(own: Dictionary,enemy: Dictionary) -> void:
    if occupied:
     if side==0:
      var entry: Dictionary = own.field[i]
-     value = "%s | %s" % [Catalog.field_card(entry).name,"Ate ativar" if int(entry.remaining)==0 else "%d turno(s)" % int(entry.remaining)]
+     var prepared: Dictionary = Catalog.field_card(entry)
+     value = "%s%s | %s" % ["F | " if not str(entry.get("material","")).is_empty() else "",prepared.name,"Ate ativar" if int(entry.remaining)==0 else "%d turno(s)" % int(entry.remaining)]
+     if not str(entry.get("material","")).is_empty():
+      slot.add_theme_stylebox_override("panel",card_style(Color("362c40"),Color("d5b575")))
     else:
      value = "? | Oculta"
    var slot_label: Label = inline_line(slot,value,12,true)
    slot_label.tooltip_text = value
+   if occupied and side==0:
+    slot_label.tooltip_text += "\n"+Catalog.describe(Catalog.field_card(own.field[i]))
    slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
    slot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
    slot_label.max_lines_visible = 1
@@ -647,6 +659,12 @@ func close_preview() -> void:
  preview_partner_id = ""
  fusion_summary = null
  fusion_confirm = null
+ fusion_choices.clear()
+ fusion_material_label = null
+ fusion_material_art = null
+ fusion_result_label = null
+ fusion_cost_label = null
+ fusion_result_kind = null
 
 func lock_preview_buttons(node: Node) -> void:
  if node is Button and not node.disabled:
@@ -671,8 +689,8 @@ func show_card_preview(index: int,id: String) -> void:
  add_child(overlay)
  var panel = PanelContainer.new()
  panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
- var half_width: float = minf(430.0,maxf(120.0,size.x*0.5-20.0))
- var half_height: float = minf(300.0,maxf(100.0,size.y*0.5-16.0))
+ var half_width: float = minf(530.0,maxf(120.0,size.x*0.5-20.0))
+ var half_height: float = minf(336.0,maxf(100.0,size.y*0.5-16.0))
  panel.offset_left = -half_width
  panel.offset_right = half_width
  panel.offset_top = -half_height
@@ -691,13 +709,8 @@ func show_card_preview(index: int,id: String) -> void:
  content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  content.add_theme_constant_override("separation",7)
  details.add_child(content)
- line(content,str(c.name),30).modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
- line(content,"%s | Nivel %d | Custo %d energia" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost],22)
- add_card_art(content,id,92)
- line(content,description(id),22)
- var recipe_text: String = Catalog.extra_recipe_text(id)
- if not recipe_text.is_empty():
-  line(content,"Receitas: "+recipe_text,17).modulate = Color("f0d39b")
+ line(content,str(c.name),24).modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
+ line(content,"%s | Nivel %d | Custo %d energia" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost],17)
  if c.type=="reaction":
   line(content,"Reacao preparada: ocupa 1 dos 3 espacos.",18)
  elif c.type=="action":
@@ -712,13 +725,29 @@ func show_card_preview(index: int,id: String) -> void:
   for partner in partners:
    var material: Dictionary = Catalog.DATA[game.sides[0].hand[partner]]
    var combined: Dictionary = game.fusion_card(0,index,int(partner))
-   var choice: Button = action(content,"%s | %s | %d EN" % [material.name,combined.name,combined.cost],select_fusion_material.bind(int(partner)),not game.fusion_reason(0,index,int(partner)).is_empty())
-   choice.tooltip_text = Catalog.describe(combined)
-  fusion_summary = line(content,"Resultado: selecione um material.",18)
+   var reason: String = game.fusion_reason(0,index,int(partner))
+   var option = HBoxContainer.new()
+   content.add_child(option)
+   add_icon(option,str(game.sides[0].hand[partner]),32)
+   var choice: Button = action(option,"%s | %s | %d EN" % [material.name,Catalog.fusion_kind(combined),combined.cost],select_fusion_material.bind(int(partner)),not reason.is_empty())
+   choice.clip_text = true
+   choice.toggle_mode = true
+   choice.add_theme_font_size_override("font_size",16)
+   choice.tooltip_text = Catalog.describe(combined) if reason.is_empty() else reason
+   fusion_choices[int(partner)] = choice
+   if not reason.is_empty():
+    line(content,reason,13).modulate = Color("c9a0a0")
+  fusion_summary = line(content,"Selecione um material para ver os efeitos completos.",16)
   fusion_summary.modulate = Color("f0d39b")
+ line(content,description(id),17)
+ var recipe_text: String = Catalog.extra_recipe_text(id)
+ if not recipe_text.is_empty():
+  line(content,"Receitas: "+recipe_text,15).modulate = Color("cbbd99")
  var why: String = game.invalid_reason(0,index)
  if not why.is_empty():
   line(content,why,18)
+ if c.type=="combo" or not partners.is_empty():
+  add_fusion_preview(shell,id)
  var buttons = HBoxContainer.new()
  shell.add_child(buttons)
  if c.type!="combo":
@@ -730,14 +759,73 @@ func show_card_preview(index: int,id: String) -> void:
  cancel_button.custom_minimum_size.y = 60
  cancel_button.grab_focus()
 
+# Faixa fixa: nao desaparece ao rolar as regras e as opcoes de material.
+func fusion_preview_column(parent: Node,caption_text: String) -> VBoxContainer:
+ var panel = PanelContainer.new()
+ panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ panel.add_theme_stylebox_override("panel",card_style(Color("192330"),Color("645b50")))
+ parent.add_child(panel)
+ var body = VBoxContainer.new()
+ body.add_theme_constant_override("separation",2)
+ panel.add_child(body)
+ var title: Label = inline_line(body,caption_text,12,true)
+ title.modulate = Color("b8bfcf")
+ title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ return body
+
+func add_fusion_preview(parent: Node,id: String) -> void:
+ var row = HBoxContainer.new()
+ row.add_theme_constant_override("separation",6)
+ parent.add_child(row)
+ var first: VBoxContainer = fusion_preview_column(row,"1 | CARTA BASE")
+ add_card_art(first,id,36)
+ var base_name: Label = inline_line(first,str(Catalog.DATA[id].name),15,true)
+ base_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ var plus: Label = inline_line(row,"+",24)
+ plus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ var second: VBoxContainer = fusion_preview_column(row,"2 | MATERIAL")
+ fusion_material_art = TextureRect.new()
+ fusion_material_art.custom_minimum_size.y = 36
+ fusion_material_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+ fusion_material_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ fusion_material_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+ second.add_child(fusion_material_art)
+ fusion_material_label = inline_line(second,"Escolha uma carta",15,true)
+ fusion_material_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ var arrow: Label = inline_line(row,"=",24)
+ arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ var result: VBoxContainer = fusion_preview_column(row,"3 | RESULTADO")
+ result.size_flags_stretch_ratio = 1.35
+ fusion_result_kind = inline_line(result,"FUSAO",12,true)
+ fusion_result_kind.modulate = Color("f0d39b")
+ fusion_result_kind.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ fusion_result_label = inline_line(result,"Aguardando material",15,true)
+ fusion_result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ fusion_cost_label = inline_line(result,"Energia: --",13,true)
+ fusion_cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
 func select_fusion_material(partner: int) -> void:
  if not is_instance_valid(card_preview) or not is_instance_valid(fusion_confirm) or not game.fusion_reason(0,preview_index,partner).is_empty():
   return
  preview_partner = partner
  preview_partner_id = str(game.sides[0].hand[partner])
  var card: Dictionary = game.fusion_card(0,preview_index,partner)
- fusion_summary.text = "%s\nEnergia total: %d | %s" % [card.name,card.cost,Catalog.describe(card)]
- fusion_confirm.text = "Fundir | %d EN" % int(card.cost)
+ for index in fusion_choices:
+  var choice: Button = fusion_choices[index]
+  choice.set_pressed_no_signal(int(index)==partner)
+ fusion_summary.text = "%s\n%s\n%s" % [card.name,Catalog.describe(card),Catalog.fusion_rule(card)]
+ fusion_summary.tooltip_text = fusion_summary.text
+ fusion_material_label.text = str(Catalog.DATA[preview_partner_id].name)
+ fusion_material_label.tooltip_text = fusion_material_label.text
+ var path: String = card_icon_path(preview_partner_id)
+ fusion_material_art.texture = load(path) as Texture2D if ResourceLoader.exists(path) else null
+ fusion_result_kind.text = Catalog.fusion_kind(card)
+ fusion_result_kind.modulate = card_type_color(card)
+ fusion_result_label.text = str(card.name)
+ fusion_result_label.tooltip_text = Catalog.describe(card)
+ fusion_cost_label.text = "%d EN | Restam %d" % [card.cost,int(game.sides[0].energy)-int(card.cost)]
+ fusion_cost_label.tooltip_text = fusion_cost_label.text
+ fusion_confirm.text = ("Preparar" if card.type=="reaction" else ("Usar suporte" if card.type=="action" else "Fundir ataque"))+" | %d EN" % int(card.cost)
  fusion_confirm.disabled = false
 
 func confirm_preview(index: int,id: String,mode: int = -1) -> void:
@@ -1179,6 +1267,11 @@ func open_deck_editor(slot: int) -> void:
  draft_deck = entry.deck.duplicate()
  deck_filter = "all"
  deck_page = 0
+ deck_recipes_open = false
+ show_deck_editor()
+
+func toggle_deck_recipes() -> void:
+ deck_recipes_open = not deck_recipes_open
  show_deck_editor()
 
 func show_deck_editor() -> void:
@@ -1208,6 +1301,17 @@ func show_deck_editor() -> void:
  action(controls,"Salvar baralho",commit_deck,not Catalog.valid_deck(draft_deck,entry["class"],profile.data.collection))
  action(controls,"Baralho inicial atualizado",restore_starter_draft)
  action(controls,"Descartar alteracoes",show_selection)
+ var recipes: Array = Catalog.deck_fusions(draft_deck)
+ action(root,("Ocultar" if deck_recipes_open else "Ver")+" receitas do baralho (%d)" % recipes.size(),toggle_deck_recipes)
+ if deck_recipes_open:
+  var recipe_panel: VBoxContainer = menu_panel(root,Color("b69a65"))
+  line(recipe_panel,"FUSOES POSSIVEIS COM O BARALHO ATUAL",20)
+  if recipes.is_empty():
+   line(recipe_panel,"Nenhum par compativel. Adicione uma carta que combine com outra do baralho.",16)
+  for entry_recipe in recipes:
+   var result: Dictionary = entry_recipe.card
+   line(recipe_panel,"%s + %s = %s | %s | %d EN" % [Catalog.DATA[entry_recipe.first].name,Catalog.DATA[entry_recipe.second].name,result.name,Catalog.fusion_kind(result),result.cost],16).modulate = card_type_color(result)
+   line(recipe_panel,Catalog.describe(result),14)
  var split = HBoxContainer.new()
  split.add_theme_constant_override("separation",12)
  root.add_child(split)
@@ -1450,6 +1554,10 @@ func market_card(parent: Node,id: String) -> VBoxContainer:
  line(body,"%s | %s | %d EN" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(c),c.cost],16)
  line(body,Champions.CLASS_NAMES[Catalog.EXCLUSIVE[id]] if Catalog.EXCLUSIVE.has(id) else "Universal",15)
  line(body,base_description(id),16)
+ var recipes: String = Catalog.extra_recipe_text(id)
+ if not recipes.is_empty():
+  var note: Label = line(body,"Fusoes: "+recipes,14)
+  note.modulate = Color("cbbd99")
  return body
 
 func filtered_cards(filter: String,hero: String = "",owned_only: bool = false) -> Array[String]:
@@ -1643,11 +1751,12 @@ func play_vfx(id: String,side: int,flipped: bool = false) -> void:
 func reveal_public_card(id: String,side: int,material: String = "") -> void:
  if not animate_motion or DisplayServer.get_name()=="headless" or not is_instance_valid(arena_layer):
   return
- var c: Dictionary = Catalog.DATA[id]
+ var c: Dictionary = Catalog.DATA[id] if material.is_empty() else Catalog.fuse_cards(id,material)
  var panel = PanelContainer.new()
  panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
- panel.position = Vector2(maxf(0.0,arena_layer.size.x*0.5-118.0),26)
- panel.custom_minimum_size = Vector2(236,100)
+ var reveal_width: float = 236.0 if material.is_empty() else 380.0
+ panel.position = Vector2(maxf(0.0,arena_layer.size.x*0.5-reveal_width*0.5),26)
+ panel.custom_minimum_size = Vector2(reveal_width,100)
  panel.add_theme_stylebox_override("panel",card_style(Color("18202c"),card_type_color(c)))
  arena_layer.add_child(panel)
  var content = VBoxContainer.new()
@@ -1666,7 +1775,7 @@ func reveal_public_card(id: String,side: int,material: String = "") -> void:
    pair.add_child(column)
    add_card_art(column,part,30)
    inline_line(column,str(Catalog.DATA[part].name),12,true)
-  inline_line(content,"FUSAO | %d EN" % (int(c.cost)+int(Catalog.DATA[material].cost)),14,true).modulate = Color("f0d39b")
+  inline_line(content,"%s | %s | %d EN" % [Catalog.fusion_kind(c),c.name,c.cost],14,true).modulate = Color("f0d39b")
  await pause_visual(0.40)
  panel.queue_free()
 

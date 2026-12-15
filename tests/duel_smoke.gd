@@ -43,6 +43,7 @@ func run() -> void:
  test_combat_visual_routes()
  test_explicit_combos()
  test_extra_fusions()
+ test_deck_fusion_recipes()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -392,8 +393,18 @@ func test_lab_ui() -> void:
  check(is_instance_valid(lab.fusion_confirm) and lab.fusion_confirm.disabled,"fusao exige segunda carta")
  lab.select_fusion_material(1)
  check(lab.preview_partner==1 and not lab.fusion_confirm.disabled,"material habilita confirmacao")
+ check(lab.fusion_material_label.text==Catalog.DATA.heavy.name and lab.fusion_result_label.text==Catalog.fuse_cards("double_cut","heavy").name,"previa mostra os dois materiais e resultado")
+ check(lab.fusion_result_kind.text=="ATAQUE" and lab.fusion_cost_label.text=="4 EN | Restam 0","previa mostra custo combinado")
+ check(lab.fusion_choices[1].button_pressed,"material selecionado destacado")
  lab.close_preview()
  check(lab.game.sides[0].hand==before and lab.game.sides[0].energy==4,"cancelar preserva cartas e energia")
+ lab.show_card_preview(3,"guard")
+ lab.select_fusion_material(4)
+ check(lab.fusion_result_label.text=="Defesa vingativa" and lab.fusion_result_kind.text=="ARMADILHA" and lab.fusion_cost_label.text=="3 EN | Restam 1","previa da armadilha fundida")
+ lab.select_fusion_material(5)
+ check(lab.fusion_result_label.text=="Guarda restauradora" and not lab.fusion_choices[4].button_pressed and lab.fusion_choices[5].button_pressed,"troca material sem executar")
+ lab.close_preview()
+ check(lab.game.sides[0].hand==before and lab.game.sides[0].field.is_empty(),"previa de armadilha nao revela nem prepara")
  check(lab.cached_vfx("__missing_test_asset__")==null and lab.vfx_cache.has("__missing_test_asset__"),"efeito ausente usa fallback seguro")
  lab.show_selection()
  check(lab.screen_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_AUTO,"menus continuam rolaveis")
@@ -412,6 +423,11 @@ func test_lab_ui() -> void:
  check(lab.draft_deck.size()==19 and lab.deck_page==0,"filtro preserva rascunho")
  lab.add_draft(first_id)
  check(lab.draft_deck.size()==20,"editor restaura copia permitida")
+ var recipe_draft: Array = lab.draft_deck.duplicate()
+ lab.toggle_deck_recipes()
+ check(lab.deck_recipes_open and lab.draft_deck==recipe_draft,"consulta de receitas preserva rascunho")
+ lab.toggle_deck_recipes()
+ check(not lab.deck_recipes_open,"fecha consulta de receitas")
  lab.show_selection()
  check(lab.profile.data.slots[0].deck==saved_deck,"sair sem salvar preserva baralho")
  lab.show_shop()
@@ -1136,7 +1152,13 @@ func test_extra_fusions() -> void:
   duel.sides[0].hand = [parts[0],parts[1]]
   duel.sides[0].energy = 9
   duel.sides[0].hp = 40
-  check(duel.fusion_reason(0,0,1).is_empty() and duel.play(0,0,1) and duel.sides[0].hand.is_empty(),"receita executavel "+key)
+  var draw_before: int = duel.sides[0].draw.size()
+  var expected_draw: int = 0
+  for item in Catalog.effect_list(card):
+   if card.type=="action" and item.effect=="draw":
+    expected_draw += mini(int(item.value),draw_before)
+  check(duel.fusion_reason(0,0,1).is_empty() and duel.play(0,0,1),"receita executavel "+key)
+  check(duel.sides[0].hand.size()==expected_draw and duel.sides[0].draw.size()==draw_before-expected_draw,"consumo e compra corretos "+key)
   if card.type=="reaction":
    check(duel.sides[0].field.size()==1 and duel.sides[0].discard.is_empty(),"armadilha ocupa um espaco "+key)
   else:
@@ -1176,3 +1198,15 @@ func test_extra_fusions() -> void:
  game.sides[0].hand = ["guard","riposte"]
  game.sides[0].field = [{"id":"guard","remaining":1},{"id":"guard","remaining":1},{"id":"guard","remaining":1}]
  check(not game.play(0,0,1) and game.sides[0].hand.size()==2,"limite de armadilhas protege fusao")
+
+func test_deck_fusion_recipes() -> void:
+ var pairs: Array = Catalog.deck_fusions(["heavy","double_cut","heavy","strike","guard","riposte"])
+ check(pairs.size()==4,"receitas distintas sem duplicar copias")
+ var names: Array = []
+ for pair in pairs:
+  names.append(pair.card.name)
+  check(Catalog.can_fuse(pair.first,pair.second),"orientacao da receita")
+ check(names.has("Corte combinado + Investida") and names.has("Defesa vingativa") and names.has("Investida cortante"),"receitas encontradas")
+ check(Catalog.deck_fusions(["guard","guard"]).is_empty(),"copias sem receita nao fundem")
+ for hero in Catalog.DECKS:
+  check(not Catalog.deck_fusions(Catalog.DECKS[hero]).is_empty(),"baralho inicial tem fusoes "+hero)

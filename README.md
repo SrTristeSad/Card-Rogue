@@ -179,3 +179,7 @@ Combos exigem uma carta de combo e um material compatível da mão. Seleção e 
 ## 0.0.73 — Fusões de ataque, armadilha e ação
 
 12 receitas adicionais e a carta de ação Encantamento flamejante (121 cartas; 75 exclusivas). Pares específicos podem gerar ataque único, armadilha oculta com dois efeitos em um espaço, ou suporte imediato. Os materiais são consumidos juntos, mas cartas comuns continuam jogáveis individualmente. A categoria resultante determina o limite de ataque/ação/campo. Ações e armadilhas fundidas preservam os dois materiais no descarte ao resolver, expirar ou desarmar. IA planeja pares completos e a inspeção mostra a receita, custo e efeitos. Valores e duração provisórios; arte existente reutilizada. A 0.0.72 passou 3601 testes e layout 1280x720; execução da nova versão pendente.
+
+## 0.0.74 — Prévia visual e receitas do baralho
+
+A inspeção de fusão mostra as cartas base e material em uma faixa fixa, nome e categoria do resultado, energia total e restante. Alternativas ficam destacadas sem consumir recursos, e efeitos completos aparecem na área rolável. Armadilhas fundidas próprias recebem marca e descrição; campo inimigo permanece oculto. O editor de baralho pode listar receitas disponíveis no rascunho, sem modificar cartas. Corrigido teste de Preparação concentrada: a fusão consome duas cartas e compra duas, em vez de deixar a mão vazia. Nenhuma regra, receita, carta ou salvamento foi alterado. Recursos gráficos existentes reutilizados. Novos testes de seleção e receitas; execução pendente.

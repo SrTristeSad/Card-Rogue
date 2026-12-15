@@ -210,6 +210,39 @@ static func combo_partners(hand: Array,index: int,energy: int = -1) -> Array:
     result.append(i)
  return result
 
+# Lista receitas distintas, independentemente da ordem e das copias no baralho.
+# A orientacao do par respeita as aberturas que exigem material.
+static func deck_fusions(deck: Array) -> Array:
+ var ids: Array[String] = []
+ for id in deck:
+  if DATA.has(id) and not ids.has(str(id)):
+   ids.append(str(id))
+ var result: Array = []
+ for i in range(ids.size()):
+  for j in range(i+1,ids.size()):
+   var first: String = ids[i]
+   var second: String = ids[j]
+   if not can_fuse(first,second):
+    var temporary: String = first
+    first = second
+    second = temporary
+   if can_fuse(first,second):
+    result.append({"first":first,"second":second,"card":fuse_cards(first,second)})
+ return result
+
+static func fusion_kind(card: Dictionary) -> String:
+ if card.type=="reaction":
+  return "ARMADILHA"
+ if card.type=="action":
+  return "SUPORTE"
+ return "ATAQUE"
+
+static func fusion_rule(card: Dictionary) -> String:
+ match card.type:
+  "reaction": return "Ocupa 1 espaco de armadilha; revela ao ativar."
+  "action": return "Usa 1 acao de suporte; preserva o ataque."
+ return "Usa o unico ataque do turno."
+
 static func combo_names(ids: Array) -> String:
  var names: Array[String] = []
  for id in ids:
