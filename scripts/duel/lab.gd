@@ -6,6 +6,7 @@ const CombatMotion = preload("res://scripts/duel/combat_motion.gd")
 const BossVisual = preload("res://scripts/duel/boss_visual.gd")
 const DuelAudio = preload("res://scripts/duel/duel_audio.gd")
 const DuelMusic = preload("res://scripts/duel/duel_music.gd")
+const Tutorial = preload("res://scripts/duel/tutorial.gd")
 const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
@@ -84,6 +85,10 @@ const HAND_CARD_GAP = 6
 var screen_scroll: ScrollContainer
 var card_preview: Control
 var hand_scroll: ScrollContainer
+var tutorial_enabled: bool = true
+var tutorial_progress: Dictionary = {}
+var tutorial_hint: Dictionary = {}
+var tutorial_button: Button
 var preview_index: int = -1
 var preview_id: String = ""
 var preview_partner: int = -1
@@ -121,6 +126,9 @@ func _ready() -> void:
   var stored_music: Variant = config.get_value("audio","music",25)
   if stored_music is int:
    music_volume = clampi(stored_music,0,100)
+  var stored_tutorial: Variant = config.get_value("game","tutorial",true)
+  if stored_tutorial is bool:
+   tutorial_enabled = stored_tutorial
  for i in range(4):
   var voice = AudioStreamPlayer.new()
   voice.name = "SfxVoice%d" % i
@@ -458,6 +466,7 @@ func render() -> void:
  if is_instance_valid(hand_scroll):
   hand_position = hand_scroll.scroll_horizontal
  clear(true)
+ tutorial_button = null
  sync_ambience(DuelAudio.ambience_for(tower_number) if game.winner==-1 else "")
  sync_music(DuelMusic.track_for(Campaign.rank(campaign_index) if tower_number>0 else "CONFRONTO",game.winner))
  arena_actors.clear()
@@ -547,6 +556,9 @@ func render() -> void:
  root.add_child(controls)
  if game.winner==-1:
   action(controls,"Encerrar turno [Espaco]",enemy_turn,playback_busy).custom_minimum_size.y = 44
+  tutorial_button = action(controls,"Como jogar",show_tutorial_help,playback_busy)
+  tutorial_button.name = "TutorialHelp"
+  tutorial_button.clip_text = true
  else:
   var result_text: String = "+%d XP | +%d ouro" % [earned_xp,earned_gold] if result_saved else "Falha ao salvar recompensa."
   if unlocked_reward:
@@ -569,6 +581,7 @@ func render() -> void:
  for button in controls.get_children():
   if button is Button:
    button.add_theme_font_size_override("font_size",14)
+ refresh_tutorial_hint()
 
 func card_style(bg: Color,edge: Color) -> StyleBoxFlat:
  var style = StyleBoxFlat.new()
@@ -740,7 +753,10 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  parent.add_child(tile)
  var path: String = card_icon_path(id)
  var texture: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
- CardVisual.make_face(tile,id,c,texture,index,can_fuse,why.is_empty())
+ var face: Control = CardVisual.make_face(tile,id,c,texture,index,can_fuse,why.is_empty())
+ tile.set_meta("tutorial_style",tile.get_theme_stylebox("normal"))
+ tile.set_meta("tutorial_tooltip",tile.tooltip_text)
+ tile.set_meta("tutorial_footer",face.get_node("Footer").text)
 
 func ignore_card_children(node: Node) -> void:
  if node is Control:
@@ -769,6 +785,8 @@ func close_preview() -> void:
  fusion_result_label = null
  fusion_cost_label = null
  fusion_result_kind = null
+ if screen_mode=="combat" and is_instance_valid(hand_scroll) and is_instance_valid(tutorial_button) and not playback_busy:
+  refresh_tutorial_hint()
 
 func lock_preview_buttons(node: Node) -> void:
  if node is Button and not node.disabled:
@@ -781,6 +799,7 @@ func show_card_preview(index: int,id: String) -> void:
  if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or game.sides.size()!=2 or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id:
   return
  close_preview()
+ tutorial_progress["inspect"] = true
  preview_index = index
  preview_id = id
  lock_preview_buttons(root)
@@ -1310,8 +1329,12 @@ func finish_playback() -> void:
  render()
 
 func play_card(index: int,partner: int = -1) -> void:
- if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or is_instance_valid(card_preview) or not game.play(0,index,partner):
+ if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or is_instance_valid(card_preview) or not game.hand_reason(0,index).is_empty():
   return
+ var played: Dictionary = game.fusion_card(0,index,partner) if partner>=0 else game.effective_card(0,str(game.sides[0].hand[index]))
+ if not game.play(0,index,partner):
+  return
+ Tutorial.record_play(tutorial_progress,played,partner)
  playback_busy = true
  lock_buttons(root)
  if game.winner!=-1:
@@ -1322,6 +1345,7 @@ func play_card(index: int,partner: int = -1) -> void:
 func enemy_turn() -> void:
  if screen_mode!="combat" or playback_busy or is_instance_valid(abandon_dialog) or is_instance_valid(card_preview) or not game.end_turn(0):
   return
+ tutorial_progress["turn"] = true
  playback_busy = true
  lock_buttons(root)
  if game.winner!=-1:
@@ -2313,13 +2337,117 @@ func confirm_abandon() -> void:
  dialog.canceled.connect(close_abandon)
  dialog.popup_centered(Vector2i(520,180))
 
+# A ajuda ocupa o mesmo espaço dos controles existentes; não cria uma linha
+# extra no duelo nem força uma carta ou muda a ordem do baralho.
+func tutorial_auto_active() -> bool:
+ return tower_number>0 and Tutorial.auto_active(tutorial_enabled,campaign_index,challenge_active,campaign_replay,tutorial_progress)
+
+func refresh_tutorial_hint() -> void:
+ if not is_instance_valid(tutorial_button) or not is_instance_valid(hand_scroll):
+  return
+ tutorial_hint = Tutorial.next_hint(game,tutorial_progress)
+ var automatic: bool = tutorial_auto_active()
+ tutorial_button.text = "Dica: "+str(tutorial_hint.short) if automatic else "Como jogar"
+ tutorial_button.tooltip_text = str(tutorial_hint.text)
+ var hand: Node = hand_scroll.get_child(0)
+ for i in range(hand.get_child_count()):
+  var tile: Node = hand.get_child(i)
+  if not (tile is Button) or not tile.has_meta("tutorial_style"):
+   continue
+  var recommended: bool = automatic and i==int(tutorial_hint.index)
+  tile.set_meta("tutorial_recommended",recommended)
+  var original: StyleBoxFlat = tile.get_meta("tutorial_style")
+  var style: StyleBoxFlat = original
+  var footer: Label = tile.get_node("CardFace/Footer")
+  footer.text = str(tile.get_meta("tutorial_footer"))
+  tile.tooltip_text = str(tile.get_meta("tutorial_tooltip"))
+  if recommended:
+   style = original.duplicate() as StyleBoxFlat
+   style.border_color = Color("82d8cc")
+   style.set_border_width_all(3)
+   footer.text = "DICA | FUSAO" if int(tutorial_hint.partner)>=0 else "DICA | VER"
+   tile.tooltip_text += "\n"+str(tutorial_hint.text)
+  tile.add_theme_stylebox_override("normal",style)
+
+func show_tutorial_help() -> void:
+ if screen_mode!="combat" or playback_busy or game.sides.size()!=2 or game.winner!=-1 or is_instance_valid(abandon_dialog) or is_instance_valid(card_preview):
+  return
+ refresh_tutorial_hint()
+ var hint: Dictionary = tutorial_hint.duplicate(true)
+ lock_preview_buttons(root)
+ var overlay = ColorRect.new()
+ overlay.color = Color(0.035,0.045,0.07,0.94)
+ overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+ overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ card_preview = overlay
+ add_child(overlay)
+ var panel = PanelContainer.new()
+ panel.name = "TutorialPanel"
+ panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+ var half_width: float = minf(470.0,maxf(120.0,size.x*0.5-20.0))
+ var half_height: float = minf(310.0,maxf(100.0,size.y*0.5-16.0))
+ panel.offset_left = -half_width
+ panel.offset_right = half_width
+ panel.offset_top = -half_height
+ panel.offset_bottom = half_height
+ panel.add_theme_stylebox_override("panel",card_style(Color("23353b"),Color("82d8cc")))
+ overlay.add_child(panel)
+ var body = VBoxContainer.new()
+ body.add_theme_constant_override("separation",8)
+ panel.add_child(body)
+ line(body,"GUIA DO DUELO | %d/%d praticadas" % [Tutorial.completed(tutorial_progress),Tutorial.LESSONS.size()],24).modulate = Color("a7e3d3")
+ var scroll = ScrollContainer.new()
+ scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+ body.add_child(scroll)
+ var details = VBoxContainer.new()
+ details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ scroll.add_child(details)
+ line(details,str(hint.short),20).modulate = Color("f0d39b")
+ line(details,str(hint.text),18)
+ line(details,"Você pode ignorar a sugestão e escolher qualquer jogada válida.",16).modulate = Color("b9c6d0")
+ for lesson in Tutorial.LESSONS:
+  var done: bool = bool(tutorial_progress.get(lesson[0],false))
+  line(details,("PRATICADO | " if done else "A PRATICAR | ")+str(lesson[1]),16).modulate = Color("89d4b4") if done else Color("c0c9d9")
+  line(details,str(lesson[2]),16)
+ var buttons = HBoxContainer.new()
+ body.add_child(buttons)
+ if int(hint.index)>=0:
+  action(buttons,"Ver combinação" if int(hint.partner)>=0 else "Ver carta",show_tutorial_example.bind(hint))
+ action(buttons,"Fechar [Esc]",close_preview).grab_focus()
+
+func show_tutorial_example(hint: Dictionary) -> void:
+ if not is_instance_valid(card_preview) or not card_preview.has_node("TutorialPanel") or playback_busy:
+  return
+ var index: int = int(hint.get("index",-1))
+ var partner: int = int(hint.get("partner",-1))
+ if not game.hand_reason(0,index).is_empty() or str(game.sides[0].hand[index])!=str(hint.get("id","")):
+  close_preview()
+  return
+ if partner>=0 and (not game.fusion_reason(0,index,partner).is_empty() or str(game.sides[0].hand[partner])!=str(hint.get("material",""))):
+  close_preview()
+  return
+ close_preview()
+ show_card_preview(index,str(hint.id))
+ if partner>=0:
+  select_fusion_material(partner)
+
+func reset_tutorial() -> void:
+ tutorial_progress.clear()
+ show_new_guide()
+
 func show_new_guide() -> void:
  clear()
  line(root,"COMO JOGAR",32)
  line(root,"Escolha um campeao e prepare 20 cartas. A historia conduz voce por %d duelos em %d capitulos, sem escolher adversarios." % [Campaign.TOTAL,Campaign.CHAPTERS.size()],22)
  line(root,"Cada vitoria salva o proximo encontro. Se perder, tente novamente ou volte para melhorar seu baralho.",20)
  line(root,"Energia: comece com 3, recupere +3 por turno, acumule ate 9 mais atributos. Cada carta tem custo.",20)
- line(root,"Use um ataque ou combo e uma acao imediata por turno. Prepare reacoes ocultas em ate tres espacos. Efeitos como veneno causam dano nos proximos turnos.",20)
+ for lesson in Tutorial.LESSONS:
+  var learned: bool = bool(tutorial_progress.get(lesson[0],false))
+  line(root,str(lesson[1])+(" | Praticado" if learned else ""),20).modulate = Color("a7e3d3")
+  line(root,str(lesson[2]),17)
+ line(root,"Efeitos como veneno causam dano nos proximos turnos. A ajuda fica disponivel durante todos os duelos.",18)
+ action(root,"Reiniciar progresso das dicas",reset_tutorial)
  line(root,"Vitorias concedem XP e ouro; o nivel maximo e 25. Compre cartas e desbloqueie campeoes com ouro do jogo.",20)
  action(root,"Voltar",show_selection)
 
@@ -2328,6 +2456,8 @@ func show_new_settings() -> void:
  line(root,"CONFIGURACOES",32)
  line(root,"Animacoes e efeitos visuais",22)
  action(root,"Ligadas" if animate_motion else "Desligadas",toggle_new_motion)
+ line(root,"Dicas automaticas nos primeiros 10 duelos",20)
+ action(root,"Ativadas" if tutorial_enabled else "Desativadas",toggle_tutorial)
  line(root,"Volume dos efeitos: %d%%" % sfx_volume,22)
  var buttons = HBoxContainer.new()
  root.add_child(buttons)
@@ -2352,6 +2482,11 @@ func show_new_settings() -> void:
  action(music_buttons,"Derrota",preview_music.bind("defeat"),music_volume<=0)
  action(root,"Parar musica",stop_music_preview)
  action(root,"Voltar",show_selection)
+
+func toggle_tutorial() -> void:
+ tutorial_enabled = not tutorial_enabled
+ save_new_settings()
+ show_new_settings()
 
 func toggle_new_motion() -> void:
  animate_motion = not animate_motion
@@ -2394,6 +2529,7 @@ func save_new_settings() -> void:
  var config = ConfigFile.new()
  config.load("user://settings.cfg")
  config.set_value("video","card_motion",animate_motion)
+ config.set_value("game","tutorial",tutorial_enabled)
  config.set_value("audio","effects",sfx_volume)
  config.set_value("audio","ambience",ambience_volume)
  config.set_value("audio","music",music_volume)

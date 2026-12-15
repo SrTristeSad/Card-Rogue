@@ -52,6 +52,7 @@ func run() -> void:
  test_boss_visuals()
  test_duel_audio()
  test_duel_music()
+ test_tutorial()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -342,6 +343,8 @@ func test_lab_ui() -> void:
  lab.begin_encounter(0)
  lab.game.sides[0].hand = ["strike","heavy","double_cut","guard","riposte","renewal","last_stand"]
  lab.game.sides[0].energy = 1
+ lab.tutorial_enabled = true
+ lab.tutorial_progress.clear()
  lab.render()
  await process_frame
  await process_frame
@@ -379,6 +382,20 @@ func test_lab_ui() -> void:
    if child is Control:
     check(child.get_rect().end.x<=face.size.x+0.1 and child.get_rect().end.y<=face.size.y+0.1,"elemento dentro da carta "+str(child.name))
  check(hand.get_child(0).get_node("CardFace/Energy").text=="1 EN","energia visivel sem abrir carta")
+ check(lab.tutorial_button.text.begins_with("Dica:") and hand.get_child(0).get_meta("tutorial_recommended",false),"tutorial destaca exemplo legal")
+ var tutorial_before: Dictionary = lab.game.sides[0].duplicate(true)
+ lab.show_tutorial_help()
+ check(is_instance_valid(lab.card_preview) and lab.card_preview.has_node("TutorialPanel"),"guia contextual abre sem sair do duelo")
+ lab.enemy_turn()
+ check(lab.game.active==0 and lab.game.sides[0]==tutorial_before,"guia bloqueia comandos mas nao altera duelo")
+ lab.show_tutorial_example(lab.tutorial_hint.duplicate(true))
+ check(lab.preview_id=="strike" and lab.tutorial_progress.get("inspect",false) and lab.game.sides[0]==tutorial_before,"exemplo abre apenas inspecao")
+ lab.close_preview()
+ lab.tutorial_enabled = false
+ lab.refresh_tutorial_hint()
+ check(lab.tutorial_button.text=="Como jogar" and not hand.get_child(0).get_meta("tutorial_recommended",false),"desligar dicas preserva ajuda manual")
+ lab.tutorial_enabled = true
+ lab.refresh_tutorial_hint()
  for tile in hand.get_children():
   var face: Control = tile.get_node("CardFace")
   check(face.get_node("Main").get_rect().end.y<=face.get_node("Detail").position.y+0.1 and face.get_node("Detail").get_rect().end.y<=face.get_node("Footer").position.y+0.1,"indicadores da carta sem sobreposicao")
@@ -448,6 +465,20 @@ func test_lab_ui() -> void:
  lab.close_preview()
  lab.game.sides[0].field.clear()
  lab.game.sides[1].field.clear()
+ # Uma sugestao de fusao abre os dois materiais, mas so a confirmacao joga.
+ lab.tutorial_progress = {"inspect":true,"attack":true,"action":true,"trap":true,"turn":true}
+ lab.game.sides[0].hand = ["double_cut","heavy"]
+ lab.game.sides[0].energy = 4
+ lab.render()
+ await process_frame
+ check(lab.tutorial_hint.lesson=="fusion" and lab.tutorial_hint.partner==1,"guia encontra par compativel")
+ var fusion_before: Dictionary = lab.game.sides[0].duplicate(true)
+ lab.show_tutorial_help()
+ lab.show_tutorial_example(lab.tutorial_hint.duplicate(true))
+ check(lab.preview_partner==1 and not lab.fusion_confirm.disabled and lab.game.sides[0]==fusion_before and not lab.tutorial_progress.has("fusion"),"exemplo de fusao nao executa")
+ lab.close_preview()
+ lab.play_card(0,0)
+ check(lab.game.sides[0]==fusion_before and not lab.tutorial_progress.has("fusion"),"jogada invalida nao conclui licao")
  # Exercita o fluxo real de historia e combate de um chefe, sem mudar o save.
  lab.campaign_index = 9
  lab.prepare_campaign_scene()
@@ -1534,3 +1565,70 @@ func test_duel_music() -> void:
  if error==OK:
   var threaded: PackedByteArray = worker.wait_to_finish()
   check(threaded.size()==88200*2 and threaded.hex_encode().sha256_text() in hashes,"resultado deterministico da thread")
+
+func test_tutorial() -> void:
+ var tutorial = preload("res://scripts/duel/tutorial.gd")
+ var progress: Dictionary = {}
+ var game = fixture()
+ game.sides[0].hand = ["strike","action_heal","guard","double_cut","heavy"]
+ game.sides[0].energy = 4
+ var before: Dictionary = game.sides[0].duplicate(true)
+ var events_before: Array = game.events.duplicate(true)
+ var hint: Dictionary = tutorial.next_hint(game,progress)
+ check(hint.lesson=="inspect" and hint.index==0 and hint.partner==-1,"primeira dica inspeciona ataque simples")
+ check(game.sides[0]==before and game.events==events_before,"calcular dica nao modifica motor")
+ progress["inspect"] = true
+ hint = tutorial.next_hint(game,progress)
+ check(hint.lesson=="attack" and game.invalid_reason(0,int(hint.index)).is_empty(),"ataque legal")
+ tutorial.record_play(progress,Catalog.DATA.strike,-1)
+ hint = tutorial.next_hint(game,progress)
+ check(hint.lesson=="trap","nao sugere cura com HP cheio")
+ game.sides[0].hp = 40
+ hint = tutorial.next_hint(game,progress)
+ check(hint.lesson=="action" and hint.id=="action_heal","cura quando util")
+ tutorial.record_play(progress,Catalog.DATA.action_heal,-1)
+ tutorial.record_play(progress,Catalog.DATA.guard,-1)
+ game.sides[0].hand = ["double_cut","heavy"]
+ hint = tutorial.next_hint(game,progress)
+ check(hint.lesson=="fusion" and hint.index==0 and hint.partner==1 and game.fusion_reason(0,0,1).is_empty(),"fusao de duas cartas disponivel")
+ game.sides[0].energy = 1
+ hint = tutorial.next_hint(game,progress)
+ check(hint.index==-1 and hint.lesson=="turn","nao sugere fusao sem energia")
+ game.sides[0].energy = 4
+ game.sides[0].attacked = true
+ hint = tutorial.next_hint(game,progress)
+ check(hint.index==-1,"nao sugere segundo ataque")
+ game.sides[0].hand = ["guard","riposte"]
+ hint = tutorial.next_hint(game,progress)
+ check(hint.lesson=="fusion" and hint.card.type=="reaction","fusao de armadilha apos ataque")
+ var trap_progress: Dictionary = {}
+ tutorial.record_play(trap_progress,hint.card,int(hint.partner))
+ check(trap_progress.get("trap",false) and trap_progress.get("fusion",false) and not trap_progress.has("attack"),"fusao conta pela categoria resultante")
+ game.sides[0].field = [{"id":"guard","remaining":1},{"id":"guard","remaining":1},{"id":"guard","remaining":1}]
+ hint = tutorial.next_hint(game,progress)
+ check(hint.index==-1,"nao sugere armadilha sem espaco")
+ game.sides[0].field.clear()
+ game.sides[0].hand = ["action_heal","action_mana"]
+ game.sides[0].hp = 40
+ hint = tutorial.next_hint(game,progress)
+ check(hint.lesson=="fusion" and hint.card.type=="action","fusao de suporte")
+ game.sides[0].action_used = true
+ check(tutorial.next_hint(game,progress).index==-1,"respeita limite de suporte")
+ game.sides[0].action_used = false
+ game.active = 1
+ check(tutorial.next_hint(game,progress).index==-1,"sem sugestoes durante turno inimigo")
+ game.active = 0
+ game.sides[0].hand = ["guard","riposte"]
+ tutorial.record_play(progress,Catalog.fuse_cards("guard","riposte"),1)
+ progress["turn"] = true
+ check(tutorial.completed(progress)==6 and tutorial.next_hint(game,progress).lesson=="review","seis licoes concluidas")
+ check(not tutorial.auto_active(true,0,false,false,progress),"concluir encerra destaque automatico")
+ check(tutorial.auto_active(true,9,false,false,{}) and not tutorial.auto_active(true,10,false,false,{}) and not tutorial.auto_active(false,0,false,false,{}) and not tutorial.auto_active(true,0,true,false,{}) and not tutorial.auto_active(true,0,false,true,{}),"limites e preferencia de tutorial")
+ # As escolhas nunca dependem das identidades de armadilhas ocultas.
+ progress = {"inspect":true}
+ game.sides[0].attacked = false
+ game.sides[0].hand = ["strike","guard"]
+ game.sides[1].field = [{"id":"guard","remaining":1}]
+ hint = tutorial.next_hint(game,progress)
+ game.sides[1].field = [{"id":"ward","remaining":3}]
+ check(tutorial.next_hint(game,progress)==hint,"sugestao nao le armadilha oculta")
