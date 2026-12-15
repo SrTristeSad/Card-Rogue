@@ -5,6 +5,7 @@ const FusionFX = preload("res://scripts/duel/fusion_fx.gd")
 const CombatMotion = preload("res://scripts/duel/combat_motion.gd")
 const BossVisual = preload("res://scripts/duel/boss_visual.gd")
 const DuelAudio = preload("res://scripts/duel/duel_audio.gd")
+const DuelMusic = preload("res://scripts/duel/duel_music.gd")
 const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
@@ -35,6 +36,13 @@ var sound_cache: Dictionary = {}
 var ambience_player: AudioStreamPlayer
 var ambience_volume: int = 0
 var ambience_id: String = ""
+var music_player: AudioStreamPlayer
+var music_volume: int = 25
+var music_id: String = ""
+var music_requested: String = ""
+var music_build_id: String = ""
+var music_thread: Thread
+var music_cache: Dictionary = {}
 var sfx_volume: int = 65
 var tower_number: int = 0
 var tower_floor: int = 0
@@ -110,6 +118,9 @@ func _ready() -> void:
   var stored_ambience: Variant = config.get_value("audio","ambience",0)
   if stored_ambience is int:
    ambience_volume = clampi(stored_ambience,0,100)
+  var stored_music: Variant = config.get_value("audio","music",25)
+  if stored_music is int:
+   music_volume = clampi(stored_music,0,100)
  for i in range(4):
   var voice = AudioStreamPlayer.new()
   voice.name = "SfxVoice%d" % i
@@ -118,6 +129,9 @@ func _ready() -> void:
  ambience_player = AudioStreamPlayer.new()
  ambience_player.name = "ArenaAmbience"
  add_child(ambience_player)
+ music_player = AudioStreamPlayer.new()
+ music_player.name = "DuelMusic"
+ add_child(music_player)
  var shade = ColorRect.new()
  shade.color = Color("151b27")
  shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -143,6 +157,7 @@ func _ready() -> void:
 func clear(combat: bool = false) -> void:
  if not combat:
   sync_ambience("")
+  sync_music("")
  hand_scroll = null
  screen_mode = "combat" if combat else "menu"
  close_preview()
@@ -443,7 +458,8 @@ func render() -> void:
  if is_instance_valid(hand_scroll):
   hand_position = hand_scroll.scroll_horizontal
  clear(true)
- sync_ambience(DuelAudio.ambience_for(tower_number))
+ sync_ambience(DuelAudio.ambience_for(tower_number) if game.winner==-1 else "")
+ sync_music(DuelMusic.track_for(Campaign.rank(campaign_index) if tower_number>0 else "CONFRONTO",game.winner))
  arena_actors.clear()
  arena_bars.clear()
  arena_hp_texts.clear()
@@ -1282,7 +1298,10 @@ func playback_events() -> void:
     await pause_visual(0.18)
  if game.winner!=-1:
   show_message("VITORIA!" if game.winner==0 else "DERROTA!")
-  play_sfx("victory" if game.winner==0 else "defeat")
+  sync_ambience("")
+  if music_volume<=0:
+   play_sfx("victory" if game.winner==0 else "defeat")
+  sync_music(DuelMusic.track_for("CONFRONTO",game.winner))
   actor_act(1-game.winner,"death")
   await pause_visual(0.55)
 
@@ -1747,6 +1766,61 @@ func play_sfx(id: String) -> void:
  voice.volume_db = linear_to_db(float(sfx_volume)/100.0)-15.0
  voice.play()
 
+# Partituras pequenas sintetizadas em uma thread de trabalho, sem bloquear
+# o desenho da arena. Somente a thread principal cria e toca AudioStreamWAV.
+func prime_music(id: String) -> void:
+ if music_volume<=0 or DisplayServer.get_name()=="headless" or not id in DuelMusic.IDS or music_cache.has(id) or music_thread!=null:
+  return
+ music_build_id = id
+ music_thread = Thread.new()
+ var error: Error = music_thread.start(DuelMusic.render_pcm.bind(id))
+ if error!=OK:
+  music_thread = null
+  music_cache[id] = null
+  music_build_id = ""
+
+func _process(_delta: float) -> void:
+ if music_thread==null or music_thread.is_alive():
+  return
+ var id: String = music_build_id
+ var result: Variant = music_thread.wait_to_finish()
+ music_thread = null
+ music_build_id = ""
+ music_cache[id] = DuelMusic.stream_from_pcm(id,result) if result is PackedByteArray else null
+ if not music_requested.is_empty():
+  sync_music(music_requested)
+
+func _exit_tree() -> void:
+ # Thread deve ser coletada ao sair, mesmo se o jogador abandonar a cena.
+ if music_thread!=null and music_thread.is_started():
+  music_thread.wait_to_finish()
+ music_thread = null
+
+func sync_music(id: String) -> void:
+ if not is_instance_valid(music_player):
+  return
+ if id.is_empty() or music_volume<=0 or DisplayServer.get_name()=="headless":
+  music_requested = ""
+  music_id = ""
+  music_player.stop()
+  return
+ music_requested = id
+ music_player.volume_db = linear_to_db(float(music_volume)/100.0)-12.0
+ # Nao reinicia loops em cada render; fanfarras terminadas tambem nao repetem.
+ if id==music_id:
+  return
+ music_player.stop()
+ music_id = ""
+ if not music_cache.has(id):
+  prime_music(id)
+  return
+ var stream: AudioStream = music_cache[id]
+ if stream==null:
+  return
+ music_player.stream = stream
+ music_id = id
+ music_player.play()
+
 func sync_ambience(id: String) -> void:
  if not is_instance_valid(ambience_player):
   return
@@ -1771,6 +1845,7 @@ func show_asset_credits() -> void:
  line(root,"CREDITOS",32)
  line(root,"Card Rogue: seis conjuntos vetoriais de contingencia, editaveis, incluidos no repositorio.",16)
  line(root,"Card Rogue: efeitos sonoros e ambientes sintetizados por codigo original.",16)
+ line(root,"Card Rogue: quatro temas instrumentais originais, partituras e MIDI no repositorio.",16)
  line(root,"LuizMelo: Huntress, Martial Hero 2 e Monsters Creatures Fantasy (CC0).")
  line(root,"https://luizmelo.itch.io/monsters-creatures-fantasy",16)
  line(root,"Matt Firth (shikashipx) e game-icons.net: Shikashi Fantasy Icons v2. Icones recortados para o jogo; CC BY.")
@@ -2117,6 +2192,7 @@ func tower_enemy_actor(id: String) -> String:
 func show_story() -> void:
  clear()
  screen_mode = "story"
+ prime_music(DuelMusic.track_for(Campaign.rank(campaign_index),-1))
  var scene: Dictionary = Campaign.scene(campaign_index)
  if scene.is_empty():
   show_campaign_end()
@@ -2265,6 +2341,16 @@ func show_new_settings() -> void:
  action(ambient_buttons,"Ouvir ambiente",preview_ambience,ambience_volume<=0)
  action(ambient_buttons,"Parar ambiente",stop_ambience_preview)
  line(root,"Ambiente de pedra, forja ou magia durante os duelos. Volume independente dos efeitos.",16)
+ line(root,"Volume da musica: %d%%" % music_volume,22)
+ var music_buttons = HBoxContainer.new()
+ root.add_child(music_buttons)
+ action(music_buttons,"-10%",adjust_music_volume.bind(-10),music_volume<=0)
+ action(music_buttons,"+10%",adjust_music_volume.bind(10),music_volume>=100)
+ action(music_buttons,"Combate",preview_music.bind("battle"),music_volume<=0)
+ action(music_buttons,"Chefe",preview_music.bind("boss"),music_volume<=0)
+ action(music_buttons,"Vitoria",preview_music.bind("victory"),music_volume<=0)
+ action(music_buttons,"Derrota",preview_music.bind("defeat"),music_volume<=0)
+ action(root,"Parar musica",stop_music_preview)
  action(root,"Voltar",show_selection)
 
 func toggle_new_motion() -> void:
@@ -2292,12 +2378,25 @@ func preview_ambience() -> void:
 func stop_ambience_preview() -> void:
  sync_ambience("")
 
+func adjust_music_volume(delta: int) -> void:
+ music_volume = clampi(music_volume+delta,0,100)
+ save_new_settings()
+ show_new_settings()
+
+func preview_music(id: String) -> void:
+ sync_music("")
+ sync_music(id)
+
+func stop_music_preview() -> void:
+ sync_music("")
+
 func save_new_settings() -> void:
  var config = ConfigFile.new()
  config.load("user://settings.cfg")
  config.set_value("video","card_motion",animate_motion)
  config.set_value("audio","effects",sfx_volume)
  config.set_value("audio","ambience",ambience_volume)
+ config.set_value("audio","music",music_volume)
  config.save("user://settings.cfg")
 
 func scroll_hand(direction: int) -> void:

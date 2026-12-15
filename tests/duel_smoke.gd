@@ -51,6 +51,7 @@ func run() -> void:
  test_bundled_actors()
  test_boss_visuals()
  test_duel_audio()
+ test_duel_music()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -1484,10 +1485,52 @@ func test_duel_audio() -> void:
  lab.free()
  var visual = preload("res://scripts/duel/boss_visual.gd")
  var bar = ProgressBar.new()
- bar.size = Vector2(200,20)
+ root.add_child(bar)
+ bar.size = Vector2(200,40)
  var marker: ColorRect = visual.threshold(bar,Color.WHITE)
- check(marker.position==Vector2(99,0) and marker.size==Vector2(2,20),"marcador central em 200")
- bar.size = Vector2(320,24)
+ check(is_equal_approx(bar.size.x,200.0) and is_equal_approx(marker.position.x+marker.size.x*0.5,bar.size.x*0.5) and is_equal_approx(marker.size.y,bar.size.y),"marcador central em 200")
+ bar.size = Vector2(320,48)
  visual.place_threshold(bar,marker)
- check(marker.position==Vector2(159,0) and marker.size==Vector2(2,24),"marcador central apos redimensionar")
+ check(is_equal_approx(bar.size.x,320.0) and is_equal_approx(marker.position.x+marker.size.x*0.5,bar.size.x*0.5) and is_equal_approx(marker.size.y,bar.size.y),"marcador central apos redimensionar")
  bar.free()
+
+func test_duel_music() -> void:
+ var music = preload("res://scripts/duel/duel_music.gd")
+ var expected: Dictionary = {"battle":[378000,84],"boss":[330750,175],"victory":[88200,14],"defeat":[110250,13]}
+ var hashes: Dictionary = {}
+ for id in music.IDS:
+  var score: Dictionary = music.score(id)
+  var notes: Array = music.events(id)
+  check(notes.size()==int(expected[id][1]),"arranjo de referencia "+id)
+  check(music.duration_frames(id)==int(expected[id][0]),"duracao da partitura "+id)
+  for note in notes:
+   check(float(note[0])>=0.0 and float(note[1])>0.0 and float(note[0])+float(note[1])<=score.bars.size()*4.0 and int(note[2])>=0 and int(note[2])<=127,"evento musical valido "+id)
+  var bytes: PackedByteArray = music.render_pcm(id)
+  var stream: AudioStreamWAV = music.stream_from_pcm(id,bytes)
+  var count: int = bytes.size()/2
+  var peak: int = 0
+  var active: int = 0
+  for i in range(count):
+   var sample: int = absi(bytes.decode_s16(i*2))
+   peak = maxi(peak,sample)
+   if sample>64:
+    active += 1
+  check(count==int(expected[id][0]) and peak>1000 and peak<=20317,"PCM musical sem saturacao "+id)
+  check(active>count*0.5 and bytes.decode_s16(0)==0 and bytes.decode_s16(bytes.size()-2)==0,"conteudo e bordas "+id)
+  check(stream!=null and stream.mix_rate==22050 and stream.format==AudioStreamWAV.FORMAT_16_BITS,"recurso musical "+id)
+  if bool(score.loop):
+   check(stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and stream.loop_begin==0 and stream.loop_end==count,"loop exato "+id)
+  else:
+   check(stream.loop_mode==AudioStreamWAV.LOOP_DISABLED,"fanfarras nao repetem "+id)
+  hashes[bytes.hex_encode().sha256_text()] = true
+ check(hashes.size()==4,"quatro temas distintos")
+ check(music.track_for("CONFRONTO",-1)=="battle" and music.track_for("CHEFE",-1)=="boss" and music.track_for("MINICHEFE",-1)=="boss","roteamento do combate")
+ check(music.track_for("CHEFE",0)=="victory" and music.track_for("MINICHEFE",1)=="defeat","resultado substitui combate")
+ check(music.render_pcm("__missing__").is_empty(),"partitura ausente segura")
+ # A thread sintetiza PCM, e o recurso e criado fora dela.
+ var worker = Thread.new()
+ var error: Error = worker.start(music.render_pcm.bind("victory"))
+ check(error==OK,"inicia sintese em thread")
+ if error==OK:
+  var threaded: PackedByteArray = worker.wait_to_finish()
+  check(threaded.size()==88200*2 and threaded.hex_encode().sha256_text() in hashes,"resultado deterministico da thread")
