@@ -3,6 +3,7 @@ const DuelEngine = preload("res://scripts/duel/engine.gd")
 const Catalog = preload("res://scripts/duel/cards.gd")
 const FusionFX = preload("res://scripts/duel/fusion_fx.gd")
 const CombatMotion = preload("res://scripts/duel/combat_motion.gd")
+const BossVisual = preload("res://scripts/duel/boss_visual.gd")
 const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
@@ -19,6 +20,9 @@ var arena_actors: Array[AnimatedSprite2D] = []
 var arena_bars: Array[ProgressBar] = []
 var arena_hp_texts: Array[Label] = []
 var arena_turn_label: Label
+var boss_power_label: Label
+var boss_power_marker: ColorRect
+var boss_power_shown: bool = false
 var hp_labels: Array[Label] = []
 var energy_labels: Array[Label] = []
 var status_labels: Array[Label] = []
@@ -426,6 +430,9 @@ func render() -> void:
  arena_bars.clear()
  arena_hp_texts.clear()
  arena_turn_label = null
+ boss_power_label = null
+ boss_power_marker = null
+ boss_power_shown = game.enemy_power_used
  hp_labels.clear()
  energy_labels.clear()
  status_labels.clear()
@@ -437,6 +444,10 @@ func render() -> void:
  var heading: String = "DUELO | Rodada %d" % game.round_number
  if tower_number>0:
   heading = "CAPITULO %d | Duelo %d/%d | Rodada %d" % [tower_number,tower_floor+1,Campaign.chapter_size(tower_number),game.round_number]
+  var visual: Dictionary = BossVisual.profile(campaign_index)
+  if not visual.is_empty():
+   add_chapter_crest(header,visual,30)
+   heading += " | "+str(visual.rank)
   if challenge_active:
    heading += " | Desafio "+("ativo" if challenge_valid else "falhou")
  var title_label: Label = inline_line(header,heading,16,true)
@@ -444,6 +455,10 @@ func render() -> void:
  if challenge_active:
   title_label.tooltip_text = str(Champions.CHALLENGE_RULES[tower_number])
   title_label.text += " | "+("Meta ativa" if challenge_valid else "Meta falhou")
+ if not game.enemy_power.is_empty():
+  boss_power_label = inline_line(header,BossVisual.power_text(game.enemy_power,boss_power_shown),12)
+  boss_power_label.name = "BossPowerState"
+  boss_power_label.tooltip_text = BossVisual.power_hint(game.enemy_power,boss_power_shown)
  inline_line(header,"Mao %d/7  |  Monte %d" % [own.hand.size(),own.draw_count],14)
  add_combat_hud(own,enemy)
  add_arena(own,enemy)
@@ -1110,8 +1125,9 @@ func playback_events() -> void:
     show_impact(side,"REGENERACAO",Color("a8e5ad"))
     await play_vfx("heal",side)
    "boss_power":
+    update_boss_power_display(true)
     show_message(who+" ativou "+str(event.name)+"!")
-    show_impact(side,"PODER ESPECIAL",Color("f3c382"))
+    show_impact(side,str(BossVisual.EFFECT_LABELS.get(str(event.effect),"PODER"))+" ESPECIAL",BossVisual.EFFECT_COLORS.get(str(event.effect),Color("f3c382")))
     actor_act(side,"special")
     if event.effect=="focus":
      await play_vfx("focus",side)
@@ -1605,6 +1621,8 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
   bar.add_theme_stylebox_override("fill",fill)
   group.add_child(bar)
   arena_bars.append(bar)
+  if side==1 and not game.enemy_power.is_empty():
+   boss_power_marker = BossVisual.threshold(bar,BossVisual.EFFECT_COLORS.get(str(game.enemy_power.effect),Color("e9c16e")))
   update_arena_health(side,int(state.hp))
  arena_turn_label = Label.new()
  arena_turn_label.name = "ArenaTurn"
@@ -1622,6 +1640,18 @@ func add_arena(own: Dictionary,enemy: Dictionary) -> void:
  arena_turn_label.offset_top = 4
  arena_turn_label.offset_bottom = 35
  update_arena_turn(int(game.active))
+ update_boss_power_display(boss_power_shown)
+
+func update_boss_power_display(used: bool) -> void:
+ boss_power_shown = used
+ if is_instance_valid(boss_power_label):
+  boss_power_label.text = BossVisual.power_text(game.enemy_power,used)
+  boss_power_label.tooltip_text = BossVisual.power_hint(game.enemy_power,used)
+  boss_power_label.modulate = Color("8a93a3") if used else BossVisual.EFFECT_COLORS.get(str(game.enemy_power.get("effect","")),Color("e9c16e"))
+ if is_instance_valid(boss_power_marker):
+  boss_power_marker.modulate.a = 0.28 if used else 1.0
+ if arena_actors.size()==2 and is_instance_valid(arena_actors[1]):
+  BossVisual.set_consumed(arena_actors[1].get_node_or_null("BossSeal"),used)
 
 func update_arena_health(side: int,hp: int) -> void:
  if side<arena_bars.size() and is_instance_valid(arena_bars[side]):
@@ -2043,6 +2073,7 @@ func show_story() -> void:
   actors.append(actor)
  stage.resized.connect(position_story_actors.bind(stage,actors))
  position_story_actors(stage,actors)
+ add_boss_banner(stage,campaign_index)
  var accent: Color = Campaign.accent(campaign_index)
  line(root,Campaign.location(campaign_index),17).modulate = accent
  var encounter_row = HBoxContainer.new()
@@ -2181,8 +2212,7 @@ func update_health(side: int,hp: int) -> void:
  hp_labels[side].text = "%s %d/%d HP" % [name_value,hp,state.max_hp]
  if side==1:
   hp_labels[side].text += " | Mao %d" % state.hand.size()
-  if not game.enemy_power.is_empty():
-   hp_labels[side].text += " | Poder "+("usado" if game.enemy_power_used else "pronto")
+  # O estado do poder e mostrado no cabecalho, atualizado pelo evento publico.
 
 func close_abandon() -> void:
  if is_instance_valid(abandon_dialog):
@@ -2246,12 +2276,61 @@ func fit_stage_backdrop(stage: Control,backdrop: TextureRect) -> void:
  backdrop.position = Vector2((stage.size.x-backdrop.size.x)*0.5,stage.size.y-backdrop.size.y)
 
 func style_enemy_actor(actor: AnimatedSprite2D) -> void:
+ if tower_number<=0:
+  return
  if campaign_index>=Campaign.PROLOGUE_TOTAL:
   actor.modulate = Color.WHITE.lerp(Campaign.accent(campaign_index),0.24)
- if Campaign.rank(campaign_index)=="CHEFE":
-  actor.scale *= 1.13
- elif Campaign.rank(campaign_index)=="MINICHEFE":
-  actor.scale *= 1.06
+ var visual: Dictionary = BossVisual.profile(campaign_index)
+ if visual.is_empty():
+  return
+ actor.scale *= 1.13 if visual.rank=="CHEFE" else 1.06
+ actor.modulate = actor.modulate.lerp(visual.accent,0.16)
+ BossVisual.decorate(actor,campaign_index)
+
+func add_chapter_crest(parent: Node,visual: Dictionary,side: int) -> TextureRect:
+ var icon = TextureRect.new()
+ icon.name = "ChapterCrest"
+ icon.custom_minimum_size = Vector2(side,side)
+ icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+ icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ var path: String = str(visual.crest)
+ if ResourceLoader.exists(path):
+  icon.texture = load(path) as Texture2D
+ parent.add_child(icon)
+ return icon
+
+func add_boss_banner(stage: Control,step: int) -> void:
+ var visual: Dictionary = BossVisual.profile(step)
+ if visual.is_empty():
+  return
+ var panel = PanelContainer.new()
+ panel.name = "BossIntroduction"
+ panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ panel.z_index = 3
+ panel.add_theme_stylebox_override("panel",card_style(Color(0.09,0.12,0.17,0.93),visual.accent))
+ stage.add_child(panel)
+ panel.set_anchor_and_offset(SIDE_LEFT,0.18,0.0)
+ panel.set_anchor_and_offset(SIDE_RIGHT,0.82,0.0)
+ panel.offset_top = 6
+ var row = HBoxContainer.new()
+ row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ panel.add_child(row)
+ add_chapter_crest(row,visual,42)
+ var words = VBoxContainer.new()
+ words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ words.add_theme_constant_override("separation",0)
+ words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ row.add_child(words)
+ var title: Label = inline_line(words,str(visual.rank)+" | "+Campaign.CHAPTERS[int(visual.chapter)-1],17,true)
+ title.modulate = visual.accent
+ title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ var power: Dictionary = visual.power
+ if not power.is_empty():
+  var subtitle: Label = inline_line(words,str(power.name)+" | "+str(visual.effect_label)+" | HP <= 50%",13,true)
+  subtitle.modulate = visual.power_color
+  subtitle.tooltip_text = Campaign.power_description(power)
+  subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func add_actor_shadow(actor: AnimatedSprite2D) -> void:
  var shadow = Polygon2D.new()

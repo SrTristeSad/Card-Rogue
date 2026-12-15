@@ -49,6 +49,7 @@ func run() -> void:
  test_arena_pose()
  test_combat_motion()
  test_bundled_actors()
+ test_boss_visuals()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -445,6 +446,24 @@ func test_lab_ui() -> void:
  lab.close_preview()
  lab.game.sides[0].field.clear()
  lab.game.sides[1].field.clear()
+ # Exercita o fluxo real de historia e combate de um chefe, sem mudar o save.
+ lab.campaign_index = 9
+ lab.prepare_campaign_scene()
+ await process_frame
+ var banner: Node = lab.root.find_child("BossIntroduction",true,false)
+ check(is_instance_valid(banner),"apresentacao especial antes do chefe")
+ lab.begin_encounter(0)
+ await process_frame
+ await process_frame
+ check(is_instance_valid(lab.boss_power_label) and lab.boss_power_label.text=="PODER: DISPONIVEL","poder anunciado no combate")
+ check(is_instance_valid(lab.boss_power_marker) and is_equal_approx(lab.boss_power_marker.anchor_left,0.5),"marca visual de metade do HP")
+ check(lab.arena_actors[1].has_node("BossSeal") and not lab.arena_actors[0].has_node("BossSeal"),"selo apenas no chefe")
+ check(lab.root.get_combined_minimum_size().y<=704,"interface do chefe cabe na altura de referencia")
+ var saved_power: bool = lab.game.enemy_power_used
+ lab.update_boss_power_display(true)
+ check(lab.boss_power_label.text=="PODER: USADO" and lab.boss_power_marker.modulate.a<0.5 and lab.game.enemy_power_used==saved_power,"indicador nao modifica motor")
+ check(lab.arena_actors[1].get_node("BossSeal/PowerMarks").modulate.a<0.5,"selo indica poder consumido")
+ lab.update_boss_power_display(false)
  check(lab.cached_vfx("__missing_test_asset__")==null and lab.vfx_cache.has("__missing_test_asset__"),"efeito ausente usa fallback seguro")
  lab.show_selection()
  check(lab.screen_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_AUTO,"menus continuam rolaveis")
@@ -1395,3 +1414,34 @@ func test_bundled_actors() -> void:
    var id: String = str(encounter.actor)
    check(lab.available_actor(id)==id,"identidade do confronto "+str(step))
  lab.free()
+
+func test_boss_visuals() -> void:
+ var visual = preload("res://scripts/duel/boss_visual.gd")
+ var special: int = 0
+ var bosses: int = 0
+ var crests: Dictionary = {}
+ for step in range(Campaign.TOTAL):
+  var spec: Dictionary = visual.profile(step)
+  if Campaign.rank(step)=="CONFRONTO":
+   check(spec.is_empty(),"confronto comum sem selo "+str(step))
+   continue
+  special += 1
+  if spec.rank=="CHEFE":
+   bosses += 1
+  check(spec.rank==Campaign.rank(step) and spec.chapter==Campaign.chapter(step),"identidade especial "+str(step))
+  check(spec.power==Campaign.power(step),"poder original preservado "+str(step))
+  check(ResourceLoader.exists(spec.crest),"emblema disponivel "+str(step))
+  check(load(spec.crest) is Texture2D,"textura do emblema "+str(step))
+  crests[spec.crest] = true
+  check(spec.radius==(48.0 if spec.rank=="CHEFE" else 35.0),"hierarquia do selo "+str(step))
+  check(visual.power_text(spec.power,false)=="PODER: DISPONIVEL" and visual.power_text(spec.power,true)=="PODER: USADO","estado do poder "+str(step))
+  check(visual.power_hint(spec.power,false).contains(str(spec.power.name)),"descricao do poder "+str(step))
+  var actor = AnimatedSprite2D.new()
+  actor.scale = Vector2(2,2)
+  var seal: Node2D = visual.decorate(actor,step)
+  check(seal!=null and seal.has_node("PowerMarks") and seal.scale==Vector2(0.5,0.5),"selo proporcional "+str(step))
+  visual.set_consumed(seal,true)
+  check(seal.get_node("PowerMarks").modulate.a<0.5,"marcas desativadas "+str(step))
+  actor.free()
+ check(special==30 and bosses==10 and crests.size()==10,"dez chefes, vinte minichefes, dez emblemas")
+ check(visual.profile(-1).is_empty() and visual.profile(Campaign.TOTAL).is_empty(),"limites do catalogo visual")
