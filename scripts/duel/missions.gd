@@ -43,8 +43,8 @@ static func progress(profile: Dictionary,id: String) -> int:
   "challenges": return profile.challenges.size()
   "cards":
    var count: int = profile.collection.size()
-   for id in Catalog.STARTER_ACTIVATORS:
-    count -= int(profile.collection.has(id))
+   for starter_id in Catalog.STARTER_ACTIVATORS:
+    count -= int(profile.collection.has(starter_id))
    return count
   "classes": return profile.unlocked.size()
  return int(profile.stats.get(metric,0))
