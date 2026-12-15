@@ -7,6 +7,7 @@ const BossVisual = preload("res://scripts/duel/boss_visual.gd")
 const DuelAudio = preload("res://scripts/duel/duel_audio.gd")
 const DuelMusic = preload("res://scripts/duel/duel_music.gd")
 const Tutorial = preload("res://scripts/duel/tutorial.gd")
+const DeckAnalysis = preload("res://scripts/duel/deck_analysis.gd")
 const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
@@ -102,6 +103,12 @@ var fusion_result_label: Label
 var fusion_cost_label: Label
 var fusion_result_kind: Label
 var deck_recipes_open: bool = false
+var deck_analysis_open: bool = false
+var deck_search: String = ""
+var deck_sort: String = "catalog"
+var deck_search_field: LineEdit
+var deck_opening_key: String = ""
+var deck_opening_cache: Dictionary = {}
 var hand_position: int = 0
 var preview_buttons: Array[Button] = []
 var abandon_dialog: ConfirmationDialog
@@ -1463,7 +1470,119 @@ func open_deck_editor(slot: int) -> void:
  deck_filter = "all"
  deck_page = 0
  deck_recipes_open = false
+ deck_analysis_open = false
+ deck_search = ""
+ deck_sort = "catalog"
+ deck_opening_key = ""
+ deck_opening_cache.clear()
  show_deck_editor()
+
+func toggle_deck_analysis() -> void:
+ deck_analysis_open = not deck_analysis_open
+ show_deck_editor()
+
+func opening_for_draft() -> Dictionary:
+ var sorted_deck: Array = draft_deck.duplicate()
+ sorted_deck.sort()
+ var key: String = ",".join(sorted_deck)
+ if key!=deck_opening_key:
+  deck_opening_key = key
+  deck_opening_cache = DeckAnalysis.opening(sorted_deck)
+ return deck_opening_cache
+
+func add_deck_analysis(parent: Node,stats: Dictionary) -> void:
+ var body: VBoxContainer = menu_panel(parent,Color("82b9ae"))
+ body.name = "DeckAnalysis"
+ line(body,"ANALISE ESTRATEGICA | Curva de energia",21)
+ line(body,"Ataques simples %d | Combos obrigatorios %d | Acoes %d | Armadilhas %d" % [stats.attack,stats.combo,stats.action,stats.reaction],17)
+ line(body,"Energia inicial %d | Capacidade %d | Custo medio %.2f (sem materiais)" % [stats.initial_energy,stats.cap,stats.average],16)
+ for key in DeckAnalysis.GROUPS:
+  var row = HBoxContainer.new()
+  body.add_child(row)
+  var title: Label = inline_line(row,key+" EN",15)
+  title.custom_minimum_size.x = 75
+  var bar = ProgressBar.new()
+  bar.name = "Cost"+key
+  bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  bar.custom_minimum_size.y = 15
+  bar.max_value = maxi(1,int(stats.total))
+  bar.value = int(stats.curve[key])
+  bar.show_percentage = false
+  row.add_child(bar)
+  var count: Label = inline_line(row,str(stats.curve[key]),15)
+  count.custom_minimum_size.x = 34
+  count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+ line(body,"Receitas distintas: %d ataque | %d suporte | %d armadilha" % [stats.fusion_types.attack,stats.fusion_types.action,stats.fusion_types.reaction],17)
+ line(body,"%d de %d receitas cabem no custo da energia inicial." % [stats.opening_cost_pairs,stats.recipes.size()],16)
+ for id in stats.orphans:
+  line(body,"Sem material: "+str(Catalog.DATA[id].name),15).modulate = Color("e6b88a")
+ for recipe in stats.over_cap:
+  line(body,"Acima da capacidade: %s (%d EN)" % [recipe.card.name,recipe.card.cost],15).modulate = Color("e6b88a")
+ if int(stats.total)==Catalog.DECK_SIZE:
+  var opening: Dictionary = opening_for_draft()
+  if int(opening.hands)>0:
+   line(body,"MAO INICIAL | 5 cartas sem reposicao",19)
+   for item in [["Ataque com energia inicial","attack"],["Pelo menos um par compativel","pair"],["Par que cabe na energia inicial","affordable"]]:
+    line(body,"%s: %.1f%%" % [item[0],DeckAnalysis.percentage(int(opening[item[1]]),int(opening.hands))],16)
+   line(body,"Calculado sobre %d maos equiprovaveis, contando copias fisicas. Custo nao garante condicoes de suporte; efeitos e compras posteriores nao entram no calculo." % int(opening.hands),14)
+ else:
+  line(body,"Complete as 20 cartas para calcular as chances da mao inicial.",15)
+
+func add_deck_search(parent: Node) -> void:
+ var row = HBoxContainer.new()
+ parent.add_child(row)
+ deck_search_field = LineEdit.new()
+ deck_search_field.name = "DeckSearch"
+ deck_search_field.placeholder_text = "Buscar carta pelo nome"
+ deck_search_field.text = deck_search
+ deck_search_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ deck_search_field.custom_minimum_size = Vector2(100,44)
+ deck_search_field.text_submitted.connect(apply_deck_search)
+ row.add_child(deck_search_field)
+ var search_button: Button = action(row,"Buscar",submit_deck_search)
+ search_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+ var clear_button: Button = action(row,"Limpar",apply_deck_search.bind(""))
+ clear_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+ var sort_row = HBoxContainer.new()
+ parent.add_child(sort_row)
+ inline_line(sort_row,"Ordenar:",14)
+ var options = OptionButton.new()
+ options.name = "DeckSort"
+ options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ options.custom_minimum_size.y = 44
+ for value in ["Catalogo","Nome","Menor custo","Maior custo"]:
+  options.add_item(value)
+ options.select(["catalog","name","cost_asc","cost_desc"].find(deck_sort))
+ options.item_selected.connect(change_deck_sort)
+ sort_row.add_child(options)
+
+func submit_deck_search() -> void:
+ if is_instance_valid(deck_search_field):
+  apply_deck_search(deck_search_field.text)
+
+func apply_deck_search(value: String) -> void:
+ deck_search = value.strip_edges()
+ deck_page = 0
+ show_deck_editor()
+
+func change_deck_sort(index: int) -> void:
+ var orders: Array = ["catalog","name","cost_asc","cost_desc"]
+ if index<0 or index>=orders.size():
+  return
+ deck_sort = str(orders[index])
+ deck_page = 0
+ show_deck_editor()
+
+func deck_card_before(first: String,second: String) -> bool:
+ var a: Dictionary = Catalog.DATA[first]
+ var b: Dictionary = Catalog.DATA[second]
+ if int(a.cost)!=int(b.cost):
+  if deck_sort=="cost_asc":
+   return int(a.cost)<int(b.cost)
+  if deck_sort=="cost_desc":
+   return int(a.cost)>int(b.cost)
+ var order: int = str(a.name).naturalnocasecmp_to(str(b.name))
+ return first<second if order==0 else order<0
 
 func toggle_deck_recipes() -> void:
  deck_recipes_open = not deck_recipes_open
@@ -1479,16 +1598,10 @@ func show_deck_editor() -> void:
   return
  clear()
  line(root,"BARALHO | "+str(Champions.CLASS_NAMES[entry["class"]]),30)
- var attacks: int = 0
- var total_energy: int = 0
- var actions: int = 0
- for id in draft_deck:
-  if Catalog.DATA[id].type=="action":
-   actions += 1
-  total_energy += int(Catalog.DATA[id].cost)
-  if Catalog.is_offensive(Catalog.DATA[id]):
-   attacks += 1
- line(root,"%d/20 | %d ataques (min. 6) | %d acoes | %d reacoes | Custo medio %.1f" % [draft_deck.size(),attacks,actions,draft_deck.size()-attacks-actions,float(total_energy)/maxi(1,draft_deck.size())],20)
+ var stats: Dictionary = DeckAnalysis.overview(draft_deck,entry.attributes)
+ line(root,"%d/20 | %d ataques (min. 6) | %d acoes | %d armadilhas | Custo medio %.1f EN" % [stats.total,int(stats.attack)+int(stats.combo),stats.action,stats.reaction,stats.average],20)
+ if int(stats.orphan_copies)>0:
+  line(root,"%d carta(s) de combo sem material compativel no baralho." % int(stats.orphan_copies),16).modulate = Color("e6b88a")
  if not profile.error_message.is_empty():
   line(root,profile.error_message)
  var controls = HBoxContainer.new()
@@ -1496,8 +1609,13 @@ func show_deck_editor() -> void:
  action(controls,"Salvar baralho",commit_deck,not Catalog.valid_deck(draft_deck,entry["class"],profile.data.collection))
  action(controls,"Baralho inicial atualizado",restore_starter_draft)
  action(controls,"Descartar alteracoes",show_selection)
- var recipes: Array = Catalog.deck_fusions(draft_deck)
- action(root,("Ocultar" if deck_recipes_open else "Ver")+" receitas do baralho (%d)" % recipes.size(),toggle_deck_recipes)
+ var recipes: Array = stats.recipes
+ var tools_row = HBoxContainer.new()
+ root.add_child(tools_row)
+ action(tools_row,("Ocultar" if deck_analysis_open else "Analisar")+" estrategia",toggle_deck_analysis)
+ action(tools_row,("Ocultar" if deck_recipes_open else "Ver")+" receitas (%d)" % recipes.size(),toggle_deck_recipes)
+ if deck_analysis_open:
+  add_deck_analysis(root,stats)
  if deck_recipes_open:
   var recipe_panel: VBoxContainer = menu_panel(root,Color("b69a65"))
   line(recipe_panel,"FUSOES POSSIVEIS COM O BARALHO ATUAL",20)
@@ -1505,7 +1623,8 @@ func show_deck_editor() -> void:
    line(recipe_panel,"Nenhum par compativel. Adicione uma carta que combine com outra do baralho.",16)
   for entry_recipe in recipes:
    var result: Dictionary = entry_recipe.card
-   line(recipe_panel,"%s + %s = %s | %s | %d EN" % [Catalog.DATA[entry_recipe.first].name,Catalog.DATA[entry_recipe.second].name,result.name,Catalog.fusion_kind(result),result.cost],16).modulate = card_type_color(result)
+   var affordability: String = " | Acima da capacidade" if int(result.cost)>int(stats.cap) else (" | 3 EN iniciais" if int(result.cost)<=int(stats.initial_energy) else " | Requer acumular")
+   line(recipe_panel,"%s + %s = %s | %s | %d EN%s" % [Catalog.DATA[entry_recipe.first].name,Catalog.DATA[entry_recipe.second].name,result.name,Catalog.fusion_kind(result),result.cost,affordability],16).modulate = card_type_color(result)
    line(recipe_panel,Catalog.describe(result),14)
  var split = HBoxContainer.new()
  split.add_theme_constant_override("separation",12)
@@ -1522,8 +1641,13 @@ func show_deck_editor() -> void:
   var row = HBoxContainer.new()
   deck_body.add_child(row)
   add_icon(row,id,24)
-  var name_label: Label = line(row,"%s x%d" % [Catalog.DATA[id].name,count],17)
-  name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  var labels = VBoxContainer.new()
+  labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+  row.add_child(labels)
+  var name_label: Label = line(labels,"%s x%d | %d EN" % [Catalog.DATA[id].name,count,Catalog.DATA[id].cost],17)
+  name_label.modulate = card_type_color(Catalog.DATA[id])
+  if DeckAnalysis.orphan(id,draft_deck):
+   line(labels,"SEM MATERIAL",12).modulate = Color("e6b88a")
   var remove_button: Button = action(row,"−",remove_draft.bind(id))
   remove_button.size_flags_horizontal = Control.SIZE_SHRINK_END
   remove_button.custom_minimum_size.x = 48
@@ -1532,7 +1656,10 @@ func show_deck_editor() -> void:
  collection_panel.size_flags_stretch_ratio = 1.5
  line(collection,"COLECAO DISPONIVEL",22)
  add_filters(collection,deck_filter,true)
+ add_deck_search(collection)
  var ids: Array[String] = filtered_cards(deck_filter,entry["class"],true)
+ if ids.is_empty():
+  line(collection,"Nenhuma carta encontrada. Troque o filtro ou limpe a busca.",16)
  deck_page = clampi(deck_page,0,page_limit(ids.size()))
  var grid = GridContainer.new()
  grid.columns = 2
@@ -1542,7 +1669,15 @@ func show_deck_editor() -> void:
   var owned: int = int(profile.data.collection[id])
   var used: int = draft_deck.count(id)
   var body: VBoxContainer = market_card(grid,id)
-  line(body,"%d/%d copias em uso" % [used,owned],16)
+  line(body,"%d/%d copias em uso | Limite %d" % [used,owned,Catalog.copy_limit(id)],16)
+  var links: Array = DeckAnalysis.relations(id,draft_deck)
+  if not links.is_empty():
+   line(body,"SINERGIA | %d receita(s) com o baralho" % links.size(),14).modulate = Color("f0d39b")
+   for i_link in range(mini(2,links.size())):
+    var link: Dictionary = links[i_link]
+    line(body,"%s = %s (%d EN)" % [Catalog.DATA[link.other].name,link.card.name,link.card.cost],14)
+  elif Catalog.DATA[id].type=="combo":
+   line(body,"Precisa de material compativel.",14).modulate = Color("e6b88a")
   action(body,"Adicionar",add_draft.bind(id),draft_deck.size()>=Catalog.DECK_SIZE or used>=mini(owned,Catalog.copy_limit(id)))
  add_pages(collection,deck_page,ids.size(),true)
  line(root,"O baralho anterior permanece intacto ate salvar.",18)
@@ -1950,7 +2085,13 @@ func filtered_cards(filter: String,hero: String = "",owned_only: bool = false) -
    continue
   if filter=="exclusive" and not Catalog.EXCLUSIVE.has(id):
    continue
+  if owned_only and not DeckAnalysis.matches(id,filter,draft_deck,profile.data.collection):
+   continue
+  if owned_only and not deck_search.is_empty() and not str(card.name).to_lower().contains(deck_search.to_lower()) and not str(id).contains(deck_search.to_lower()):
+   continue
   result.append(id)
+ if owned_only and deck_sort!="catalog":
+  result.sort_custom(deck_card_before)
  return result
 
 func add_filters(parent: Node,current: String,editor: bool) -> void:
@@ -1960,6 +2101,14 @@ func add_filters(parent: Node,current: String,editor: bool) -> void:
   var names: Dictionary = {"all":"Todas","attack":"Ataques","action":"Acoes","reaction":"Reacoes","exclusive":"Exclusivas"}
   var b: Button = action(row,names[id],set_filter.bind(id,editor),current==id)
   b.add_theme_font_size_override("font_size",15)
+ if editor:
+  var strategic = HBoxContainer.new()
+  parent.add_child(strategic)
+  for id in ["combo","synergy","cheap","expensive","free_copy"]:
+   var names: Dictionary = {"combo":"Combos","synergy":"Sinergia","cheap":"0-1 EN","expensive":"4+ EN","free_copy":"Copias livres"}
+   var button: Button = action(strategic,names[id],set_filter.bind(id,true),current==id)
+   button.add_theme_font_size_override("font_size",14)
+   button.clip_text = true
 
 func set_filter(value: String,editor: bool) -> void:
  if editor:
