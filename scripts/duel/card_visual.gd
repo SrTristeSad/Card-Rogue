@@ -50,7 +50,8 @@ static func symbol_path(id: String,card: Dictionary) -> String:
 
 static func primary(card: Dictionary) -> String:
  if card.get("fusion_activator",false):
-  return "ATIVAR FUSÃO"
+  var materials: Array = card.fusion_materials
+  return "%d EN TOTAL" % (int(Catalog.DATA[materials[0]].cost)+int(Catalog.DATA[materials[1]].cost))
  if Catalog.is_offensive(card):
   var damage: int = 0
   for hit in card.hits:

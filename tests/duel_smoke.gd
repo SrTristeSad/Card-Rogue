@@ -487,7 +487,7 @@ func test_lab_ui() -> void:
  check(not is_instance_valid(lab.fusion_confirm),"carta comum não inicia fusão")
  lab.close_preview()
  lab.show_card_preview(6,"fusion_vengeful_defense")
- check(is_instance_valid(lab.fusion_confirm) and lab.fusion_confirm.disabled and lab.card_preview.find_child("SealFusionPreview",true,false)!=null,"Selo abre seleção de três cartas")
+ check(is_instance_valid(lab.fusion_confirm) and lab.fusion_confirm.disabled and lab.card_preview.find_child("SealFusionPreview",true,false)!=null,"Iniciador abre seleção de três cartas")
  lab.select_seal_recipe(3,4)
  check(lab.fusion_result_label.text=="Defesa vingativa" and lab.fusion_result_kind.text=="ARMADILHA" and lab.fusion_cost_label.text=="3 EN | Restam 1","previa da armadilha com Selo")
  lab.select_seal_recipe(3,5)
@@ -1616,7 +1616,12 @@ func test_full_catalog_legality() -> void:
    check(not game.play(0,0),"iniciador não pode ser usado sozinho")
    game.sides[0].hand = [id,card.fusion_materials[0],card.fusion_materials[1]]
    game.sides[0].energy = 9
-   check(game.play(0,1,2,0) and game.sides[0].hand.is_empty(),"iniciador ativa dois materiais")
+   var expected_card: Dictionary = Catalog.fuse_cards(str(card.fusion_materials[0]),str(card.fusion_materials[1]))
+   var expected_draw: int = 0
+   for effect in Catalog.effect_list(expected_card):
+    if expected_card.type=="action" and effect.effect=="draw":
+     expected_draw += mini(int(effect.value),game.sides[0].draw.size())
+   check(game.play(0,1,2,0) and game.sides[0].hand.size()==expected_draw,"iniciador ativa dois materiais")
    continue
   var partner: int = -1
   if card.type=="combo":
@@ -1702,7 +1707,7 @@ func test_extra_fusions() -> void:
   duel.sides[0].hand = [parts[0],parts[1]]
   duel.sides[0].energy = 9
   var untouched: Dictionary = duel.sides[0].duplicate(true)
-  check(not duel.play(0,0,1) and duel.sides[0]==untouched,"receita exige Selo de Fusão "+key)
+  check(not duel.play(0,0,1) and duel.sides[0]==untouched,"receita exige carta iniciadora própria "+key)
   var activation: String = Catalog.fusion_activator_id(parts[0],parts[1])
   duel.sides[0].hand.append(activation)
   duel.sides[0].hp = 40
@@ -2624,7 +2629,7 @@ func test_mage_balance_preset() -> void:
   if hero!="mage":
    check(Catalog.initial_deck(hero,fresh).count(Catalog.starter_activator(hero))==1 and Catalog.valid_deck(Catalog.initial_deck(hero,fresh),hero,fresh),"iniciador no baralho novo "+hero)
  var opening: Dictionary = preload("res://scripts/duel/deck_analysis.gd").opening(improved)
- check(opening.hands==15504 and opening.attack==13502 and opening.pair==5922 and opening.affordable==2736,"abertura com Selo de Fusão e variante do mago")
+ check(opening.hands==15504 and opening.attack==13502 and opening.pair==5922 and opening.affordable==2736,"abertura com Chama concentrada e variante do mago")
  var profile = Champions.new()
  profile.path = "user://mage-balance-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
  check(profile.create_champion(0,"mage") and profile.data.slots[0].deck==improved,"novo campeao usa variante")

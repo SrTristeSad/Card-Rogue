@@ -23,6 +23,11 @@ static func pair(first: String,second: String) -> Dictionary:
 
 static func relations(id: String,deck: Array) -> Array:
  var result: Array = []
+ if Catalog.is_fusion_activator(id):
+  var materials: Array = Catalog.DATA[id].fusion_materials
+  if materials[0] in deck and materials[1] in deck:
+   result.append({"other":str(materials[0]),"card":Catalog.fuse_cards(str(materials[0]),str(materials[1]))})
+  return result
  var seen: Dictionary = {}
  for other in deck:
   if str(other)==id or seen.has(other) or not Catalog.DATA.has(other):
@@ -194,7 +199,11 @@ static func tactical_options(id: String,deck: Array,topics: Array,cap: int) -> A
    continue
   var effects: Array[String] = tactical_effects(fused,topics)
   if not effects.is_empty():
-   options.append("Com %s (%d EN): %s" % [Catalog.DATA[relation.other].name,int(fused.cost),", ".join(effects)])
+   if not str(fused.get("activation","")).is_empty():
+    var required: Dictionary = Catalog.DATA[fused.activation]
+    options.append("%s + %s (%d EN): %s" % [required.name,Catalog.combo_names(required.fusion_materials),int(fused.cost),", ".join(effects)])
+   else:
+    options.append("Com %s (%d EN): %s" % [Catalog.DATA[relation.other].name,int(fused.cost),", ".join(effects)])
  return options
 
 # Compara copias fisicas, sem considerar a ordem de um baralho embaralhado.

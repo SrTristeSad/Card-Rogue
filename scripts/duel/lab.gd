@@ -724,7 +724,7 @@ func show_training_setup() -> void:
  body.add_child(exercise)
  if training_recipe_index>0:
   var recipe: Dictionary = choices[training_recipe_index-1]
-  line(body,("Selo de Fusão + " if recipe.not str(card.get("activation","")).is_empty() else "")+"%s + %s" % [Catalog.DATA[recipe.first].name,Catalog.DATA[recipe.second].name],18).modulate = Color("f0d39b")
+  line(body,(str(Catalog.DATA[recipe.card.activation].name)+" + " if not str(recipe.card.get("activation","")).is_empty() else "")+"%s + %s" % [Catalog.DATA[recipe.first].name,Catalog.DATA[recipe.second].name],18).modulate = Color("f0d39b")
   line(body,Catalog.describe(recipe.card),17)
   line(body,"Os materiais entram na mao inicial, usando as copias do proprio baralho. Energia ajustada ao custo; acoes de cura comecam com ate 12 HP perdidos. Outras cartas e regras permanecem normais.",16)
  else:
@@ -1909,7 +1909,7 @@ func add_seal_preview(content: Node,shell: Node,activation: int) -> void:
   fusion_choices[first*DuelEngine.HAND_LIMIT+second] = choice
   if not reason.is_empty():
    line(content,reason,13).modulate = Color("c9a0a0")
- fusion_summary = line(content,"Selecione uma receita para conferir o resultado.",16)
+ fusion_summary = line(content,"Confira os dois materiais e confirme a ativação desta carta.",16)
  var preview = HBoxContainer.new()
  preview.name = "SealFusionPreview"
  preview.add_theme_constant_override("separation",6)
@@ -1939,7 +1939,7 @@ func select_seal_recipe(first: int,second: int) -> void:
  if not game.fusion_reason(0,first,second,preview_index).is_empty():
   return
  var hand: Array = game.sides[0].hand
- if not Catalog.requires_fusion_seal(str(hand[first]),str(hand[second])):
+ if Catalog.fusion_activator_id(str(hand[first]),str(hand[second]))!=preview_id:
   return
  seal_first = first
  seal_second = second
@@ -1967,7 +1967,7 @@ func confirm_seal_fusion() -> void:
  if not game.fusion_reason(0,first,second,activation).is_empty():
   return
  var hand: Array = game.sides[0].hand
- if str(hand[activation])!=preview_id or str(hand[first])!=seal_first_id or str(hand[second])!=seal_second_id or not Catalog.requires_fusion_seal(str(hand[first]),str(hand[second])):
+ if activation<0 or activation>=hand.size() or str(hand[activation])!=preview_id or str(hand[first])!=seal_first_id or str(hand[second])!=seal_second_id or not Catalog.requires_fusion_seal(str(hand[first]),str(hand[second])):
   return
  close_preview()
  play_card(first,second,activation)
