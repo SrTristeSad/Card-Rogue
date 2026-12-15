@@ -507,7 +507,8 @@ func show_attributes(slot: int) -> void:
   line(body,AttributePreview.next_note(spec),16).modulate = Color("d5b575") if int(spec.distance)==1 else Color("b5c3d2")
   var button: Button = action(body,"Simular investimento",confirm_attribute.bind(slot,key,entry.id))
   button.name = "Preview_"+key
- action(root,"Voltar",show_selection)
+ var back: Button = action(root,"Voltar ao confronto" if not preparation_context.is_empty() else "Voltar",return_from_preparation)
+ back.name = "AttributeReturn"
 
 func confirm_attribute(slot: int,key: String,identity: String) -> void:
  if slot<0 or slot>=2 or key not in Champions.ATTRS:
@@ -882,7 +883,7 @@ func start_challenge(slot: int) -> void:
 # Keep the exact encounter, including replay/challenge and the story recap,
 # while the player voluntarily edits the deck or visits the card shop.
 func open_story_preparation(destination: String,review_topics: Array = []) -> void:
- if screen_mode!="story" or training_active or not profile.readable or destination not in ["editor","shop","training"]:
+ if screen_mode!="story" or training_active or not profile.readable or destination not in ["editor","shop","training","attributes"]:
   return
  if selected_slot<0 or selected_slot>=profile.data.slots.size() or campaign_index<0 or campaign_index>=Campaign.TOTAL:
   return
@@ -895,6 +896,8 @@ func open_story_preparation(destination: String,review_topics: Array = []) -> vo
   open_deck_editor(selected_slot)
  elif destination=="shop":
   show_shop()
+ elif destination=="attributes":
+  show_attributes(selected_slot)
  else:
   if not Catalog.valid_deck(entry.deck,entry["class"],profile.data.collection):
    preparation_context.clear()
@@ -2239,7 +2242,7 @@ func leave() -> void:
   show_attributes(attribute_slot)
   return
  if screen_mode=="attributes":
-  show_selection()
+  return_from_preparation()
   return
  if screen_mode=="grimoire_card":
   show_grimoire()
@@ -3654,6 +3657,25 @@ func show_story() -> void:
  elif not campaign_replay and Campaign.CHAPTER_CARD_REWARDS.has(campaign_index):
   var reward_id: String = Campaign.CHAPTER_CARD_REWARDS[campaign_index]
   line(tactics,"Primeira vitoria: "+str(Catalog.DATA[reward_id].name),17).modulate = Color("71c8ab")
+ var entry: Dictionary = profile.data.slots[selected_slot]
+ var points: int = Champions.available(entry)
+ var preparation: VBoxContainer = menu_panel(root,Color("82b9ae"))
+ preparation.name = "StoryChampionPreparation"
+ var summary = HBoxContainer.new()
+ preparation.add_child(summary)
+ var bonuses: Dictionary = Champions.bonuses(entry.attributes)
+ var readiness: Label = inline_line(summary,"%s | Nível %d | %d HP iniciais" % [Champions.CLASS_NAMES[entry["class"]],tower_level,int(Champions.BASE_HP[entry["class"]])+int(bonuses.hp)],17,true)
+ readiness.name = "StoryChampionHP"
+ var free_points: Label = inline_line(summary,"%d pontos livres" % points,16)
+ free_points.name = "StoryAttributePoints"
+ free_points.modulate = Color("a8e5ad") if points>0 else Color("aab8c9")
+ var evolution: Button = action(summary,"Evoluir campeão",open_story_preparation.bind("attributes"),not profile.readable)
+ evolution.name = "StoryEvolve"
+ evolution.size_flags_stretch_ratio = 0.6
+ evolution.add_theme_font_size_override("font_size",16)
+ evolution.clip_text = true
+ if points>0:
+  evolution.add_theme_stylebox_override("normal",card_style(Color("31483f"),Color("82b9ae")))
  var controls = HBoxContainer.new()
  root.add_child(controls)
  action(controls,"Iniciar duelo",begin_encounter.bind(selected_slot)).custom_minimum_size.y = 56

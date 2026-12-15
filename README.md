@@ -323,3 +323,7 @@ O teste anterior confirmou a correcao de altura do HUD (683 px, quatro falhas de
 
 ## 0.1.08 — Energia exclusiva do duelo
 O hub nao exibe energia atual nem capacidade maxima de energia. A tela de evolucao conserva o atributo de capacidade, identificado explicitamente como limite em duelo, sem alterar sua formula. A energia atual continua iniciando em 3 EN por combatente e acumulando somente durante a partida; um novo setup descarta a reserva anterior. O motor e o formato de save permanecem inalterados. Seis novas verificacoes cobrem energia inicial, primeiro turno, acumulacao, limite, reinicio e imutabilidade dos atributos. A 0.1.07 foi aprovada com 8.555 verificacoes sem falhas e benchmarks completos. Validacao da 0.1.08 pendente.
+
+
+## 0.1.09 — Evolucao na preparacao do confronto
+A tela da historia mostra o campeao selecionado, nivel, HP inicial e pontos livres. O acesso Evoluir campeao reutiliza a simulacao e confirmacao de atributos ja existente. Cancelar ou voltar ao confronto preserva o checkpoint, resumo narrativo e modos de replay/desafio; um investimento confirmado altera somente o atributo permanente e recalcula a vida inicial. Nao concede premios nem energia fora da partida. Acrescentadas onze verificacoes de navegacao, persistencia e integracao com o motor. Regressao e balanceamento da 0.1.08 aprovados; a validacao completa da 0.1.09 permanece pendente.
