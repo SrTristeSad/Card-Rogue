@@ -8,7 +8,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
       - name: Isolate test saves
@@ -41,6 +41,12 @@ jobs:
           timeout 300s Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/balance_benchmark.gd -- "$RUNNER_TEMP/balance-report.json" 2>&1 | tee "$RUNNER_TEMP/balance.log"
           grep 'BALANCE_SUMMARY:' "$RUNNER_TEMP/balance.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|BALANCE_INVALID:' "$RUNNER_TEMP/balance.log"; then exit 1; fi
+      - name: Run campaign benchmark
+        run: |
+          set -euo pipefail
+          timeout 600s Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/campaign_benchmark.gd -- "$RUNNER_TEMP/campaign-report.json" 2>&1 | tee "$RUNNER_TEMP/campaign.log"
+          grep 'CAMPAIGN_SUMMARY:' "$RUNNER_TEMP/campaign.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|CAMPAIGN_INVALID:' "$RUNNER_TEMP/campaign.log"; then exit 1; fi
       - name: Preserve diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -51,5 +57,7 @@ jobs:
             ${{ runner.temp }}/duel.log
             ${{ runner.temp }}/balance.log
             ${{ runner.temp }}/balance-report.json
+            ${{ runner.temp }}/campaign.log
+            ${{ runner.temp }}/campaign-report.json
           if-no-files-found: warn
           retention-days: 7
