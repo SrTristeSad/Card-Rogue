@@ -3,7 +3,7 @@ const Campaign = preload("res://scripts/duel/campaign.gd")
 const Tower = preload("res://scripts/duel/tower.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
 const Catalog = preload("res://scripts/duel/cards.gd")
-const Engine = preload("res://scripts/duel/engine.gd")
+const DuelEngine = preload("res://scripts/duel/engine.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Audit = preload("res://scripts/duel/balance_audit.gd")
 const SEEDS = [17,101,503,2027,3037,4099,5003,6007]
@@ -12,7 +12,7 @@ func _initialize() -> void:
  call_deferred("run")
 
 func simulate(hero: String, enemy: Dictionary, attrs: Dictionary, seed_value: int) -> Dictionary:
- var game = Engine.new()
+ var game = DuelEngine.new()
  var deck: Array = Catalog.DECKS[hero]
  var expected: Array = [deck.duplicate(),enemy.deck.duplicate()]
  for cards in expected:
