@@ -111,7 +111,7 @@ const RARITY_COLORS = {"common":"a4aebb","uncommon":"78b99b","rare":"7ca9e5","ep
 var game = DuelEngine.new()
 var root: VBoxContainer
 var layout_margin: MarginContainer
-const HAND_CARD_SIZE = Vector2(164,176)
+const HAND_CARD_SIZE = Vector2(140,176)
 const HAND_CARD_GAP = 6
 var screen_scroll: ScrollContainer
 var card_preview: Control
@@ -1593,16 +1593,20 @@ func show_prepared_reaction(index: int) -> void:
  action(body,"Fechar [Esc]",close_preview).grab_focus()
 
 func card_icon_path(id: String) -> String:
- var c: Dictionary = Catalog.DATA[id]
- var path: String = "res://assets/duel/icons/"+id+".png"
- if ResourceLoader.exists(path):
-  return path
- # Prioriza as imagens originais do pacote de cartas, não os símbolos desenhados.
- var key: String = "combo" if Catalog.is_fusion_activator(id) else (str(c.effect) if c.type=="reaction" or c.type=="action" else str(c.type))
- var original: String = "res://assets/cards/"+str(PORTRAITS.get(key,"portrait_strike"))+".png"
- if ResourceLoader.exists(original):
-  return original
- return CardVisual.symbol_path(id,c)
+ return CardVisual.art_path(id,Catalog.DATA[id])
+
+# The same real card face in collection, market and duel inspection.
+func add_display_card(parent: Node,id: String) -> Control:
+ var holder = CenterContainer.new()
+ holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ parent.add_child(holder)
+ var tile = Control.new()
+ tile.custom_minimum_size = HAND_CARD_SIZE
+ holder.add_child(tile)
+ var card: Dictionary = Catalog.DATA[id]
+ var path: String = card_icon_path(id)
+ CardVisual.make_face(tile,id,card,load(path) as Texture2D,0,false,true,false)
+ return tile
 
 func add_card_art(parent: Node,id: String,height_value: int) -> void:
  var path: String = card_icon_path(id)
@@ -1738,10 +1742,10 @@ func show_card_preview(index: int,id: String) -> void:
  content.add_theme_constant_override("separation",7)
  details.add_child(content)
  line(content,str(c.name),24).modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
- line(content,"%s | %s | Nivel %d | %d EN" % [type_name(c),Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost],17)
+ line(content,"%s | %s | Nivel %d | %d EN" % [type_name(c),Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,CardVisual.display_cost(c)],17)
  var headline = HBoxContainer.new()
  content.add_child(headline)
- add_icon(headline,id,48)
+ add_display_card(headline,id)
  inline_line(headline,CardVisual.primary(c)+" | "+CardVisual.secondary(c),16,true).modulate = card_type_color(c)
  if Catalog.is_fusion_activator(id):
   add_seal_preview(content,shell,index)
@@ -2591,7 +2595,7 @@ func add_grimoire_card(parent: Node,id: String) -> void:
  words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  row.add_child(words)
  line(words,str(card.name),20).modulate = card_type_color(card)
- line(words,"%s | %s | %d EN | %d/%d cópias | %d receita(s)" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(card),card.cost,profile.data.collection.get(id,0),Catalog.copy_limit(id),Grimoire.related(id,grimoire_all_recipes).size()],16)
+ line(words,"%s | %s | %d EN | %d/%d cópias | %d receita(s)" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(card),CardVisual.display_cost(card),profile.data.collection.get(id,0),Catalog.copy_limit(id),Grimoire.related(id,grimoire_all_recipes).size()],16)
  line(words,CardVisual.primary(card)+" | "+(str(Champions.CLASS_NAMES[Catalog.EXCLUSIVE[id]]) if Catalog.EXCLUSIVE.has(id) else "Universal"),15)
  var button: Button = action(row,"Consultar",show_grimoire_card.bind(id))
  button.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -2627,8 +2631,8 @@ func show_grimoire_card(id: String) -> void:
  action(root,"Voltar ao grimório [Esc]",show_grimoire)
  var body: VBoxContainer = menu_panel(root,card_type_color(card))
  line(body,str(card.name),30).modulate = card_type_color(card)
- add_card_art(body,id,112)
- line(body,"%s | %s | Nível da carta %d | %d EN" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(card),card.level,card.cost],19)
+ add_display_card(body,id)
+ line(body,"%s | %s | Nível da carta %d | %d EN" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(card),card.level,CardVisual.display_cost(card)],19)
  line(body,"Coleção: %d/%d cópias | %s" % [profile.data.collection.get(id,0),Catalog.copy_limit(id),str(Champions.CLASS_NAMES[Catalog.EXCLUSIVE[id]]) if Catalog.EXCLUSIVE.has(id) else "Universal"],18)
  if Catalog.EXCLUSIVE.has(id) and not profile.data.unlocked.has(Catalog.EXCLUSIVE[id]):
   line(body,"Campeão exclusivo ainda bloqueado. A carta pode ser adquirida na loja.",16).modulate = Color("e6b88a")
@@ -3357,8 +3361,8 @@ func market_card(parent: Node,id: String) -> VBoxContainer:
  var body: VBoxContainer = menu_panel(parent,card_type_color(c))
  var heading: Label = line(body,str(c.name),20)
  heading.modulate = Color("f2ebdc")
- add_card_art(body,id,52)
- line(body,"%s | %s | %d EN" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(c),c.cost],16).modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
+ add_display_card(body,id)
+ line(body,"%s | %s | %d EN" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(c),CardVisual.display_cost(c)],16).modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
  line(body,CardVisual.primary(c),18).modulate = card_type_color(c)
  line(body,Champions.CLASS_NAMES[Catalog.EXCLUSIVE[id]] if Catalog.EXCLUSIVE.has(id) else "Universal",15)
  line(body,base_description(id),16)

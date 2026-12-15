@@ -1,5 +1,6 @@
 extends RefCounted
 const Catalog = preload("res://scripts/duel/cards.gd")
+const CardVisual = preload("res://scripts/duel/card_visual.gd")
 
 # A apresentacao deriva do resultado real; nao consulta o estado oculto nem o RNG.
 static func profile(first: String,second: String) -> Dictionary:
@@ -70,21 +71,21 @@ static func caption(parent: Node,node_name: String,value: String,position: Vecto
  parent.add_child(label)
  return label
 
-static func ingredient(parent: Node,node_name: String,texture: Texture2D,position: Vector2,tint: Color) -> Node2D:
+static func ingredient(parent: Node,node_name: String,texture: Texture2D,position: Vector2,tint: Color,card: Dictionary) -> Node2D:
  var tile = Node2D.new()
  tile.name = node_name
  tile.position = position
  parent.add_child(tile)
- rectangle(tile,Rect2(-25,-31,50,62),Color("263040"))
- outline(tile,PackedVector2Array([Vector2(-25,-31),Vector2(25,-31),Vector2(25,31),Vector2(-25,31),Vector2(-25,-31)]),tint,2.0)
+ var frame = Sprite2D.new()
+ frame.texture = load(CardVisual.frame_path(card)) as Texture2D
+ frame.scale = Vector2(50.0/frame.texture.get_width(),62.0/frame.texture.get_height())
+ tile.add_child(frame)
  if texture!=null and texture.get_size().length()>0.0:
   var icon = Sprite2D.new()
   icon.texture = texture
   icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
   icon.scale = Vector2.ONE*minf(38.0/texture.get_width(),48.0/texture.get_height())
   tile.add_child(icon)
- else:
-  outline(tile,PackedVector2Array([Vector2(-10,0),Vector2(0,-12),Vector2(10,0),Vector2(0,12),Vector2(-10,0)]),tint,2.0)
  return tile
 
 static func make_stage(first: String,second: String,first_texture: Texture2D,second_texture: Texture2D,side: int) -> Node2D:
@@ -99,10 +100,11 @@ static func make_stage(first: String,second: String,first_texture: Texture2D,sec
  rectangle(stage,Rect2(-195,-71,390,142),Color(0.055,0.075,0.11,0.96))
  outline(stage,PackedVector2Array([Vector2(-195,-71),Vector2(195,-71),Vector2(195,71),Vector2(-195,71),Vector2(-195,-71)]),Color(tint.r,tint.g,tint.b,0.8),1.5)
  caption(stage,"Title",("VOCE" if side==0 else "INIMIGO")+(" | "+str(card.name).to_upper() if not str(card.get("activation","")).is_empty() else " | FUSAO "+Catalog.fusion_kind(card)),Vector2(-190,-70),380,15,tint)
- ingredient(stage,"BaseCard",first_texture,Vector2(-93,-4),tint)
- ingredient(stage,"MaterialCard",second_texture,Vector2(93,-4),tint)
- if not str(card.get("activation","")).is_empty():
-  ingredient(stage,"ActivationCard",load("res://assets/cards/portrait_combo.png") as Texture2D,Vector2(0,-4),Color("78c9f4"))
+ ingredient(stage,"BaseCard",first_texture if first_texture!=null else load(CardVisual.art_path(first,Catalog.DATA[first])) as Texture2D,Vector2(-93,-4),tint,Catalog.DATA[first])
+ ingredient(stage,"MaterialCard",second_texture if second_texture!=null else load(CardVisual.art_path(second,Catalog.DATA[second])) as Texture2D,Vector2(93,-4),tint,Catalog.DATA[second])
+ var activation: String = str(card.get("activation",""))
+ if not activation.is_empty():
+  ingredient(stage,"ActivationCard",load(CardVisual.art_path(activation,Catalog.DATA[activation])) as Texture2D,Vector2(0,-4),Color("78c9f4"),Catalog.DATA[activation])
  caption(stage,"Ingredients",(str(card.name)+" + " if not str(card.get("activation","")).is_empty() else "")+str(Catalog.DATA[first].name)+" + "+str(Catalog.DATA[second].name),Vector2(-190,40),380,13,Color("dbe0e9"))
  var glyph = Node2D.new()
  glyph.name = "ResultGlyph"
@@ -110,22 +112,10 @@ static func make_stage(first: String,second: String,first_texture: Texture2D,sec
  glyph.modulate.a = 0.0
  glyph.scale = Vector2.ONE*0.7
  stage.add_child(glyph)
- var ring: PackedVector2Array = []
- for i in range(33):
-  ring.append(Vector2.from_angle(TAU*float(i)/32.0)*29.0)
- outline(glyph,ring,Color(tint.r,tint.g,tint.b,0.5),1.5)
- match str(style.shape):
-  "plus":
-   outline(glyph,PackedVector2Array([Vector2(-15,0),Vector2(15,0)]),tint,5.0)
-   outline(glyph,PackedVector2Array([Vector2(0,-15),Vector2(0,15)]),tint,5.0)
-  "shield":
-   outline(glyph,PackedVector2Array([Vector2(-17,-15),Vector2(17,-15),Vector2(14,5),Vector2(0,19),Vector2(-14,5),Vector2(-17,-15)]),tint,3.0)
-  _:
-   outline(glyph,PackedVector2Array([Vector2(0,-20),Vector2(12,0),Vector2(0,20),Vector2(-12,0),Vector2(0,-20)]),tint,3.0)
-   outline(glyph,PackedVector2Array([Vector2(-21,8),Vector2(21,-8)]),tint,2.0)
- for i in range(8):
-  var direction: Vector2 = Vector2.from_angle(TAU*float(i)/8.0)
-  outline(glyph,PackedVector2Array([direction*34.0,direction*39.0]),Color(tint.r,tint.g,tint.b,0.7),1.5)
+ # Result uses the actual card's source illustration instead of a drawn glyph.
+ var result_id: String = activation if not activation.is_empty() else first
+ var result_texture: Texture2D = load(CardVisual.art_path(result_id,Catalog.DATA[result_id])) as Texture2D
+ ingredient(glyph,"ResultCard",result_texture,Vector2.ZERO,tint,Catalog.DATA[result_id])
  var result: Label = caption(stage,"Result",str(card.name),Vector2(-190,27),380,17,tint)
  result.modulate.a = 0.0
  var cost: Label = caption(stage,"Cost","%d EN | %s" % [card.cost,Catalog.effect_text(card)],Vector2(-190,48),380,12,Color("dbe0e9"))

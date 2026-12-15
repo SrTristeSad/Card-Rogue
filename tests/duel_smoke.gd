@@ -409,9 +409,9 @@ func test_lab_ui() -> void:
  var hand: HBoxContainer = lab.hand_scroll.get_child(0)
  check(hand.get_child_count()==7,"sete espacos de mao")
  for tile in hand.get_children():
-  check(tile is Button and tile.custom_minimum_size.x>=164 and tile.custom_minimum_size.y>=176,"carta inteira e alvo de toque")
+  check(tile is Button and tile.custom_minimum_size.x>=140 and tile.custom_minimum_size.y>=176,"carta inteira e alvo de toque")
   var face: Control = tile.get_node("CardFace")
-  check(face.size.x>=164 and face.size.y>=176 and face.mouse_filter==Control.MOUSE_FILTER_IGNORE,"face cabe no alvo de toque")
+  check(face.size.x>=140 and face.size.y>=176 and face.mouse_filter==Control.MOUSE_FILTER_IGNORE,"face cabe no alvo de toque")
   for child in face.get_children():
    if child is Control:
     check(child.get_rect().end.x<=face.size.x+0.1 and child.get_rect().end.y<=face.size.y+0.1,"elemento dentro da carta "+str(child.name))
@@ -1835,7 +1835,8 @@ func test_card_faces() -> void:
   var card: Dictionary = Catalog.DATA[id]
   var path: String = visual.symbol_path(id,card)
   check(ResourceLoader.exists(path),"simbolo valido "+id)
-  check(ResourceLoader.exists(lab.card_icon_path(id)),"arte carregavel "+id)
+  check(ResourceLoader.exists(lab.card_icon_path(id)) and not lab.card_icon_path(id).ends_with(".svg"),"arte original PNG carregavel "+id)
+  check(ResourceLoader.exists(visual.frame_path(card)),"moldura original "+id)
   check(not visual.primary(card).is_empty() and not visual.secondary(card).is_empty(),"indicadores "+id)
   keys[visual.symbol_key(id,card)] = true
  check(keys.size()>=20,"familias de simbolos distintas")
@@ -1848,10 +1849,13 @@ func test_card_faces() -> void:
  check(visual.primary(Catalog.DATA.action_heal)=="CURA 5 HP","acao mostra efeito")
  check(visual.symbol_key("flame_enchantment",Catalog.DATA.flame_enchantment)=="fire","encantamento identificado")
  var host = Button.new()
- host.size = Vector2(164,176)
+ host.size = Vector2(140,176)
  var face: Control = visual.make_face(host,"guard",Catalog.DATA.guard,null,0,true,false)
  check(face.get_node("Footer").text=="FUSAO DISPONIVEL" and face.get_node("Type").text=="ARMADILHA","fusao opcional visivel")
  check(face.get_node("Art") is TextureRect and face.get_node("Rarity").text=="COM","arte e raridade separadas")
+ check(face.get_node("OriginalFrame").texture!=null and face.get_node("EnergyRibbon").texture!=null,"moldura e faixa de energia do pacote")
+ check(visual.display_cost(Catalog.DATA.fusion_seal)==3 and visual.frame_path(Catalog.DATA.fusion_seal).ends_with("gold.png"),"iniciador mostra custo total na moldura de fusao")
+ check(visual.primary(Catalog.DATA.fusion_seal)=="DANO 22","carta iniciadora mostra o efeito real")
  host.free()
  lab.free()
 
