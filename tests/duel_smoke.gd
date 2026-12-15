@@ -48,6 +48,7 @@ func run() -> void:
  test_card_faces()
  test_arena_pose()
  test_combat_motion()
+ test_bundled_actors()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -1359,4 +1360,38 @@ func test_combat_motion() -> void:
  for count in [1,4,8,12]:
   for fps in [9.0,13.0,24.0]:
    check(motion.impact_delay(count,fps,false)>=0.075 and motion.impact_delay(count,fps,false)<=0.22,"momento do impacto limitado")
+ lab.free()
+
+func test_bundled_actors() -> void:
+ var actor_script = preload("res://scripts/actor.gd")
+ var lab = load("res://duel_lab.tscn").instantiate()
+ var sizes: Dictionary = {"idle":4,"attack":6,"special":6,"hurt":3,"death":6}
+ check(actor_script.FALLBACK_PROFILES.size()==6,"seis modelos incluidos")
+ for id in actor_script.FALLBACK_PROFILES:
+  check(actor_script.source_kind(id) in ["vector","original"],"modelo disponivel "+id)
+  check(lab.available_actor(id)==id,"nao troca identidade "+id)
+  for anim in sizes:
+   var path: String = actor_script.sheet_path(id,anim,"vector")
+   var sheet: Texture2D = load(path) as Texture2D
+   check(sheet!=null and sheet.get_height()==96 and sheet.get_width()==int(sizes[anim])*96,"folha vetorial valida "+id+" "+anim)
+  var sprite = actor_script.new()
+  sprite.configure(id,true)
+  check(sprite.flip_h and sprite.sprite_frames!=null,"ator orientado "+id)
+  for anim in sizes:
+   check(sprite.sprite_frames.has_animation(anim) and sprite.sprite_frames.get_frame_count(anim)>0,"animacao presente "+id+" "+anim)
+   check(sprite.sprite_frames.get_animation_loop(anim)==(anim=="idle"),"loop correto "+id+" "+anim)
+   if actor_script.source_kind(id)=="vector":
+    check(sprite.sprite_frames.get_frame_count(anim)==int(sizes[anim]),"quadros proprios "+id+" "+anim)
+    check(is_equal_approx(sprite.sprite_frames.get_animation_speed(anim),float(actor_script.FALLBACK_PROFILES[id][anim])),"ritmo proprio "+id+" "+anim)
+  if actor_script.source_kind(id)=="vector":
+   check(sprite.offset==Vector2(0,-36),"ancora de pe "+id)
+  sprite.act("death")
+  sprite.act("idle")
+  check(sprite.dying and sprite.animation=="death","morte nao volta ao repouso "+id)
+  sprite.free()
+ for step in range(Campaign.TOTAL):
+  var encounter: Dictionary = Campaign.scene(step)
+  if encounter.has("actor"):
+   var id: String = str(encounter.actor)
+   check(lab.available_actor(id)==id,"identidade do confronto "+str(step))
  lab.free()

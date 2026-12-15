@@ -1637,7 +1637,7 @@ func update_arena_turn(side: int) -> void:
  arena_turn_label.modulate = Color("e9d09c") if side==0 else Color("e3a7a1")
 
 func available_actor(id: String) -> String:
- if ResourceLoader.exists("res://assets/actors/"+id+"/idle.png"):
+ if Actor.source_kind(id)!="missing":
   return id
  return str({"hunter":"warrior","samurai":"warrior","eye":"wizard","goblin":"blood","mushroom":"blood","skeleton":"warrior"}.get(id,"warrior"))
 
@@ -1666,6 +1666,7 @@ func play_sfx(id: String) -> void:
 func show_asset_credits() -> void:
  clear()
  line(root,"CREDITOS",32)
+ line(root,"Card Rogue: seis conjuntos vetoriais de contingencia, editaveis, incluidos no repositorio.",16)
  line(root,"LuizMelo: Huntress, Martial Hero 2 e Monsters Creatures Fantasy (CC0).")
  line(root,"https://luizmelo.itch.io/monsters-creatures-fantasy",16)
  line(root,"Matt Firth (shikashipx) e game-icons.net: Shikashi Fantasy Icons v2. Icones recortados para o jogo; CC BY.")
