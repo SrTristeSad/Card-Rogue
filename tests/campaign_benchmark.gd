@@ -15,9 +15,9 @@ const VARIANTS = ["baseline","hp_85","attributes_75","combined"]
 func _initialize() -> void:
  call_deferred("run")
 
-func simulate(hero: String, enemy: Dictionary, attrs: Dictionary, seed_value: int) -> Dictionary:
+func simulate(hero: String, enemy: Dictionary, attrs: Dictionary, seed_value: int, deck_override: Array = []) -> Dictionary:
  var game = DuelEngine.new()
- var deck: Array = Catalog.DECKS[hero]
+ var deck: Array = Catalog.DECKS[hero] if deck_override.is_empty() else deck_override
  var expected: Array = [deck.duplicate(),enemy.deck.duplicate()]
  for cards in expected:
   cards.sort()
@@ -98,6 +98,116 @@ func confirmation(rows: Array) -> Dictionary:
   print("CAMPAIGN_CONFIRM: "+JSON.stringify(entry))
  return {"method":"all bosses, both classes <=2 initial wins, or either class zero wins; independent seeds; paired results; no live balance changes","seeds":CONFIRM_SEEDS,"variants":VARIANTS,"attempts":attempts,"errors":errors,"encounters":comparisons}
 
+# Experimental purchase orders, never applied to the player's save.
+# The first column is the minimum number of completed story encounters.
+const PROGRESSION_SEEDS = [8009,8011,8017,8039,8053,8059,8069,8081]
+const UPGRADE_PLANS = {
+ "warrior":[[2,"ward","physical_ward"],[4,"ambush","precision_cut"],[7,"heavy","warrior_crush"],[12,"dodge","action_mana"],[18,"strike","warrior_hammerfall"],[25,"renewal","field_salve"],[35,"heavy","warrior_execution"],[45,"strike","warrior_breaker"],[55,"dodge","action_disarm"]],
+ "mage":[[2,"ambush","physical_ward"],[4,"ward","action_mana"],[7,"dodge","mage_channel"],[12,"ambush","mage_affliction"],[18,"arcane_combo","mage_arcane_harvest"],[25,"renewal","field_salve"],[35,"fire","mage_channel"],[45,"dodge","action_disarm"],[55,"arcane_combo","mage_emberstorm"]]
+}
+
+func new_progression(hero: String) -> Dictionary:
+ var collection: Dictionary = Catalog.new_account_collection()
+ return {"collection":collection,"gold":250,"deck":Catalog.initial_deck(hero,collection),"next":0,"spent":0,"upgrades":[]}
+
+func advance_deck(hero: String, state: Dictionary, step: int) -> bool:
+ var plan: Array = UPGRADE_PLANS[hero]
+ while int(state.next)<plan.size():
+  var change: Array = plan[int(state.next)]
+  if step<int(change[0]):
+   break
+  var old: String = str(change[1])
+  var id: String = str(change[2])
+  var index: int = state.deck.find(old)
+  if index<0 or not Catalog.allowed(id,hero):
+   return false
+  var needed: int = state.deck.count(id)+1
+  var owned: int = int(state.collection.get(id,0))
+  if needed>Catalog.copy_limit(id):
+   return false
+  var cost: int = maxi(0,needed-owned)*Catalog.price(id)
+  if int(state.gold)<cost:
+   break
+  var updated_deck: Array = state.deck.duplicate()
+  var updated_collection: Dictionary = state.collection.duplicate()
+  updated_deck[index] = id
+  updated_collection[id] = maxi(owned,needed)
+  if not Catalog.valid_deck(updated_deck,hero,updated_collection):
+   return false
+  state.deck = updated_deck
+  state.collection = updated_collection
+  state.gold -= cost
+  state.spent += cost
+  state.next += 1
+  state.upgrades.append({"before_encounter":step+1,"removed":old,"added":id,"cost":cost})
+ return Catalog.valid_deck(state.deck,hero,state.collection) and int(state.gold)>=0
+
+# Model a single successful completion of each prior encounter.
+# No mission rewards, grinding, paid unlocks or modification of save files.
+func earn_story_rewards(state: Dictionary,step: int) -> void:
+ state.gold += Champions.gold_reward(true,false)+Campaign.gold_bonus(step)
+ var tower: int = Campaign.reward_tower(step)
+ var awards: Array[String] = []
+ if tower>0:
+  state.gold += 20*tower
+  if Campaign.reward_floor(step)==3:
+   state.gold += 100*tower
+   state.gold += Champions.grant_card(state,str(Champions.TOWER_REWARDS[tower]),awards)
+ if Campaign.CHAPTER_CARD_REWARDS.has(step):
+  state.gold += Champions.grant_card(state,str(Campaign.CHAPTER_CARD_REWARDS[step]),awards)
+
+func progression() -> Dictionary:
+ var rows: Array = []
+ var states: Dictionary = {}
+ var starters: Dictionary = {}
+ var totals: Dictionary = {}
+ var attempts: int = 0
+ var errors: int = 0
+ var xp: int = 0
+ for hero in ["warrior","mage"]:
+  states[hero] = new_progression(hero)
+  starters[hero] = states[hero].deck.duplicate()
+  totals[hero] = {"starter_wins":0,"upgraded_wins":0,"rescued":0,"regressed":0}
+ for step in range(Campaign.TOTAL):
+  var level_value: int = Champions.level_for(xp)
+  var enemy: Dictionary = Tower.story_encounter(step,level_value)
+  if enemy.is_empty():
+   errors += 1
+   break
+  var row: Dictionary = {"step":step+1,"chapter":Campaign.chapter(step),"rank":Campaign.rank(step),"enemy":enemy.name,"level":level_value,"classes":{}}
+  for hero in ["warrior","mage"]:
+   var state: Dictionary = states[hero]
+   if not advance_deck(hero,state,step):
+    errors += 1
+    continue
+   var attrs: Dictionary = hero_attributes(hero,level_value)
+   var counts: Dictionary = {"starter_wins":0,"upgraded_wins":0,"starter_timeouts":0,"upgraded_timeouts":0,"rescued":0,"regressed":0,"paired_valid":0,"errors":0,"gold":state.gold,"spent":state.spent,"deck":state.deck.duplicate(),"upgrades":state.upgrades.duplicate(true)}
+   for seed_value in PROGRESSION_SEEDS:
+    attempts += 2
+    var fixed: Dictionary = simulate(hero,enemy,attrs,seed_value,starters[hero])
+    var improved: Dictionary = simulate(hero,enemy,attrs,seed_value,state.deck)
+    if fixed.has("error") or improved.has("error"):
+     errors += int(fixed.has("error"))+int(improved.has("error"))
+     counts.errors += 1
+     continue
+    var a: bool = fixed.winner==0
+    var b: bool = improved.winner==0
+    counts.starter_wins += int(a)
+    counts.upgraded_wins += int(b)
+    counts.starter_timeouts += int(fixed.winner==-1)
+    counts.upgraded_timeouts += int(improved.winner==-1)
+    counts.rescued += int(b and not a)
+    counts.regressed += int(a and not b)
+    counts.paired_valid += 1
+   for key in totals[hero]:
+    totals[hero][key] += counts[key]
+   row.classes[hero] = counts
+   earn_story_rewards(state,step)
+  rows.append(row)
+  print("CAMPAIGN_PROGRESSION: "+JSON.stringify(row))
+  xp += Campaign.experience(step)
+ return {"method":"actual new-profile starter vs affordable scripted deck changes, identical seed and attributes; assumes each prior encounter completed once, no mission or loss rewards","seeds":PROGRESSION_SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"totals":totals,"plans":UPGRADE_PLANS}
+
 func run() -> void:
  var rows: Array = []
  var errors: int = 0
@@ -142,13 +252,14 @@ func run() -> void:
   print("CAMPAIGN_STEP: "+JSON.stringify(row))
   xp += Campaign.experience(step)
  var confirmed: Dictionary = confirmation(rows)
+ var progressed: Dictionary = progression()
  var args: PackedStringArray = OS.get_cmdline_user_args()
  var path: String = args[0] if not args.is_empty() else "user://campaign-report.json"
  var file = FileAccess.open(path,FileAccess.WRITE)
  if file==null:
   quit(1)
   return
- file.store_string(JSON.stringify({"method":"AI vs AI; free classes, starter decks, deterministic seeds, victory XP only, fixed attribute allocation; flags are exploratory, not human win rates","seeds":SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"confirmation":confirmed},"  "))
+ file.store_string(JSON.stringify({"method":"AI vs AI; free classes, historical Catalog.DECKS (not current new-account mage), deterministic seeds, victory XP only, fixed attribute allocation; flags are exploratory, not human win rates","seeds":SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"confirmation":confirmed,"progression":progressed},"  "))
  file.close()
- print("CAMPAIGN_SUMMARY: "+JSON.stringify({"encounters":rows.size(),"attempts":attempts,"errors":errors,"confirmation_encounters":confirmed.encounters.size(),"confirmation_attempts":confirmed.attempts,"confirmation_errors":confirmed.errors}))
- quit(0 if errors==0 and attempts==Campaign.TOTAL*2*SEEDS.size() and confirmed.errors==0 and confirmed.attempts==confirmed.encounters.size()*2*VARIANTS.size()*CONFIRM_SEEDS.size() else 1)
+ print("CAMPAIGN_SUMMARY: "+JSON.stringify({"encounters":rows.size(),"attempts":attempts,"errors":errors,"confirmation_encounters":confirmed.encounters.size(),"confirmation_attempts":confirmed.attempts,"confirmation_errors":confirmed.errors,"progression_attempts":progressed.attempts,"progression_errors":progressed.errors,"progression_totals":progressed.totals}))
+ quit(0 if errors==0 and attempts==Campaign.TOTAL*2*SEEDS.size() and confirmed.errors==0 and confirmed.attempts==confirmed.encounters.size()*2*VARIANTS.size()*CONFIRM_SEEDS.size() and progressed.errors==0 and progressed.attempts==Campaign.TOTAL*4*PROGRESSION_SEEDS.size() else 1)
