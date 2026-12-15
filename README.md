@@ -319,3 +319,7 @@ A auditoria da 0.1.05 identificou quatro falhas de altura (724 pixels de conteud
 
 ## 0.1.07 — Hub de campeoes
 O teste anterior confirmou a correcao de altura do HUD (683 px, quatro falhas de layout eliminadas), mas o teste do hub criava campeao diretamente no perfil sem reconstruir a tela; a fixture agora atualiza a interface antes de verificar os botoes. O hub ganhou seletor lateral dos dois espacos e painel dedicado ao campeao selecionado, com sprite existente, nivel, HP e energia efetivos, XP, pontos livres e validade do baralho. Campanha, evolucao, editor e treino continuam chamando os sistemas existentes. A selecao e apenas temporaria; nao altera o save nem o campeao de um duelo. Novas verificacoes de navegacao, integridade do perfil e largura. A validacao completa desta versao ainda precisa ser confirmada.
+
+
+## 0.1.08 — Energia exclusiva do duelo
+O hub nao exibe energia atual nem capacidade maxima de energia. A tela de evolucao conserva o atributo de capacidade, identificado explicitamente como limite em duelo, sem alterar sua formula. A energia atual continua iniciando em 3 EN por combatente e acumulando somente durante a partida; um novo setup descarta a reserva anterior. O motor e o formato de save permanecem inalterados. Seis novas verificacoes cobrem energia inicial, primeiro turno, acumulacao, limite, reinicio e imutabilidade dos atributos. A 0.1.07 foi aprovada com 8.555 verificacoes sem falhas e benchmarks completos. Validacao da 0.1.08 pendente.

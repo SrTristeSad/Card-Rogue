@@ -64,6 +64,7 @@ func run() -> void:
  test_balance_experiment()
  test_mage_balance_preset()
  test_reaction_cadence()
+ test_energy_lifetime()
  await test_mage_balance_ui()
  await test_attribute_ui()
  await test_campaign_flow()
@@ -134,6 +135,22 @@ func run() -> void:
  check(finished==20,"vinte duelos IA contra IA terminam")
  print("CARD_ROGUE_DUEL: %d checks, %d failures" % [checks,failures])
  quit(0 if failures==0 else 1)
+
+# A capacidade e um atributo; a energia atual existe apenas no motor do duelo.
+func test_energy_lifetime() -> void:
+ var game = DuelEngine.new()
+ var attrs: Dictionary = {"energy":6}
+ var setup_ok: bool = game.setup(Catalog.DECKS.warrior,Catalog.DECKS.mage,17,72,62,attrs)
+ check(setup_ok and game.sides[0].energy==DuelEngine.ENERGY_GAIN and game.sides[0].cap==DuelEngine.ENERGY_LIMIT+2,"capacidade nao altera energia inicial")
+ check(game.end_turn(0) and game.sides[1].energy==DuelEngine.ENERGY_GAIN,"primeiro turno rival nao duplica energia inicial")
+ check(game.end_turn(1) and game.sides[0].energy==2*DuelEngine.ENERGY_GAIN,"energia acumula durante duelo")
+ for i in range(3):
+  game.end_turn(0)
+  game.end_turn(1)
+ check(game.sides[0].energy==game.sides[0].cap,"energia respeita capacidade")
+ game.winner = 0
+ check(game.setup(Catalog.DECKS.warrior,Catalog.DECKS.mage,18,72,62,attrs) and game.sides[0].energy==DuelEngine.ENERGY_GAIN and game.sides[1].energy==DuelEngine.ENERGY_GAIN,"novo duelo descarta energia acumulada")
+ check(attrs=={"energy":6},"motor nao modifica atributo persistente")
 
 func test_champions() -> void:
  var profile = Champions.new()
@@ -1095,7 +1112,7 @@ func test_campaign_flow() -> void:
  var hub_hash: String = FileAccess.get_sha256(lab.profile.path)
  check(lab.root.find_child("HubRoster",true,false) is HBoxContainer and lab.root.find_child("HubSlot1",true,false) is Button,"dois espacos acessiveis no hub")
  var hub_resources: Node = lab.root.find_child("HubChampionResources",true,false)
- check(hub_resources is Label and hub_resources.text.contains("%d HP" % Champions.BASE_HP.warrior),"hub mostra atributos reais")
+ check(hub_resources is Label and hub_resources.text==("%d HP máximos" % Champions.BASE_HP.warrior),"hub mostra somente vida maxima sem energia do duelo")
  lab.switch_hub_slot(1)
  check(lab.hub_slot==1 and lab.root.find_child("HubCreate1",true,false) is Button and not is_instance_valid(lab.root.find_child("HubCampaign0",true,false)),"espaco vazio tem criacao sem iniciar campanha")
  lab.switch_hub_slot(0)

@@ -358,7 +358,7 @@ func add_hub_roster(completed: int) -> void:
  hero_name.modulate = Color("e4c17b")
  line(info,CLASS_HINTS[id],17)
  var stats: Dictionary = Champions.bonuses(entry.attributes)
- var resources: Label = inline_line(info,"%d HP máximos | %d EN máximos" % [int(Champions.BASE_HP[id])+int(stats.hp),DuelEngine.ENERGY_LIMIT+int(stats.capacity)],18,true)
+ var resources: Label = inline_line(info,"%d HP máximos" % (int(Champions.BASE_HP[id])+int(stats.hp)),18,true)
  resources.name = "HubChampionResources"
  resources.modulate = Color("a7e3d3")
  var progress: Dictionary = DuelResult.level_progress(int(entry.xp))
@@ -485,7 +485,8 @@ func show_attributes(slot: int) -> void:
  var overview: VBoxContainer = menu_panel(root,Color("82b9ae"))
  overview.name = "AttributeOverview"
  var stats: Dictionary = Champions.bonuses(entry.attributes)
- line(overview,"%d HP máximos | %d EN de capacidade | %d%% crítico" % [int(Champions.BASE_HP[hero])+int(stats.hp),DuelEngine.ENERGY_LIMIT+int(stats.capacity),stats.critical],22).modulate = Color("a7e3d3")
+ line(overview,"%d HP máximos | Capacidade em duelo: %d EN | %d%% crítico" % [int(Champions.BASE_HP[hero])+int(stats.hp),DuelEngine.ENERGY_LIMIT+int(stats.capacity),stats.critical],22).modulate = Color("a7e3d3")
+ line(overview,"A energia começa em 3 EN em cada duelo e acumula apenas durante a partida.",15).modulate = Color("aab8c9")
  line(overview,"Dano físico +%d | Mágico +%d | Fusão ofensiva +%d" % [stats.physical,stats.magic,stats.combo],17)
  line(overview,"Bloqueio +%d | Cura direta +%d | Contra-ataque +%d | Esquiva +%d turno(s)" % [stats.shield,stats.heal,stats.counter,stats.dodge_duration],17)
  line(root,"Simule cada investimento antes de confirmar. A distribuição continua permanente; a simulação não gasta pontos.",17)
