@@ -47,7 +47,7 @@ static func choose_plan(view: Dictionary,style: String = "balanced") -> Dictiona
 
 static func candidate_partners(hand: Array,index: int,energy: int) -> Array:
  var options: Array = []
- if hand[index]==Catalog.FUSION_SEAL:
+ if Catalog.is_fusion_activator(str(hand[index])):
   return options
  if Catalog.DATA[hand[index]].type!="combo":
   options.append(-1)
@@ -94,7 +94,7 @@ static func remaining_hand(hand: Array,index: int,partner: int) -> Array:
   remaining.remove_at(maxi(index,partner))
   remaining.remove_at(mini(index,partner))
   if Catalog.requires_fusion_seal(str(hand[index]),str(hand[partner])):
-   remaining.erase(Catalog.FUSION_SEAL)
+   remaining.erase(Catalog.fusion_activator_id(str(hand[index]),str(hand[partner])))
  else:
   remaining.remove_at(index)
  return remaining
@@ -178,10 +178,10 @@ static func search(hand: Array,energy: int,attacked: bool,field: Array,own: Dict
    if (reaction and field.size()>=DuelEngine.REACTION_LIMIT) or (Catalog.is_offensive(card) and attacked) or (is_action and not action_legal(card,own,enemy,hand.size())):
     continue
    var remaining: Array = remaining_hand(hand,i,int(partner))
-   var score: float = reaction_score(card,id,field,own,enemy) if reaction else (action_score(card,own,enemy,hand,attacked,3 if card.get("activation","")==Catalog.FUSION_SEAL else (2 if partner>=0 else 1)) if is_action else attack_score(card,own,enemy))
+   var score: float = reaction_score(card,id,field,own,enemy) if reaction else (action_score(card,own,enemy,hand,attacked,3 if not str(card.get("activation","")).is_empty() else (2 if partner>=0 else 1)) if is_action else attack_score(card,own,enemy))
    # A fusao gasta uma segunda carta fisica. Nao e automaticamente melhor.
    if partner>=0:
-    score -= 2.2 if card.get("activation","")==Catalog.FUSION_SEAL else 1.1
+    score -= 2.2 if not str(card.get("activation","")).is_empty() else 1.1
    if score<=0.0:
     continue
    var next_field: Array = field.duplicate()

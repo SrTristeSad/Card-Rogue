@@ -98,12 +98,12 @@ static func make_stage(first: String,second: String,first_texture: Texture2D,sec
  var tint: Color = style.color
  rectangle(stage,Rect2(-195,-71,390,142),Color(0.055,0.075,0.11,0.96))
  outline(stage,PackedVector2Array([Vector2(-195,-71),Vector2(195,-71),Vector2(195,71),Vector2(-195,71),Vector2(-195,-71)]),Color(tint.r,tint.g,tint.b,0.8),1.5)
- caption(stage,"Title",("VOCE" if side==0 else "INIMIGO")+(" | SELO DE FUSÃO" if card.get("activation","")==Catalog.FUSION_SEAL else " | FUSAO "+Catalog.fusion_kind(card)),Vector2(-190,-70),380,15,tint)
+ caption(stage,"Title",("VOCE" if side==0 else "INIMIGO")+(" | "+str(card.name).to_upper() if not str(card.get("activation","")).is_empty() else " | FUSAO "+Catalog.fusion_kind(card)),Vector2(-190,-70),380,15,tint)
  ingredient(stage,"BaseCard",first_texture,Vector2(-93,-4),tint)
  ingredient(stage,"MaterialCard",second_texture,Vector2(93,-4),tint)
- if card.get("activation","")==Catalog.FUSION_SEAL:
-  ingredient(stage,"ActivationCard",load("res://assets/duel/card_symbols/combo.svg") as Texture2D,Vector2(0,-4),Color("78c9f4"))
- caption(stage,"Ingredients",str(Catalog.DATA[first].name)+" + "+str(Catalog.DATA[second].name),Vector2(-190,40),380,13,Color("dbe0e9"))
+ if not str(card.get("activation","")).is_empty():
+  ingredient(stage,"ActivationCard",load("res://assets/cards/portrait_combo.png") as Texture2D,Vector2(0,-4),Color("78c9f4"))
+ caption(stage,"Ingredients",(str(card.name)+" + " if not str(card.get("activation","")).is_empty() else "")+str(Catalog.DATA[first].name)+" + "+str(Catalog.DATA[second].name),Vector2(-190,40),380,13,Color("dbe0e9"))
  var glyph = Node2D.new()
  glyph.name = "ResultGlyph"
  glyph.position = Vector2(0,-7)

@@ -29,12 +29,17 @@ static func relations(id: String,deck: Array) -> Array:
    continue
   seen[other] = true
   var combined: Dictionary = pair(id,str(other))
-  if not combined.is_empty() and (combined.get("activation","")!=Catalog.FUSION_SEAL or Catalog.FUSION_SEAL in deck):
+  if not combined.is_empty() and (str(combined.get("activation","")).is_empty() or str(combined.activation) in deck):
    result.append({"other":str(other),"card":combined})
  return result
 
 static func orphan(id: String,deck: Array) -> bool:
- if not Catalog.DATA.has(id) or Catalog.DATA[id].type!="combo":
+ if not Catalog.DATA.has(id):
+  return false
+ if Catalog.is_fusion_activator(id):
+  var materials: Array = Catalog.DATA[id].fusion_materials
+  return not (materials[0] in deck and materials[1] in deck)
+ if Catalog.DATA[id].type!="combo":
   return false
  for other in deck:
   if str(other)!=id and Catalog.can_fuse(id,str(other)):
@@ -72,7 +77,7 @@ static func matches(id: String,filter: String,deck: Array,collection: Dictionary
   return false
  var card: Dictionary = Catalog.DATA[id]
  match filter:
-  "combo": return card.type=="combo" or id==Catalog.FUSION_SEAL
+  "combo": return card.type=="combo" or Catalog.is_fusion_activator(id)
   "synergy": return not relations(id,deck).is_empty()
   "cheap": return int(card.cost)<=1
   "expensive": return int(card.cost)>=4
@@ -90,23 +95,10 @@ static func opening(deck: Array,energy: int = DuelEngine.ENERGY_GAIN,hand_size: 
  for id in deck:
   if not Catalog.DATA.has(id):
    return result
- var all_pairs: Array[int] = []
- var paid_pairs: Array[int] = []
- var attack_pairs: Array[int] = []
- var extra_pairs: Array[int] = []
- var extra_paid: Array[int] = []
- var extra_attacks: Array[int] = []
- var seal_mask: int = 0
+ var combos: Array = []
  var simple: int = 0
  for i in range(n):
-  all_pairs.append(0)
-  paid_pairs.append(0)
-  attack_pairs.append(0)
-  extra_pairs.append(0)
-  extra_paid.append(0)
-  extra_attacks.append(0)
-  if deck[i]==Catalog.FUSION_SEAL:
-   seal_mask |= 1<<i
+  combos.append([])
   var card: Dictionary = Catalog.DATA[deck[i]]
   if card.type=="attack" and int(card.cost)<=energy:
    simple |= 1<<i
@@ -115,47 +107,39 @@ static func opening(deck: Array,energy: int = DuelEngine.ENERGY_GAIN,hand_size: 
    var card: Dictionary = pair(str(deck[i]),str(deck[j]))
    if card.is_empty():
     continue
-   if card.get("activation","")==Catalog.FUSION_SEAL:
-    extra_pairs[j] |= 1<<i
-    if int(card.cost)<=energy:
-     extra_paid[j] |= 1<<i
-     if Catalog.is_offensive(card):
-      extra_attacks[j] |= 1<<i
+   var flags: int = 2
+   if int(card.cost)<=energy:
+    flags |= 4
+    if Catalog.is_offensive(card):
+     flags |= 1
+   var activation: String = str(card.get("activation",""))
+   if activation.is_empty():
+    combos[j].append({"mask":1<<i,"flags":flags})
    else:
-    all_pairs[j] |= 1<<i
-    if int(card.cost)<=energy:
-     paid_pairs[j] |= 1<<i
-     if Catalog.is_offensive(card):
-      attack_pairs[j] |= 1<<i
- enumerate_hands(n,hand_size,0,0,0,simple,all_pairs,paid_pairs,attack_pairs,extra_pairs,extra_paid,extra_attacks,seal_mask,result)
+    for k in range(n):
+     if k!=i and k!=j and deck[k]==activation:
+      var last: int = maxi(j,k)
+      var mask: int = ((1<<i)|(1<<j)|(1<<k))&~(1<<last)
+      combos[last].append({"mask":mask,"flags":flags})
+ enumerate_hands(n,hand_size,0,0,0,simple,combos,result)
  return result
 
-static func enumerate_hands(n: int,left: int,start: int,mask: int,flags: int,simple: int,all_pairs: Array[int],paid_pairs: Array[int],attack_pairs: Array[int],extra_pairs: Array[int],extra_paid: Array[int],extra_attacks: Array[int],seal_mask: int,result: Dictionary) -> void:
+static func enumerate_hands(n: int,left: int,start: int,mask: int,flags: int,simple: int,combos: Array,result: Dictionary) -> void:
  if left==0:
-  var active_flags: int = flags
-  if (mask&seal_mask)!=0:
-   active_flags |= flags>>3
   result.hands += 1
-  result.attack += int((active_flags&1)!=0)
-  result.pair += int((active_flags&2)!=0)
-  result.affordable += int((active_flags&4)!=0)
+  result.attack += int((flags&1)!=0)
+  result.pair += int((flags&2)!=0)
+  result.affordable += int((flags&4)!=0)
   return
  for i in range(start,n-left+1):
   var next: int = flags
   var bit: int = 1<<i
-  if (simple&bit)!=0 or (attack_pairs[i]&mask)!=0:
+  if (simple&bit)!=0:
    next |= 1
-  if (all_pairs[i]&mask)!=0:
-   next |= 2
-  if (paid_pairs[i]&mask)!=0:
-   next |= 4
-  if (extra_attacks[i]&mask)!=0:
-   next |= 8
-  if (extra_pairs[i]&mask)!=0:
-   next |= 16
-  if (extra_paid[i]&mask)!=0:
-   next |= 32
-  enumerate_hands(n,left-1,i+1,mask|bit,next,simple,all_pairs,paid_pairs,attack_pairs,extra_pairs,extra_paid,extra_attacks,seal_mask,result)
+  for recipe in combos[i]:
+   if (mask&int(recipe.mask))==int(recipe.mask):
+    next |= int(recipe.flags)
+  enumerate_hands(n,left-1,i+1,mask|bit,next,simple,combos,result)
 
 static func percentage(count: int,hands: int) -> float:
  return 100.0*float(count)/maxi(1,hands)

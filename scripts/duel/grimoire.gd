@@ -58,7 +58,7 @@ static func compatible_classes(recipe: Dictionary) -> Array[String]:
  return result
 
 static func materials_owned(recipe: Dictionary,collection: Dictionary) -> bool:
- return int(collection.get(recipe.first,0))>0 and int(collection.get(recipe.second,0))>0 and (not Catalog.requires_fusion_seal(str(recipe.first),str(recipe.second)) or int(collection.get(Catalog.FUSION_SEAL,0))>0)
+ return int(collection.get(recipe.first,0))>0 and int(collection.get(recipe.second,0))>0 and (not Catalog.requires_fusion_seal(str(recipe.first),str(recipe.second)) or int(collection.get(Catalog.fusion_activator_id(str(recipe.first),str(recipe.second)),0))>0)
 
 static func recipe_matches(recipe: Dictionary,filters: Dictionary,collection: Dictionary) -> bool:
  var kind: String = str(filters.get("type","all"))
@@ -87,7 +87,7 @@ static func recipes(all: Array,filters: Dictionary,collection: Dictionary) -> Ar
 static func related(id: String,all: Array) -> Array:
  var result: Array = []
  for recipe in all:
-  if recipe.first==id or recipe.second==id or (id==Catalog.FUSION_SEAL and Catalog.requires_fusion_seal(str(recipe.first),str(recipe.second))):
+  if recipe.first==id or recipe.second==id or id==Catalog.fusion_activator_id(str(recipe.first),str(recipe.second)):
    result.append(recipe)
  return result
 

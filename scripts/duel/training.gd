@@ -36,15 +36,15 @@ static func prepare(game,recipe: Dictionary) -> bool:
  remaining.append_array(pile)
  if not remaining.has(first) or not remaining.has(second):
   return false
- var requires_seal: bool = Catalog.requires_fusion_seal(first,second)
- if requires_seal and not remaining.has(Catalog.FUSION_SEAL):
+ var activation: String = Catalog.fusion_activator_id(first,second)
+ if not activation.is_empty() and not remaining.has(activation):
   return false
  remaining.erase(first)
  remaining.erase(second)
  var new_hand: Array = [first,second]
- if requires_seal:
-  remaining.erase(Catalog.FUSION_SEAL)
-  new_hand.append(Catalog.FUSION_SEAL)
+ if not activation.is_empty():
+  remaining.erase(activation)
+  new_hand.append(activation)
  while new_hand.size()<DuelEngine.INITIAL_HAND and not remaining.is_empty():
   new_hand.append(remaining.pop_front())
  remaining.reverse()

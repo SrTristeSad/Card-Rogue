@@ -82,7 +82,7 @@ func hand_reason(side: int,index: int) -> String:
 
 func card_reason(side: int,card: Dictionary) -> String:
  if card.get("fusion_activator",false):
-  return "Ative o Selo de Fusão e selecione dois materiais"
+  return "Ative esta carta de fusão com seus dois materiais específicos"
  var s: Dictionary = sides[side]
  if int(card.cost)>int(s.energy):
   return "Energia insuficiente"
@@ -130,7 +130,7 @@ func fusion_reason(side: int,index: int,partner: int,activation: int = -1) -> St
   return "Selecione outra carta compatível da mão"
  if Catalog.requires_fusion_seal(str(state.hand[index]),str(state.hand[partner])):
   if Catalog.activation_index(state.hand,index,partner,activation)<0:
-   return "Selo de Fusão obrigatório na mão"
+   return "Carta iniciadora obrigatória: "+str(Catalog.DATA[Catalog.fusion_activator_id(str(state.hand[index]),str(state.hand[partner]))].name)
  elif activation!=-1:
   return "Esta abertura já inicia o combo"
  var result: Dictionary = fusion_card(side,index,partner)
@@ -168,7 +168,7 @@ func play(side: int,index: int,partner: int = -1,activation: int = -1) -> bool:
   if Catalog.requires_fusion_seal(id,material):
    consumed.append(Catalog.activation_index(s.hand,index,partner,activation))
    # O iniciador e consumido de imediato; materiais de armadilhas ficam ocultos no campo.
-   s.discard.append(Catalog.FUSION_SEAL)
+   s.discard.append(str(card.activation))
   consumed.sort()
   consumed.reverse()
   for position in consumed:

@@ -15,7 +15,7 @@ const DATA = {
  "level_25":{"name":"Mestre","metric":"peak_level","target":25,"gold":1000},
  "all_classes":{"name":"Cinco caminhos","metric":"classes","target":5,"gold":500}
 }
-const METRICS = {"wins":"Vitorias registradas","tower_wins":"Vitorias em encontros de torre","towers":"Torres concluidas","challenges":"Desafios concluidos","cards":"Cartas diferentes na coleção (exceto Selo de Fusão)","peak_level":"Maior nivel alcancado","classes":"Classes desbloqueadas"}
+const METRICS = {"wins":"Vitorias registradas","tower_wins":"Vitorias em encontros de torre","towers":"Torres concluidas","challenges":"Desafios concluidos","cards":"Cartas diferentes na coleção (exceto iniciadores gratuitos)","peak_level":"Maior nivel alcancado","classes":"Classes desbloqueadas"}
 const COUNTER_LIMIT = 1000000000
 
 static func empty_stats() -> Dictionary:
@@ -41,7 +41,11 @@ static func progress(profile: Dictionary,id: String) -> int:
  match metric:
   "towers": return int(profile.tower_cleared)
   "challenges": return profile.challenges.size()
-  "cards": return profile.collection.size()-int(profile.collection.has(Catalog.FUSION_SEAL))
+  "cards":
+   var count: int = profile.collection.size()
+   for id in Catalog.STARTER_ACTIVATORS:
+    count -= int(profile.collection.has(id))
+   return count
   "classes": return profile.unlocked.size()
  return int(profile.stats.get(metric,0))
 

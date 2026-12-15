@@ -25,7 +25,7 @@ static func category(card: Dictionary) -> String:
  return str({"attack":"ATAQUE","combo":"COMBO","action":"ACAO","reaction":"ARMADILHA"}.get(card.type,"CARTA"))
 
 static func symbol_key(id: String,card: Dictionary) -> String:
- if id==Catalog.FUSION_SEAL:
+ if Catalog.is_fusion_activator(id):
   return "combo"
  if id=="flame_enchantment":
   return "fire"

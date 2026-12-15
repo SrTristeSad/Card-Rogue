@@ -724,7 +724,7 @@ func show_training_setup() -> void:
  body.add_child(exercise)
  if training_recipe_index>0:
   var recipe: Dictionary = choices[training_recipe_index-1]
-  line(body,("Selo de Fusão + " if recipe.card.get("activation","")==Catalog.FUSION_SEAL else "")+"%s + %s" % [Catalog.DATA[recipe.first].name,Catalog.DATA[recipe.second].name],18).modulate = Color("f0d39b")
+  line(body,("Selo de Fusão + " if recipe.not str(card.get("activation","")).is_empty() else "")+"%s + %s" % [Catalog.DATA[recipe.first].name,Catalog.DATA[recipe.second].name],18).modulate = Color("f0d39b")
   line(body,Catalog.describe(recipe.card),17)
   line(body,"Os materiais entram na mao inicial, usando as copias do proprio baralho. Energia ajustada ao custo; acoes de cura comecam com ate 12 HP perdidos. Outras cartas e regras permanecem normais.",16)
  else:
@@ -1092,19 +1092,24 @@ func render() -> void:
  hand_summary = inline_line(hand_header,"MÃO %d/7 | %s" % [own.hand.size(),pair_label],16,true)
  hand_summary.name = "HandSummary"
  hand_summary.modulate = Color("f0d39b") if available>0 else Color("b3bacb")
- hand_summary.tooltip_text = "Combos com abertura própria ou receitas com Selo de Fusão e dois materiais."
+ hand_summary.tooltip_text = "Combos com abertura própria ou fusões com iniciador específico e dois materiais."
  var turn_budget: String = "Ataque: "+("gasto" if own.attacked else "livre")+" | Ação: "+("gasta" if own.action_used else "livre")
  var attack_label: Label = inline_line(hand_header,turn_budget if game.active==0 else "Aguarde seu turno",14)
  attack_label.name = "TurnBudget"
  attack_label.modulate = Color("a0a8b8") if game.active!=0 or (own.attacked and own.action_used) else Color("f0d39b")
- var seal_index: int = own.hand.find(Catalog.FUSION_SEAL)
- var seal_shortcut: Button = action(hand_header,"FUSÃO",show_card_preview.bind(seal_index,Catalog.FUSION_SEAL),playback_busy or not seal_has_recipe(seal_index,true))
+ var seal_index: int = -1
+ for i in range(own.hand.size()):
+  if Catalog.is_fusion_activator(str(own.hand[i])) and seal_has_recipe(i,true):
+   seal_index = i
+   break
+ var seal_id: String = str(own.hand[seal_index]) if seal_index>=0 else ""
+ var seal_shortcut: Button = action(hand_header,"FUSÃO",show_card_preview.bind(seal_index,seal_id),playback_busy or seal_index<0)
  seal_shortcut.name = "FusionShortcut"
  seal_shortcut.custom_minimum_size = Vector2(100,28)
  seal_shortcut.size_flags_horizontal = Control.SIZE_SHRINK_END
  seal_shortcut.add_theme_font_size_override("font_size",14)
  seal_shortcut.add_theme_stylebox_override("normal",card_style(Color("284968"),Color("78c9f4")))
- seal_shortcut.tooltip_text = "Ativar Selo de Fusão (obrigatório para combinar duas cartas comuns)."
+ seal_shortcut.tooltip_text = "Ativar uma carta de fusão específica que esteja na mão."
  var back_card: Button = action(hand_header,"<",scroll_hand.bind(-1))
  back_card.custom_minimum_size = Vector2(36,28)
  back_card.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -1592,11 +1597,12 @@ func card_icon_path(id: String) -> String:
  var path: String = "res://assets/duel/icons/"+id+".png"
  if ResourceLoader.exists(path):
   return path
- var symbol: String = CardVisual.symbol_path(id,c)
- if ResourceLoader.exists(symbol):
-  return symbol
- var key: String = c.effect if c.type=="reaction" or c.type=="action" else c.type
- return "res://assets/cards/"+str(PORTRAITS[key])+".png"
+ # Prioriza as imagens originais do pacote de cartas, não os símbolos desenhados.
+ var key: String = "combo" if Catalog.is_fusion_activator(id) else (str(c.effect) if c.type=="reaction" or c.type=="action" else str(c.type))
+ var original: String = "res://assets/cards/"+str(PORTRAITS.get(key,"portrait_strike"))+".png"
+ if ResourceLoader.exists(original):
+  return original
+ return CardVisual.symbol_path(id,c)
 
 func add_card_art(parent: Node,id: String,height_value: int) -> void:
  var path: String = card_icon_path(id)
@@ -1627,7 +1633,7 @@ func compact_effect(id: String) -> String:
 func add_hand_card(parent: Node,index: int,id: String) -> void:
  var c: Dictionary = game.effective_card(0,id)
  var why: String = game.invalid_reason(0,index)
- var can_fuse: bool = seal_has_recipe(index,true) if id==Catalog.FUSION_SEAL else (c.type=="combo" and not game.fusion_partners(0,index).is_empty())
+ var can_fuse: bool = seal_has_recipe(index,true) if Catalog.is_fusion_activator(id) else (c.type=="combo" and not game.fusion_partners(0,index).is_empty())
  var tile = Button.new()
  tile.custom_minimum_size = HAND_CARD_SIZE
  tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -1737,7 +1743,7 @@ func show_card_preview(index: int,id: String) -> void:
  content.add_child(headline)
  add_icon(headline,id,48)
  inline_line(headline,CardVisual.primary(c)+" | "+CardVisual.secondary(c),16,true).modulate = card_type_color(c)
- if id==Catalog.FUSION_SEAL:
+ if Catalog.is_fusion_activator(id):
   add_seal_preview(content,shell,index)
   return
  if c.type=="reaction":
@@ -1771,7 +1777,7 @@ func show_card_preview(index: int,id: String) -> void:
  line(content,description(id),17)
  var recipe_text: String = Catalog.extra_recipe_text(id)
  if not recipe_text.is_empty():
-  line(content,"Receitas com Selo de Fusão: "+recipe_text,15).modulate = Color("cbbd99")
+  line(content,"Receitas com iniciador específico: "+recipe_text,15).modulate = Color("cbbd99")
  var why: String = game.invalid_reason(0,index)
  if not why.is_empty():
   line(content,why,18)
@@ -1863,11 +1869,11 @@ func seal_pairs(activation: int) -> Array:
  if game.sides.size()!=2:
   return pairs
  var hand: Array = game.sides[0].hand
- if activation<0 or activation>=hand.size() or hand[activation]!=Catalog.FUSION_SEAL:
+ if activation<0 or activation>=hand.size() or not Catalog.is_fusion_activator(str(hand[activation])):
   return pairs
  for first in range(hand.size()):
   for second in range(first+1,hand.size()):
-   if first!=activation and second!=activation and Catalog.requires_fusion_seal(str(hand[first]),str(hand[second])):
+   if first!=activation and second!=activation and Catalog.fusion_activator_id(str(hand[first]),str(hand[second]))==str(hand[activation]):
     pairs.append({"first":first,"second":second})
  return pairs
 
@@ -1878,11 +1884,13 @@ func seal_has_recipe(activation: int,legal_only: bool = false) -> bool:
  return false
 
 func add_seal_preview(content: Node,shell: Node,activation: int) -> void:
- line(content,"1 | SELO DE FUSÃO — escolha dois materiais compatíveis da mão.",18).modulate = Color("78c9f4")
- line(content,"A confirmação consome as três cartas. O Selo custa 0 EN; a jogada paga o custo dos materiais.",16)
+ var activation_id: String = str(game.sides[0].hand[activation])
+ var activation_card: Dictionary = Catalog.DATA[activation_id]
+ line(content,"1 | "+str(activation_card.name).to_upper(),18).modulate = Color("78c9f4")
+ line(content,Catalog.describe(activation_card),16)
  var pairs: Array = seal_pairs(activation)
  if pairs.is_empty():
-  line(content,"Nenhum par de materiais compatível na mão. O Selo não pode ser usado sozinho.",18)
+  line(content,"Faltam os dois materiais específicos desta fusão. A carta não pode ser usada sozinha.",18)
  for pair in pairs:
   var first: int = int(pair.first)
   var second: int = int(pair.second)
@@ -1907,8 +1915,8 @@ func add_seal_preview(content: Node,shell: Node,activation: int) -> void:
  preview.add_theme_constant_override("separation",6)
  shell.add_child(preview)
  var starter: VBoxContainer = fusion_preview_column(preview,"1 | ATIVAÇÃO")
- add_card_art(starter,Catalog.FUSION_SEAL,32)
- inline_line(starter,"Selo de Fusão",14,true)
+ add_card_art(starter,activation_id,32)
+ inline_line(starter,str(activation_card.name),14,true)
  var material_a: VBoxContainer = fusion_preview_column(preview,"2 | MATERIAL A")
  seal_first_label = inline_line(material_a,"Selecione",14,true)
  var material_b: VBoxContainer = fusion_preview_column(preview,"3 | MATERIAL B")
@@ -1926,7 +1934,7 @@ func add_seal_preview(content: Node,shell: Node,activation: int) -> void:
  action(buttons,"Cancelar",close_preview).custom_minimum_size.y = 56
 
 func select_seal_recipe(first: int,second: int) -> void:
- if not is_instance_valid(card_preview) or preview_id!=Catalog.FUSION_SEAL or not is_instance_valid(fusion_confirm):
+ if not is_instance_valid(card_preview) or not Catalog.is_fusion_activator(preview_id) or not is_instance_valid(fusion_confirm):
   return
  if not game.fusion_reason(0,first,second,preview_index).is_empty():
   return
@@ -1947,11 +1955,11 @@ func select_seal_recipe(first: int,second: int) -> void:
  fusion_result_label.tooltip_text = Catalog.describe(card)
  fusion_cost_label.text = "%d EN | Restam %d" % [card.cost,int(game.sides[0].energy)-int(card.cost)]
  fusion_summary.text = Catalog.describe(card)+" | "+Catalog.fusion_rule(card)
- fusion_confirm.text = "Ativar Selo e fundir | %d EN" % int(card.cost)
+ fusion_confirm.text = "Executar fusão | %d EN" % int(card.cost)
  fusion_confirm.disabled = false
 
 func confirm_seal_fusion() -> void:
- if screen_mode!="combat" or playback_busy or not is_instance_valid(card_preview) or preview_id!=Catalog.FUSION_SEAL:
+ if screen_mode!="combat" or playback_busy or not is_instance_valid(card_preview) or not Catalog.is_fusion_activator(preview_id):
   return
  var activation: int = preview_index
  var first: int = seal_first
@@ -1959,7 +1967,7 @@ func confirm_seal_fusion() -> void:
  if not game.fusion_reason(0,first,second,activation).is_empty():
   return
  var hand: Array = game.sides[0].hand
- if hand[activation]!=Catalog.FUSION_SEAL or str(hand[first])!=seal_first_id or str(hand[second])!=seal_second_id or not Catalog.requires_fusion_seal(str(hand[first]),str(hand[second])):
+ if str(hand[activation])!=preview_id or str(hand[first])!=seal_first_id or str(hand[second])!=seal_second_id or not Catalog.requires_fusion_seal(str(hand[first]),str(hand[second])):
   return
  close_preview()
  play_card(first,second,activation)
@@ -1967,7 +1975,7 @@ func confirm_seal_fusion() -> void:
 func confirm_preview(index: int,id: String,mode: int = -1) -> void:
  if screen_mode!="combat" or not is_instance_valid(card_preview) or preview_index!=index or preview_id!=id or playback_busy or index<0 or index>=game.sides[0].hand.size() or game.sides[0].hand[index]!=id:
   return
- if id==Catalog.FUSION_SEAL:
+ if Catalog.is_fusion_activator(id):
   return
  var partner: int = preview_partner
  var fused: bool = Catalog.DATA[id].type=="combo" or mode==1 or (mode==-1 and partner>=0)
@@ -2597,8 +2605,8 @@ func add_grimoire_recipe(parent: Node,recipe: Dictionary) -> void:
  var materials = HBoxContainer.new()
  body.add_child(materials)
  var ingredients: Array = [recipe.first,recipe.second]
- if card.get("activation","")==Catalog.FUSION_SEAL:
-  ingredients.push_front(Catalog.FUSION_SEAL)
+ if not str(card.get("activation","")).is_empty():
+  ingredients.push_front(str(card.activation))
  for id in ingredients:
   add_icon(materials,str(id),34)
   var button: Button = action(materials,str(Catalog.DATA[id].name)+" (%d)" % int(profile.data.collection.get(id,0)),show_grimoire_card.bind(str(id)))
@@ -2871,10 +2879,9 @@ func show_deck_editor() -> void:
  clear()
  screen_mode = "deck_editor"
  line(root,"BARALHO | "+str(Champions.CLASS_NAMES[entry["class"]]),30)
- if int(profile.data.collection.get(Catalog.FUSION_SEAL,0))==0:
-  action(root,"Resgatar Selo de Fusão grátis",claim_fusion_seal_for_editor,not profile.readable)
- elif Catalog.FUSION_SEAL not in draft_deck:
-  line(root,"Adicione um Selo de Fusão ao baralho para usar receitas de dois materiais comuns.",16).modulate = Color("78c9f4")
+ if Catalog.STARTER_ACTIVATORS.any(func(id): return int(profile.data.collection.get(id,0))==0):
+  action(root,"Resgatar cartas iniciadoras gratuitas",claim_fusion_seal_for_editor,not profile.readable)
+ line(root,"Cada fusão requer a própria carta iniciadora e os dois materiais indicados.",16).modulate = Color("78c9f4")
  var stats: Dictionary = DeckAnalysis.overview(draft_deck,entry.attributes)
  line(root,"%d/20 | %d ataques (min. 6) | %d acoes | %d armadilhas | Custo medio %.1f EN" % [stats.total,int(stats.attack)+int(stats.combo),stats.action,stats.reaction,stats.average],20)
  if int(stats.orphan_copies)>0:
@@ -2909,7 +2916,7 @@ func show_deck_editor() -> void:
   for entry_recipe in recipes:
    var result: Dictionary = entry_recipe.card
    var affordability: String = " | Acima da capacidade" if int(result.cost)>int(stats.cap) else (" | 3 EN iniciais" if int(result.cost)<=int(stats.initial_energy) else " | Requer acumular")
-   line(recipe_panel,("Selo de Fusão + " if result.get("activation","")==Catalog.FUSION_SEAL else "")+"%s + %s = %s | %s | %d EN%s" % [Catalog.DATA[entry_recipe.first].name,Catalog.DATA[entry_recipe.second].name,result.name,Catalog.fusion_kind(result),result.cost,affordability],16).modulate = card_type_color(result)
+   line(recipe_panel,(str(Catalog.DATA[result.activation].name)+" + " if not str(result.get("activation","")).is_empty() else "")+"%s + %s = %s | %s | %d EN%s" % [Catalog.DATA[entry_recipe.first].name,Catalog.DATA[entry_recipe.second].name,result.name,Catalog.fusion_kind(result),result.cost,affordability],16).modulate = card_type_color(result)
    line(recipe_panel,Catalog.describe(result),14)
  var split = HBoxContainer.new()
  split.add_theme_constant_override("separation",12)
@@ -3927,7 +3934,7 @@ func refresh_tutorial_hint() -> void:
  var hand: Node = hand_scroll.get_child(0)
  var recommended_index: int = int(tutorial_hint.index)
  if int(tutorial_hint.partner)>=0 and Catalog.requires_fusion_seal(str(tutorial_hint.get("id","")),str(tutorial_hint.get("material",""))):
-  recommended_index = game.sides[0].hand.find(Catalog.FUSION_SEAL)
+  recommended_index = Catalog.activation_index(game.sides[0].hand,int(tutorial_hint.index),int(tutorial_hint.partner))
  for i in range(hand.get_child_count()):
   var tile: Node = hand.get_child(i)
   if not (tile is Button) or not tile.has_meta("tutorial_style"):
@@ -4008,7 +4015,7 @@ func show_tutorial_example(hint: Dictionary) -> void:
  close_preview()
  if partner>=0 and Catalog.requires_fusion_seal(str(hint.id),str(hint.material)):
   var activation: int = Catalog.activation_index(game.sides[0].hand,index,partner)
-  show_card_preview(activation,Catalog.FUSION_SEAL)
+  show_card_preview(activation,str(game.sides[0].hand[activation]))
   select_seal_recipe(index,partner)
  else:
   show_card_preview(index,str(hint.id))

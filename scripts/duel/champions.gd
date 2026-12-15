@@ -422,10 +422,14 @@ static func gold_reward(won: bool, eligible_loss: bool) -> int:
 # Perfis existentes recebem uma copia sem custo, somente ao solicitar.
 # Nao substitui cartas nem muda a versao do save.
 func claim_fusion_seal() -> bool:
- if not readable or int(data.collection.get(Catalog.FUSION_SEAL,0))>0:
+ if not readable:
   return false
  var next: Dictionary = data.duplicate(true)
- next.collection[Catalog.FUSION_SEAL] = 1
+ for id in Catalog.STARTER_ACTIVATORS:
+  if int(next.collection.get(id,0))==0:
+   next.collection[id] = 1
+ if next.collection==data.collection:
+  return false
  return write_profile(next)
 
 func buy_card(id: String) -> bool:
