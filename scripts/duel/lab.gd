@@ -266,13 +266,12 @@ func show_selection() -> void:
  challenge_valid = false
  campaign_replay = false
  story_transition = ""
- line(root,"CARD ROGUE | CAMPANHA",32)
  var completed: int = int(profile.data.campaign_step)
- var chapter_title: String = "Historia concluida" if completed==Campaign.TOTAL else Campaign.CHAPTERS[Campaign.chapter(completed)-1]
- line(root,"%s | %d/%d duelos da historia" % [chapter_title,completed,Campaign.TOTAL],22)
+ add_campaign_hub(completed)
  var toolbar = HBoxContainer.new()
+ toolbar.name = "HubServices"
+ toolbar.add_theme_constant_override("separation",8)
  root.add_child(toolbar)
- line(toolbar,"Ouro: %d  |  Torres %d/3  |  Desafios %d/3" % [profile.data.gold,profile.data.tower_cleared,profile.data.challenges.size()],20).size_flags_horizontal = Control.SIZE_EXPAND_FILL
  action(toolbar,"Loja de cartas",show_shop,not profile.readable)
  action(toolbar,"Grimório",open_grimoire.bind("selection","all"))
  action(toolbar,"Campeoes",show_champion_shop,not profile.readable)
@@ -285,7 +284,7 @@ func show_selection() -> void:
  for slot in range(2):
   var entry: Dictionary = profile.data.slots[slot]
   var body: VBoxContainer = menu_panel(slots,Color("9e865f"))
-  line(body,"ESPACO %d" % (slot+1),18)
+  line(body,"CAMPEÃO %d" % (slot+1),18).modulate = Color("d5b575")
   if entry.is_empty():
    line(body,"Campeao vazio",28)
    line(body,"Crie um personagem para desenvolver sua propria estrategia.",20)
@@ -308,21 +307,73 @@ func show_selection() -> void:
     line(body,"Baralho antigo: abra Baralho e escolha Baralho inicial atualizado.",16)
    var row = HBoxContainer.new()
    body.add_child(row)
-   action(row,"Rejogar campanha" if completed==Campaign.TOTAL else "Continuar historia" if completed>0 else "Iniciar campanha",start_campaign.bind(slot),not profile.readable)
+   var campaign_button: Button = action(row,"Rejogar campanha" if completed==Campaign.TOTAL else "Continuar história" if completed>0 else "Iniciar campanha",start_campaign.bind(slot),not profile.readable)
+   campaign_button.name = "HubCampaign%d" % slot
+   campaign_button.add_theme_stylebox_override("normal",card_style(Color("57482d"),Color("e4c17b")))
+   campaign_button.add_theme_stylebox_override("hover",card_style(Color("6c5834"),Color("f7d99c")))
+   campaign_button.add_theme_color_override("font_color",Color("fff1d3"))
    if completed==Campaign.TOTAL and Campaign.next_challenge(profile.data.challenges)>0:
     action(row,"Desafio extra",start_challenge.bind(slot),not profile.readable)
    row = HBoxContainer.new()
    body.add_child(row)
    action(row,"Evoluir",show_attributes.bind(slot),not profile.readable)
    action(row,"Baralho",open_deck_editor.bind(slot),not profile.readable)
-   action(body,"Treinamento",open_training.bind(slot,false),not profile.readable or not Catalog.valid_deck(entry.deck,id,profile.data.collection))
-   action(body,"Apagar campeao",confirm_delete.bind(slot),not profile.readable)
+   var extras = HBoxContainer.new()
+   body.add_child(extras)
+   action(extras,"Treinamento",open_training.bind(slot,false),not profile.readable or not Catalog.valid_deck(entry.deck,id,profile.data.collection))
+   var remove: Button = action(extras,"Apagar campeão",confirm_delete.bind(slot),not profile.readable)
+   remove.add_theme_color_override("font_color",Color("c59b9b"))
+   remove.add_theme_font_size_override("font_size",15)
  var footer = HBoxContainer.new()
  root.add_child(footer)
  action(footer,"Creditos",show_asset_credits)
  action(footer,"Como jogar",show_new_guide)
  action(footer,"Configuracoes",show_new_settings)
  action(footer,"Sair",leave)
+
+# Hub apenas mostra o checkpoint confirmado. Nenhum dado narrativo futuro.
+func add_campaign_hub(completed: int) -> void:
+ var banner: VBoxContainer = menu_panel(root,Color("b69a65"))
+ banner.name = "CampaignHub"
+ var heading = HBoxContainer.new()
+ banner.add_child(heading)
+ var title: Label = inline_line(heading,"CARD ROGUE | CAMPANHA",26,true)
+ title.modulate = Color("e4c17b")
+ var gold: Label = inline_line(heading,"%d OURO" % int(profile.data.gold),19)
+ gold.name = "HubGold"
+ gold.modulate = Color("e4c17b")
+ var current = HBoxContainer.new()
+ banner.add_child(current)
+ var chapter_title: String = "História concluída" if completed>=Campaign.TOTAL else "Capítulo %d | %s" % [Campaign.chapter(completed),Campaign.CHAPTERS[Campaign.chapter(completed)-1]]
+ var chapter: Label = inline_line(current,chapter_title,19,true)
+ chapter.name = "HubChapter"
+ var track_label: Label = inline_line(current,"%d/%d duelos" % [completed,Campaign.TOTAL],17)
+ track_label.name = "HubProgressText"
+ var track = ProgressBar.new()
+ track.name = "HubProgress"
+ track.max_value = float(Campaign.TOTAL)
+ track.value = float(completed)
+ track.custom_minimum_size.y = 14
+ track.show_percentage = false
+ var track_style = StyleBoxFlat.new()
+ track_style.bg_color = Color("19212b")
+ track_style.set_corner_radius_all(4)
+ track.add_theme_stylebox_override("background",track_style)
+ var fill = StyleBoxFlat.new()
+ fill.bg_color = Color("c6a86f")
+ fill.set_corner_radius_all(4)
+ track.add_theme_stylebox_override("fill",fill)
+ banner.add_child(track)
+ var detail = HBoxContainer.new()
+ banner.add_child(detail)
+ var next_label: String = "Campanha concluída. Rejogue ou conclua os desafios extras."
+ if completed<Campaign.TOTAL:
+  var scene: Dictionary = Campaign.scene(completed)
+  next_label = "Próximo confronto: "+str(scene.get("title",""))
+ var next_info: Label = inline_line(detail,next_label,15,true)
+ next_info.name = "HubNextEncounter"
+ var counts: Label = inline_line(detail,"Torres %d/3 | Desafios %d/3" % [profile.data.tower_cleared,profile.data.challenges.size()],15)
+ counts.modulate = Color("aab8c9")
 
 func show_create(slot: int) -> void:
  clear()
@@ -3279,20 +3330,20 @@ func add_combat_hud(own: Dictionary,enemy: Dictionary) -> void:
   surface.set_border_width_all(1)
   panel.add_theme_stylebox_override("panel",surface)
   row.add_child(panel)
-  var column = VBoxContainer.new()
-  column.add_theme_constant_override("separation",2)
-  panel.add_child(column)
+  # Uma unica faixa por lado deixa a arena e os controles na altura de 720.
   var energy_row = HBoxContainer.new()
-  energy_row.add_theme_constant_override("separation",8)
-  column.add_child(energy_row)
+  energy_row.add_theme_constant_override("separation",6)
+  panel.add_child(energy_row)
   var badge: Label = inline_line(energy_row,"",15,true)
   badge.name = "EnergyText"
   badge.modulate = Color("a4dded")
-  badge.size_flags_stretch_ratio = 1.2
+  badge.custom_minimum_size.x = 112
+  badge.size_flags_stretch_ratio = 1.0
   energy_labels.append(badge)
   var meter = ProgressBar.new()
   meter.name = "EnergyMeter"
-  meter.custom_minimum_size = Vector2(70,12)
+  meter.custom_minimum_size = Vector2(64,12)
+  meter.size_flags_stretch_ratio = 0.7
   meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
   meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
   meter.show_percentage = false
@@ -3310,11 +3361,10 @@ func add_combat_hud(own: Dictionary,enemy: Dictionary) -> void:
   energy_row.add_child(meter)
   energy_bars.append(meter)
   update_energy(side,int(state.energy))
-  var info = HBoxContainer.new()
-  info.add_theme_constant_override("separation",8)
-  column.add_child(info)
   var hand_count: int = own.hand.size() if side==0 else int(enemy.hand_count)
-  var counts: Label = inline_line(info,"Mão %d | Monte %d" % [hand_count,int(state.draw_count)],13)
+  var counts: Label = inline_line(energy_row,"Mão %d | Monte %d" % [hand_count,int(state.draw_count)],13,true)
+  counts.custom_minimum_size.x = 108
+  counts.size_flags_stretch_ratio = 1.0
   counts.modulate = Color("aab8c9")
   counts.tooltip_text = "Quantidade de cartas na mão e no monte; as cartas do rival continuam ocultas."
   var labels: Array[String] = []
@@ -3322,7 +3372,9 @@ func add_combat_hud(own: Dictionary,enemy: Dictionary) -> void:
    labels.append("%s %dT" % [Catalog.STATUS_NAMES[id],state.statuses[id].remaining])
   if int(state.get("regen_ticks",0))>0:
    labels.append("Regeneração %dT" % int(state.regen_ticks))
-  var status_label: Label = inline_line(info," | ".join(labels) if not labels.is_empty() else "Sem efeitos",13,true)
+  var status_label: Label = inline_line(energy_row," | ".join(labels) if not labels.is_empty() else "Sem efeitos",13,true)
+  status_label.custom_minimum_size.x = 110
+  status_label.size_flags_stretch_ratio = 1.2
   status_label.name = "Effects"
   status_label.modulate = Color("f1c58e") if not labels.is_empty() else Color("aab8c9")
   status_label.tooltip_text = status_label.text

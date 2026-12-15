@@ -378,6 +378,8 @@ func test_lab_ui() -> void:
   if child is Control:
    print("CARD_ROGUE_LAYOUT: ",child.get_class()," min=",child.get_combined_minimum_size()," size=",child.size)
  check(minimum.y<=704,"combate cabe na altura logica de 720")
+ check(lab.root.find_child("CombatResources",true,false).get_combined_minimum_size().y<=60,"recursos em faixa unica compacta")
+ check(lab.root.find_child("EndTurn",true,false).get_global_rect().end.y<=lab.size.y,"encerrar turno visivel sem rolagem")
  check(lab.hand_scroll.get_global_rect().end.y<=lab.size.y,"mao permanece visivel")
  check(is_instance_valid(lab.root.find_child("DuelHistory",true,false)),"historico acessivel no combate")
  for label in lab.arena_hp_texts+lab.energy_labels+lab.status_labels:
@@ -1084,6 +1086,10 @@ func test_campaign_flow() -> void:
  check(lab.profile.record_duel(0,identity,"skip",true,false,1,1,false,1)==-1,"nao pula duelo da campanha")
  lab.start_challenge(0)
  check(lab.screen_mode=="selection","desafio apenas apos historia")
+ var hub_progress: Node = lab.root.find_child("HubProgress",true,false)
+ check(hub_progress is ProgressBar and hub_progress.value==0 and hub_progress.max_value==Campaign.TOTAL,"hub mostra checkpoint confirmado")
+ check(lab.root.find_child("HubNextEncounter",true,false).text.contains(str(Campaign.scene(0).title)),"hub indica somente proximo confronto")
+ check(lab.root.find_child("HubCampaign0",true,false) is Button and lab.root.find_child("HubServices",true,false) is HBoxContainer,"hub organiza campanha e servicos")
  lab.start_campaign(0)
  check(lab.screen_mode=="story" and lab.campaign_index==0 and lab.tower_route[0]=="goblin","primeira cena fixa")
  var story_hp = lab.root.find_child("StoryEnemyHP",true,false)
