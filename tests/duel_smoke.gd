@@ -45,6 +45,7 @@ func run() -> void:
  test_extra_fusions()
  test_deck_fusion_recipes()
  test_fusion_visuals()
+ test_card_faces()
  await test_campaign_flow()
  await test_lab_ui()
  var game = fixture()
@@ -366,6 +367,12 @@ func test_lab_ui() -> void:
  check(hand.get_child_count()==7,"sete espacos de mao")
  for tile in hand.get_children():
   check(tile is Button and tile.custom_minimum_size.x>=164 and tile.custom_minimum_size.y>=176,"carta inteira e alvo de toque")
+  var face: Control = tile.get_node("CardFace")
+  check(face.size.x>=164 and face.size.y>=176 and face.mouse_filter==Control.MOUSE_FILTER_IGNORE,"face cabe no alvo de toque")
+  for child in face.get_children():
+   if child is Control:
+    check(child.get_rect().end.x<=face.size.x+0.1 and child.get_rect().end.y<=face.size.y+0.1,"elemento dentro da carta "+str(child.name))
+ check(hand.get_child(0).get_node("CardFace/Energy").text=="1 EN","energia visivel sem abrir carta")
  var before: Array = lab.game.sides[0].hand.duplicate()
  lab.confirm_preview(0,"strike")
  check(lab.game.sides[0].hand==before,"confirmacao sem modal nao joga carta")
@@ -1259,4 +1266,32 @@ func test_fusion_visuals() -> void:
   if event.type=="reaction" and event.get("first",false) and event.get("material","")=="riposte":
    reveals += 1
  check(reveals==1,"armadilha fundida revelada uma vez")
+ lab.free()
+
+func test_card_faces() -> void:
+ var visual = preload("res://scripts/duel/card_visual.gd")
+ var lab = load("res://duel_lab.tscn").instantiate()
+ var keys: Dictionary = {}
+ for id in Catalog.DATA:
+  var card: Dictionary = Catalog.DATA[id]
+  var path: String = visual.symbol_path(id,card)
+  check(ResourceLoader.exists(path),"simbolo valido "+id)
+  check(ResourceLoader.exists(lab.card_icon_path(id)),"arte carregavel "+id)
+  check(not visual.primary(card).is_empty() and not visual.secondary(card).is_empty(),"indicadores "+id)
+  keys[visual.symbol_key(id,card)] = true
+ check(keys.size()>=20,"familias de simbolos distintas")
+ var category_colors: Array = []
+ for id in ["strike","double_cut","action_heal","guard"]:
+  category_colors.append(visual.color(Catalog.DATA[id]))
+ check(category_colors[0]!=category_colors[1] and category_colors[1]!=category_colors[2] and category_colors[2]!=category_colors[3] and category_colors[0]!=category_colors[3],"cores por categoria")
+ check(visual.primary(Catalog.DATA.double_cut)=="BASE 10 DANO" and visual.secondary(Catalog.DATA.double_cut)=="REQUER MATERIAL","combo nao promete dano final")
+ check(visual.primary(Catalog.DATA.guard)=="BLOQUEIO 8" and visual.secondary(Catalog.DATA.guard)=="ATAQUE | 1 T","armadilha informa gatilho e prazo")
+ check(visual.primary(Catalog.DATA.action_heal)=="CURA 5 HP","acao mostra efeito")
+ check(visual.symbol_key("flame_enchantment",Catalog.DATA.flame_enchantment)=="fire","encantamento identificado")
+ var host = Button.new()
+ host.size = Vector2(164,176)
+ var face: Control = visual.make_face(host,"guard",Catalog.DATA.guard,null,0,true,false)
+ check(face.get_node("Footer").text=="FUSAO DISPONIVEL" and face.get_node("Type").text=="ARMADILHA","fusao opcional visivel")
+ check(face.get_node("Art") is TextureRect and face.get_node("Rarity").text=="COM","arte e raridade separadas")
+ host.free()
  lab.free()

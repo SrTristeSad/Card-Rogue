@@ -2,6 +2,7 @@ extends Control
 const DuelEngine = preload("res://scripts/duel/engine.gd")
 const Catalog = preload("res://scripts/duel/cards.gd")
 const FusionFX = preload("res://scripts/duel/fusion_fx.gd")
+const CardVisual = preload("res://scripts/duel/card_visual.gd")
 const AI = preload("res://scripts/duel/ai.gd")
 const Champions = preload("res://scripts/duel/champions.gd")
 const Missions = preload("res://scripts/duel/missions.gd")
@@ -566,6 +567,9 @@ func card_icon_path(id: String) -> String:
  var path: String = "res://assets/duel/icons/"+id+".png"
  if ResourceLoader.exists(path):
   return path
+ var symbol: String = CardVisual.symbol_path(id,c)
+ if ResourceLoader.exists(symbol):
+  return symbol
  var key: String = c.effect if c.type=="reaction" or c.type=="action" else c.type
  return "res://assets/cards/"+str(PORTRAITS[key])+".png"
 
@@ -604,40 +608,18 @@ func add_hand_card(parent: Node,index: int,id: String) -> void:
  tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
  tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
  tile.disabled = playback_busy
- tile.tooltip_text = Catalog.describe(c) if why.is_empty() else why
+ tile.tooltip_text = Catalog.describe(c)+("\n"+why if not why.is_empty() else "")+("\nFusao disponivel" if can_fuse else "")
  var edge: Color = Color("f0d39b") if can_fuse else card_type_color(c)
- tile.add_theme_stylebox_override("normal",card_style(Color("252e3d") if why.is_empty() or can_fuse else Color("1c222d"),edge))
- tile.add_theme_stylebox_override("hover",card_style(Color("344456"),edge.lightened(0.25)))
+ var paper: Color = Color(CardVisual.palette(c).paper)
+ tile.add_theme_stylebox_override("normal",card_style(paper if why.is_empty() or can_fuse else paper.darkened(0.24),edge))
+ tile.add_theme_stylebox_override("hover",card_style(paper.lightened(0.12),edge.lightened(0.25)))
  tile.add_theme_stylebox_override("pressed",card_style(Color("18212c"),edge))
  tile.add_theme_stylebox_override("disabled",card_style(Color("1c222d"),Color("596473")))
  tile.pressed.connect(show_card_preview.bind(index,id))
  parent.add_child(tile)
- var inset = MarginContainer.new()
- inset.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- for side in ["left","right","top","bottom"]:
-  inset.add_theme_constant_override("margin_"+side,5)
- tile.add_child(inset)
- var content = VBoxContainer.new()
- content.add_theme_constant_override("separation",2)
- inset.add_child(content)
- var meta: Label = inline_line(content,"%d. %s | %d EN" % [index+1,type_name(c),c.cost],12,true)
- meta.modulate = edge
- var name_label: Label = line(content,str(c.name),16)
- name_label.custom_minimum_size.y = 38
- name_label.max_lines_visible = 2
- name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
- name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- name_label.modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
- add_card_art(content,id,30)
- var effect: Label = line(content,compact_effect(id),13)
- effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- effect.max_lines_visible = 3
- effect.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
- effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
- var footer: Label = inline_line(content,("FUSAO DISPONIVEL" if can_fuse else ("TOQUE PARA USAR" if why.is_empty() else "BLOQUEADA | VER")),11,true)
- footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- footer.modulate = Color("f0d39b") if can_fuse else (Color("8fd7b3") if why.is_empty() else Color("aab1bf"))
- ignore_card_children(inset)
+ var path: String = card_icon_path(id)
+ var texture: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
+ CardVisual.make_face(tile,id,c,texture,index,can_fuse,why.is_empty())
 
 func ignore_card_children(node: Node) -> void:
  if node is Control:
@@ -711,7 +693,11 @@ func show_card_preview(index: int,id: String) -> void:
  content.add_theme_constant_override("separation",7)
  details.add_child(content)
  line(content,str(c.name),24).modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
- line(content,"%s | Nivel %d | Custo %d energia" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost],17)
+ line(content,"%s | %s | Nivel %d | %d EN" % [type_name(c),Catalog.RARITY_NAMES[Catalog.RARITY[id]],c.level,c.cost],17)
+ var headline = HBoxContainer.new()
+ content.add_child(headline)
+ add_icon(headline,id,48)
+ inline_line(headline,CardVisual.primary(c)+" | "+CardVisual.secondary(c),16,true).modulate = card_type_color(c)
  if c.type=="reaction":
   line(content,"Reacao preparada: ocupa 1 dos 3 espacos.",18)
  elif c.type=="action":
@@ -1484,7 +1470,7 @@ func available_actor(id: String) -> String:
  return str({"hunter":"warrior","samurai":"warrior","eye":"wizard","goblin":"blood","mushroom":"blood","skeleton":"warrior"}.get(id,"warrior"))
 
 func add_icon(parent: Node,id: String,side: int) -> void:
- var path: String = "res://assets/duel/icons/"+id+".png"
+ var path: String = card_icon_path(id)
  if not ResourceLoader.exists(path):
   return
  var picture = TextureRect.new()
@@ -1558,11 +1544,12 @@ func position_preview(stage: Control,actor: AnimatedSprite2D) -> void:
 
 func market_card(parent: Node,id: String) -> VBoxContainer:
  var c: Dictionary = Catalog.DATA[id]
- var body: VBoxContainer = menu_panel(parent,Color(RARITY_COLORS[Catalog.RARITY[id]]))
+ var body: VBoxContainer = menu_panel(parent,card_type_color(c))
  var heading: Label = line(body,str(c.name),20)
- heading.modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
- add_card_art(body,id,42)
- line(body,"%s | %s | %d EN" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(c),c.cost],16)
+ heading.modulate = Color("f2ebdc")
+ add_card_art(body,id,52)
+ line(body,"%s | %s | %d EN" % [Catalog.RARITY_NAMES[Catalog.RARITY[id]],type_name(c),c.cost],16).modulate = Color(RARITY_COLORS[Catalog.RARITY[id]])
+ line(body,CardVisual.primary(c),18).modulate = card_type_color(c)
  line(body,Champions.CLASS_NAMES[Catalog.EXCLUSIVE[id]] if Catalog.EXCLUSIVE.has(id) else "Universal",15)
  line(body,base_description(id),16)
  var recipes: String = Catalog.extra_recipe_text(id)
@@ -1678,14 +1665,10 @@ func claim_mission_reward(id: String) -> void:
  show_missions()
 
 func type_name(card: Dictionary) -> String:
- if card.type=="combo":
-  return "COMBO"
- if card.type=="attack" and card.has("combo_part_of"):
-  return "MAT/ATQ"
- return str({"attack":"ATAQUE","action":"ACAO","reaction":"REACAO"}[card.type])
+ return CardVisual.category(card)
 
 func card_type_color(card: Dictionary) -> Color:
- return Color("71c8ab") if card.type=="action" else (Color("9076bc") if card.type=="reaction" else Color("e0b76b"))
+ return CardVisual.color(card)
 
 func restore_starter_draft() -> void:
  if editor_slot<0 or editor_slot>=2:
