@@ -61,6 +61,7 @@ func run() -> void:
  test_grimoire()
  test_attribute_preview()
  test_balance_audit()
+ test_balance_experiment()
  await test_attribute_ui()
  await test_campaign_flow()
  await test_lab_ui()
@@ -2199,3 +2200,47 @@ func test_balance_audit() -> void:
  check(report.classes.warrior.wins+report.classes.warrior.losses+report.classes.warrior.unfinished==2,"denominador correto")
  check(report.completed+report.unfinished==3 and report.first_wins+report.second_wins==report.completed,"resultados completos")
  check(report.fusions==first.fusions+swapped.fusions+mirror.fusions,"agregacao de fusoes")
+
+func test_balance_experiment() -> void:
+ var audit = preload("res://scripts/duel/balance_audit.gd")
+ var experiment = preload("res://scripts/duel/balance_experiment.gd")
+ var original: Dictionary = Catalog.DECKS.duplicate(true)
+ check(experiment.SEEDS.size()==16 and experiment.VARIANTS.size()==3,"amostra ampliada")
+ for seed_value in experiment.SEEDS:
+  check(seed_value not in audit.SEEDS,"semente fora da amostra exploratoria")
+ for spec in experiment.VARIANTS:
+  var deck: Array = experiment.variant_deck(spec)
+  check(deck.size()==20 and deck.count(spec.remove)==original[spec.hero].count(spec.remove)-1 and deck.count(spec.add)==original[spec.hero].count(spec.add)+1,"uma troca legal "+spec.id)
+  check(Catalog.DECKS==original,"variante nao altera baralhos reais")
+ var game = fixture()
+ game.sides[0].hand = ["guard","riposte","guard","heavy"]
+ game.sides[0].energy = 3
+ var before: Array = game.sides.duplicate(true)
+ var options: Dictionary = audit.reaction_options(game,0)
+ check(options.size()==1 and options.has(audit.recipe_id("guard","riposte")) and game.sides==before,"oportunidade legal sem duplicar copias")
+ game.sides[0].energy = 2
+ check(audit.reaction_options(game,0).is_empty(),"sem oportunidade quando falta energia")
+ game.sides[0].energy = 3
+ game.sides[0].field = [{"id":"ward","remaining":1},{"id":"dodge","remaining":1}]
+ check(audit.reaction_options(game,0).size()==1,"fusao cabe no ultimo espaco")
+ game.sides[0].field.append({"id":"guard","remaining":1})
+ check(audit.reaction_options(game,0).is_empty(),"sem oportunidade quando campo cheio")
+ var baseline: Dictionary = {}
+ for other in audit.HEROES:
+  if other=="warrior":
+   continue
+  for side in range(2):
+   var first: String = "warrior" if side==0 else other
+   var second: String = other if side==0 else "warrior"
+   baseline[experiment.key(first,second,29)] = audit.match_duel(first,second,29)
+ var comparison: Dictionary = experiment.compare(experiment.VARIANTS[0],baseline,[29])
+ check(comparison.matches.size()==8 and comparison.totals.pairs==8 and comparison.totals.errors==0,"comparacao alterna posicao e adversario")
+ check(comparison.totals.improved-comparison.totals.regressed==comparison.totals.candidate_wins-comparison.totals.baseline_wins,"diferenca pareada")
+ check(comparison.totals.improved+comparison.totals.regressed+comparison.totals.unchanged+comparison.totals.inconclusive==8,"contabilidade dos pares")
+ check(comparison.seats[0].pairs==4 and comparison.seats[1].pairs==4,"mesmo numero em cada posicao")
+ for item in comparison.matches:
+  var duel: Dictionary = item.candidate
+  var metrics: Dictionary = duel.trap_metrics
+  check(metrics.available<=metrics.decisions and metrics.one_slot<=metrics.available and metrics.selected<=metrics.available and metrics.selected_one_slot<=metrics.one_slot,"oportunidades observadas")
+  check(metrics.selected==duel.fusion_types.reaction and metrics.selected==metrics.revealed+metrics.expired+metrics.dispelled+metrics.unresolved,"destino de cada fusao defensiva")
+ check(Catalog.DECKS==original,"catalogo inalterado apos simulacoes")

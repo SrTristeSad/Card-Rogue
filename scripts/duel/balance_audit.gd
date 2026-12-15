@@ -74,13 +74,39 @@ static func valid_state(game,expected: Array) -> bool:
 static func bump(values: Dictionary,id: String,amount: int = 1) -> void:
  values[id] = int(values.get(id,0))+amount
 
-static func match_duel(first: String,second: String,seed_value: int) -> Dictionary:
- var result: Dictionary = {"first":first,"second":second,"seed":seed_value,"winner":-1,"rounds":0,"turns":0,"moves":0,"fusions":0,"fusion_types":{"attack":0,"action":0,"reaction":0},"used_cards":{},"used_materials":{},"used_recipes":{},"errors":[],"timed_out":false,"hp":[0,0],"fatigue":[0,0]}
+static func empty_trap_metrics() -> Dictionary:
+ return {"decisions":0,"available":0,"one_slot":0,"selected":0,"selected_one_slot":0,"revealed":0,"expired":0,"dispelled":0,"unresolved":0,"recipes":{}}
+
+# Mede oportunidades legais, nao apenas pares possuidos. Cada receita conta
+# uma vez por decisao, mesmo com copias identicas ou orientacao simetrica.
+static func reaction_options(game,side: int) -> Dictionary:
+ var options: Dictionary = {}
+ var hand: Array = game.sides[side].hand
+ if game.sides[side].field.size()>=DuelEngine.REACTION_LIMIT:
+  return options
+ for i in range(hand.size()):
+  for j in game.fusion_partners(side,i):
+   var card: Dictionary = game.fusion_card(side,i,int(j))
+   if card.type=="reaction":
+    options[recipe_id(str(hand[i]),str(hand[j]))] = true
+ return options
+
+static func merge_trap_metrics(target: Dictionary,source: Dictionary) -> void:
+ for key in source:
+  if key=="recipes":
+   merge_counts(target.recipes,source.recipes)
+  else:
+   target[key] = int(target[key])+int(source[key])
+
+static func match_duel(first: String,second: String,seed_value: int,first_override: Array = [],second_override: Array = []) -> Dictionary:
+ var result: Dictionary = {"first":first,"second":second,"seed":seed_value,"winner":-1,"rounds":0,"turns":0,"moves":0,"fusions":0,"fusion_types":{"attack":0,"action":0,"reaction":0},"used_cards":{},"used_materials":{},"used_recipes":{},"errors":[],"timed_out":false,"hp":[0,0],"fatigue":[0,0],"trap_metrics":empty_trap_metrics()}
+ var first_deck: Array = Catalog.DECKS[first] if first_override.is_empty() else first_override
+ var second_deck: Array = Catalog.DECKS[second] if second_override.is_empty() else second_override
  var game = DuelEngine.new()
- if not game.setup(Catalog.DECKS[first],Catalog.DECKS[second],seed_value,int(Champions.BASE_HP[first]),int(Champions.BASE_HP[second])):
+ if not game.setup(first_deck,second_deck,seed_value,int(Champions.BASE_HP[first]),int(Champions.BASE_HP[second])):
   result.errors.append("setup")
   return result
- var expected: Array = [Catalog.DECKS[first].duplicate(),Catalog.DECKS[second].duplicate()]
+ var expected: Array = [first_deck.duplicate(),second_deck.duplicate()]
  for deck in expected:
   deck.sort()
  while game.winner==-1 and game.round_number<=MAX_ROUNDS:
@@ -89,6 +115,15 @@ static func match_duel(first: String,second: String,seed_value: int) -> Dictiona
   for move in range(MAX_MOVES):
    if game.winner!=-1:
     break
+   var metrics: Dictionary = result.trap_metrics
+   metrics.decisions += 1
+   var options: Dictionary = reaction_options(game,side)
+   var one_slot: bool = game.sides[side].field.size()==DuelEngine.REACTION_LIMIT-1
+   if not options.is_empty():
+    metrics.available += 1
+    metrics.one_slot += int(one_slot)
+    for key in options:
+     bump(metrics.recipes,str(key))
    var plan: Dictionary = AI.choose_plan(game.view_for(side),"balanced")
    var index: int = int(plan.index)
    var partner: int = int(plan.partner)
@@ -111,6 +146,12 @@ static func match_duel(first: String,second: String,seed_value: int) -> Dictiona
     bump(result.used_materials,material)
     bump(result.used_recipes,recipe_id(id,material))
     bump(result.fusion_types,"attack" if Catalog.is_offensive(card) else str(card.type))
+    if card.type=="reaction":
+     metrics.selected += 1
+     metrics.selected_one_slot += int(one_slot)
+     if not options.has(recipe_id(id,material)):
+      result.errors.append("reaction not in legal options")
+      return result
    if not valid_state(game,expected):
     result.errors.append("invalid state after move")
     return result
@@ -118,6 +159,24 @@ static func match_duel(first: String,second: String,seed_value: int) -> Dictiona
    if not game.end_turn(side) or not valid_state(game,expected):
     result.errors.append("invalid state after end turn")
     return result
+ # Ativacao e descarte de uma armadilha fundida sao eventos do motor.
+ # Contar somente a primeira reacao evita duplicar os efeitos secundários.
+ for event in game.events:
+  if str(event.get("material","")).is_empty():
+   continue
+  match str(event.type):
+   "reaction":
+    result.trap_metrics.revealed += int(bool(event.get("first",true)))
+   "expired":
+    result.trap_metrics.expired += 1
+   "dispel":
+    result.trap_metrics.dispelled += 1
+ for state in game.sides:
+  for entry in state.field:
+   if not str(entry.get("material","")).is_empty():
+    result.trap_metrics.unresolved += 1
+ if int(result.trap_metrics.selected)!=int(result.trap_metrics.revealed)+int(result.trap_metrics.expired)+int(result.trap_metrics.dispelled)+int(result.trap_metrics.unresolved):
+  result.errors.append("fused reaction accounting")
  result.winner = game.winner
  result.rounds = mini(game.round_number,MAX_ROUNDS)
  result.timed_out = game.winner==-1
@@ -134,7 +193,7 @@ static func merge_counts(target: Dictionary,source: Dictionary) -> void:
   bump(target,str(id),int(source[id]))
 
 static func summarize(matches: Array) -> Dictionary:
- var result: Dictionary = {"matches":matches.size(),"completed":0,"unfinished":0,"errors":0,"mirror_matches":0,"first_wins":0,"second_wins":0,"round_sum":0,"moves":0,"fusions":0,"fusion_types":{"attack":0,"action":0,"reaction":0},"classes":{},"used_cards":{},"used_materials":{},"used_recipes":{}}
+ var result: Dictionary = {"matches":matches.size(),"completed":0,"unfinished":0,"errors":0,"mirror_matches":0,"first_wins":0,"second_wins":0,"round_sum":0,"moves":0,"fusions":0,"fusion_types":{"attack":0,"action":0,"reaction":0},"classes":{},"used_cards":{},"used_materials":{},"used_recipes":{},"trap_metrics":empty_trap_metrics()}
  for hero in HEROES:
   result.classes[hero] = empty_class()
  for match_result in matches:
@@ -155,6 +214,7 @@ static func summarize(matches: Array) -> Dictionary:
   merge_counts(result.used_cards,match_result.used_cards)
   merge_counts(result.used_materials,match_result.used_materials)
   merge_counts(result.used_recipes,match_result.used_recipes)
+  merge_trap_metrics(result.trap_metrics,match_result.trap_metrics)
   if match_result.first==match_result.second:
    result.mirror_matches += 1
    continue
