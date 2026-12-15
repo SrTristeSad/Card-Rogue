@@ -583,7 +583,7 @@ func begin_training() -> void:
   return
  var recipe: Dictionary = {} if training_recipe_index==0 else choices[training_recipe_index-1]
  var trial = DuelEngine.new()
- if not trial.setup(training_deck,Catalog.DECKS[training_opponent],training_seed,int(Champions.BASE_HP[entry["class"]]),int(Champions.BASE_HP[training_opponent]),entry.attributes,{},{}):
+ if not trial.setup(training_deck,Catalog.initial_deck(training_opponent,Catalog.new_account_collection()),training_seed,int(Champions.BASE_HP[entry["class"]]),int(Champions.BASE_HP[training_opponent]),entry.attributes,{},{}):
   return
  if not Training.prepare(trial,recipe):
   return
@@ -2349,6 +2349,8 @@ func show_deck_editor() -> void:
  action(tools_row,("Ocultar" if deck_recipes_open else "Ver")+" receitas (%d)" % recipes.size(),toggle_deck_recipes)
  action(tools_row,"Testar rascunho",open_training.bind(editor_slot,true),not Catalog.valid_deck(draft_deck,entry["class"],profile.data.collection))
  action(tools_row,"Grimório",open_grimoire.bind("editor",str(entry["class"])))
+ if entry["class"]=="mage":
+  add_mage_balance_hint(root)
  if deck_analysis_open:
   add_deck_analysis(root,stats)
  if deck_recipes_open:
@@ -2930,13 +2932,40 @@ func type_name(card: Dictionary) -> String:
 func card_type_color(card: Dictionary) -> Color:
  return CardVisual.color(card)
 
+# Aplica somente uma troca, no rascunho, sem compra nem gravacao.
+func add_mage_balance_hint(parent: Node) -> void:
+ if draft_deck.count("burning_bolt")>=2 or not draft_deck.has("ward"):
+  return
+ var body: VBoxContainer = menu_panel(parent,Color("82b9ae"))
+ body.name = "MageBalanceHint"
+ line(body,"MAGO | Ajuste recomendado",20).modulate = Color("a7e3d3")
+ line(body,"Trocar uma Barreira mágica por Chama persistente. No baralho inicial, a troca melhorou 30/128 para 53/128 vitórias em simulações IA contra IA.",16)
+ line(body,"O resultado não garante vantagem no seu baralho personalizado.",14)
+ var proposal: Array = Catalog.mage_balance_deck(draft_deck,profile.data.collection)
+ if int(profile.data.collection.get("burning_bolt",0))<=draft_deck.count("burning_bolt"):
+  line(body,"Falta uma cópia de Chama persistente. Disponível na loja por %d ouro; não será comprada automaticamente." % Catalog.price("burning_bolt"),16).modulate = Color("e6b88a")
+ var button: Button = action(body,"Experimentar troca no rascunho",apply_mage_balance_hint,proposal.is_empty() or not profile.readable)
+ button.name = "MageBalanceApply"
+
+func apply_mage_balance_hint() -> void:
+ if editor_slot<0 or editor_slot>=2 or not profile.readable:
+  return
+ var entry: Dictionary = profile.data.slots[editor_slot]
+ if entry.is_empty() or entry.id!=editor_identity or entry["class"]!="mage":
+  return
+ var proposal: Array = Catalog.mage_balance_deck(draft_deck,profile.data.collection)
+ if proposal.is_empty():
+  return
+ draft_deck = proposal
+ show_deck_editor()
+
 func restore_starter_draft() -> void:
  if editor_slot<0 or editor_slot>=2:
   return
  var entry: Dictionary = profile.data.slots[editor_slot]
  if entry.is_empty() or entry.id!=editor_identity:
   return
- draft_deck = Catalog.DECKS[entry["class"]].duplicate()
+ draft_deck = Catalog.initial_deck(entry["class"],profile.data.collection)
  show_deck_editor()
 
 func add_combat_hud(own: Dictionary,enemy: Dictionary) -> void:

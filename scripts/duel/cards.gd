@@ -147,11 +147,38 @@ static func allowed(id: String, hero: String) -> bool:
 # Colecao inicial compartilhada: o maior numero de copias necessario
 # em qualquer baralho inicial, nunca a soma de todos os baralhos.
 static func starter_collection() -> Dictionary:
+ # Piso historico para validar perfis anteriores, sem exigir novas copias.
  var result: Dictionary = {}
  for deck in DECKS.values():
   for id in deck:
    result[id] = maxi(int(result.get(id,0)),deck.count(id))
  return result
+
+# A troca foi testada em 128 partidas pareadas. Mantemos DECKS como
+# referencia historica da auditoria e fallback para colecoes antigas.
+static func mage_balance_deck(deck: Array,collection: Dictionary) -> Array:
+ var result: Array = deck.duplicate()
+ var index: int = result.find("ward")
+ if index<0 or result.count("burning_bolt")>=2:
+  return []
+ result[index] = "burning_bolt"
+ if not valid_deck(result,"mage",collection):
+  return []
+ return result
+
+static func new_account_collection() -> Dictionary:
+ var result: Dictionary = starter_collection()
+ result["burning_bolt"] = maxi(2,int(result.get("burning_bolt",0)))
+ return result
+
+static func initial_deck(hero: String,collection: Dictionary) -> Array:
+ if not DECKS.has(hero):
+  return []
+ if hero=="mage":
+  var improved: Array = mage_balance_deck(DECKS[hero],collection)
+  if not improved.is_empty():
+   return improved
+ return DECKS[hero].duplicate()
 
 static func valid_deck(deck: Variant, hero: String, collection: Dictionary) -> bool:
  if not deck is Array or deck.size()!=DECK_SIZE or not DECKS.has(hero):

@@ -18,7 +18,7 @@ const ATTRS = ["strength","intelligence","resistance","vitality","recovery","ene
 const NAMES = {"strength":"Forca","intelligence":"Inteligencia","resistance":"Resistencia","vitality":"Vitalidade","recovery":"Recuperacao","energy":"Energia","precision":"Precisao","agility":"Agilidade","cunning":"Astucia","technique":"Tecnica"}
 const CLASS_NAMES = {"warrior":"Guerreiro","mage":"Mago","renegade":"Renegado","hunter":"Cacadora","samurai":"Samurai"}
 const BASE_HP = {"warrior":72,"mage":62,"renegade":66,"hunter":64,"samurai":68}
-var data: Dictionary = {"version":VERSION,"slots":[{},{}],"gold":250,"collection":Catalog.starter_collection(),"unlocked":FREE_CLASSES.duplicate(),"tower_cleared":0,"tower_rewards":[],"challenges":[],"stats":Missions.empty_stats(),"claimed_missions":[],"campaign_step":0}
+var data: Dictionary = {"version":VERSION,"slots":[{},{}],"gold":250,"collection":Catalog.new_account_collection(),"unlocked":FREE_CLASSES.duplicate(),"tower_cleared":0,"tower_rewards":[],"challenges":[],"stats":Missions.empty_stats(),"claimed_missions":[],"campaign_step":0}
 var error_message: String = ""
 var last_awards: Array[String] = []
 var readable: bool = true
@@ -248,7 +248,7 @@ func create_champion(slot: int, hero: String) -> bool:
  if slot<0 or slot>=2 or not data.slots[slot].is_empty() or not CLASS_NAMES.has(hero) or not data.unlocked.has(hero):
   return false
  var next: Dictionary = data.duplicate(true)
- next.slots[slot] = {"id":Crypto.new().generate_random_bytes(16).hex_encode(),"class":hero,"xp":0,"attributes":empty_attributes(),"last_duel":"","deck":Catalog.DECKS[hero].duplicate()}
+ next.slots[slot] = {"id":Crypto.new().generate_random_bytes(16).hex_encode(),"class":hero,"xp":0,"attributes":empty_attributes(),"last_duel":"","deck":Catalog.initial_deck(hero,next.collection)}
  return write_profile(next)
 
 func allocate(slot: int, key: String, identity: String) -> bool:

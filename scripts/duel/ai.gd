@@ -26,7 +26,8 @@ static func choose_plan(view: Dictionary,style: String = "balanced") -> Dictiona
   return {"index":-1,"partner":-1}
  var own: Dictionary = view.own.duplicate(true)
  own["weights"] = STYLES.get(style,STYLES.balanced)
- var enemy: Dictionary = view.opponent
+ var enemy: Dictionary = view.opponent.duplicate(true)
+ enemy["completed_turns"] = maxi(0,int(view.round)-1+int(view.active==1))
  var lethal: Dictionary = lethal_plan(own,enemy)
  if int(lethal.index)>=0:
   lethal.reason = "lethal"
@@ -303,32 +304,54 @@ static func attack_score(card: Dictionary, own: Dictionary, enemy: Dictionary) -
   score += 2.0
  return score
 
+# A probabilidade de ativacao depende dos ataques publicamente observados
+# e da duracao real da reacao. A priori evita assumir certeza de ataque.
+static func reaction_exposure(card: Dictionary,own: Dictionary,enemy: Dictionary) -> float:
+ if int(enemy.get("hand_count",1))==0 and int(enemy.get("draw_count",1))==0:
+  return 0.0
+ var history: Dictionary = enemy.get("attack_history",{})
+ var observed: int = int(history.get("total",0))
+ var turns: int = maxi(observed,int(enemy.get("completed_turns",observed)))
+ var cadence: float = (float(observed)+4.0)/(float(turns)+5.0)
+ if int(enemy.get("hand_count",1))==0:
+  cadence *= 0.5
+ var likely: float = 1.0
+ match card.trigger:
+  "heavy": likely = (float(history.get("heavy",0))+2.0)/(float(observed)+4.0)
+  "light": likely = (float(observed-int(history.get("heavy",0)))+2.0)/(float(observed)+4.0)
+  "physical": likely = (float(observed-int(history.get("magic",0)))+2.0)/(float(observed)+4.0)
+  "magic": likely = (float(history.get("magic",0))+2.0)/(float(observed)+4.0)
+  "combo": likely = (float(history.get("combo",0))+1.0)/(float(observed)+4.0)
+  "low_hp":
+   likely = 0.95 if int(own.hp)*3<=int(own.max_hp) else (0.30 if int(own.hp)*2<=int(own.max_hp) else 0.08)
+ var duration: int = int(card.duration)
+ if card.effect=="cancel" and not card.has("fusion_effects"):
+  duration += int(own.get("bonuses",{}).get("dodge_duration",0))
+ var horizon: int = 3 if duration==0 else maxi(1,duration)
+ var chance: float = clampf(cadence*likely,0.0,1.0)
+ return 1.0-pow(1.0-chance,float(horizon))
+
 static func reaction_score(card: Dictionary,id: String,field: Array,own: Dictionary,enemy: Dictionary) -> float:
+ var total: float = 0.0
  if card.has("fusion_effects"):
-  var total: float = 0.0
   for item in card.fusion_effects:
    var single: Dictionary = card.duplicate()
    single.erase("fusion_effects")
    single.effect = item.effect
    single.value = item.value
-   total += reaction_score(single,id,field,own,enemy)
-  return total*0.93
+   total += reaction_effect_score(single,id,field,own,enemy)
+  total *= 0.93
+ else:
+  total = reaction_effect_score(card,id,field,own,enemy)
+ # Dois efeitos continuam ocupando apenas um espaco. Nao penalizar duas vezes.
+ if field.size()==DuelEngine.REACTION_LIMIT-1:
+  total -= 2.0
+ return total
+
+static func reaction_effect_score(card: Dictionary,id: String,field: Array,own: Dictionary,enemy: Dictionary) -> float:
  var bonus: Dictionary = own.get("bonuses",{})
  var hp: float = float(own.hp)
- var history: Dictionary = enemy.get("attack_history",{})
- var observed: float = float(history.get("total",0))
- var likely: float = 1.0
- match card.trigger:
-  "heavy": likely = (float(history.get("heavy",0))+2.0)/(observed+4.0)
-  "light": likely = (observed-float(history.get("heavy",0))+2.0)/(observed+4.0)
-  "physical": likely = (observed-float(history.get("magic",0))+2.0)/(observed+4.0)
-  "magic": likely = (float(history.get("magic",0))+2.0)/(observed+4.0)
-  "combo": likely = (float(history.get("combo",0))+1.0)/(observed+4.0)
-  "low_hp": likely = 0.95 if hp*3<=float(own.max_hp) else (0.30 if hp*2<=float(own.max_hp) else 0.08)
- var duration: int = int(card.duration)
- if card.effect=="cancel":
-  duration += int(bonus.get("dodge_duration",0))
- var exposure: float = minf(0.95,likely*(1.0+0.2*maxi(0,duration-1))) if likely<1.0 else 1.0
+ var exposure: float = reaction_exposure(card,own,enemy)
  var value: float = float(card.value)
  var urgency: float = 1.4 if hp<=20 else 1.0
  match card.effect:
@@ -355,10 +378,6 @@ static func reaction_score(card: Dictionary,id: String,field: Array,own: Diction
    elif item.effect=="cancel" and prepared.trigger==card.trigger:
     overlap = minf(overlap,0.50)
   score *= overlap
- if field.size()==2:
-  score -= 2.0
- if int(enemy.energy)<1:
-  score *= 0.7
  return score
 
 static func triggers_overlap(first: String,second: String) -> bool:

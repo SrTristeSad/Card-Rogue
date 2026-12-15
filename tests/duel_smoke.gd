@@ -62,6 +62,9 @@ func run() -> void:
  test_attribute_preview()
  test_balance_audit()
  test_balance_experiment()
+ test_mage_balance_preset()
+ test_reaction_cadence()
+ await test_mage_balance_ui()
  await test_attribute_ui()
  await test_campaign_flow()
  await test_lab_ui()
@@ -2244,3 +2247,118 @@ func test_balance_experiment() -> void:
   check(metrics.available<=metrics.decisions and metrics.one_slot<=metrics.available and metrics.selected<=metrics.available and metrics.selected_one_slot<=metrics.one_slot,"oportunidades observadas")
   check(metrics.selected==duel.fusion_types.reaction and metrics.selected==metrics.revealed+metrics.expired+metrics.dispelled+metrics.unresolved,"destino de cada fusao defensiva")
  check(Catalog.DECKS==original,"catalogo inalterado apos simulacoes")
+
+func test_mage_balance_preset() -> void:
+ var legacy: Dictionary = Catalog.starter_collection()
+ var fresh: Dictionary = Catalog.new_account_collection()
+ check(int(legacy.burning_bolt)==1 and int(fresh.burning_bolt)==2,"colecao nova inclui segunda Chama persistente")
+ for id in legacy:
+  check(int(fresh[id])>=int(legacy[id]),"colecao minima antiga preservada "+id)
+ var original: Array = Catalog.DECKS.mage.duplicate()
+ var improved: Array = Catalog.initial_deck("mage",fresh)
+ check(improved.size()==20 and improved.count("ward")==1 and improved.count("burning_bolt")==2,"mago recebe variante testada")
+ check(Catalog.valid_deck(improved,"mage",fresh) and Catalog.DECKS.mage==original,"variante legal sem alterar referencia")
+ check(Catalog.initial_deck("mage",legacy)==original and Catalog.mage_balance_deck(original,legacy).is_empty(),"perfil antigo sem copia usa baralho legal")
+ check(Catalog.mage_balance_deck(improved,fresh).is_empty(),"nao repete ajuste")
+ for hero in Catalog.DECKS:
+  if hero!="mage":
+   check(Catalog.initial_deck(hero,fresh)==Catalog.DECKS[hero],"outro campeao preservado "+hero)
+ var opening: Dictionary = preload("res://scripts/duel/deck_analysis.gd").opening(improved)
+ check(opening.hands==15504 and opening.attack==14217 and opening.pair==9030 and opening.affordable==6248,"variante identica a comparacao 0.0.92")
+ var profile = Champions.new()
+ profile.path = "user://mage-balance-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
+ check(profile.create_champion(0,"mage") and profile.data.slots[0].deck==improved,"novo campeao usa variante")
+ # Um save da versao anterior continua valido, sem exigir ou conceder copia.
+ var old: Dictionary = profile.data.duplicate(true)
+ old.collection = legacy.duplicate(true)
+ old.slots[0].deck = original.duplicate()
+ check(profile.write_profile(old),"save antigo permanece valido")
+ var bytes_before: String = FileAccess.get_sha256(profile.path)
+ var loaded = Champions.new()
+ loaded.path = profile.path
+ check(loaded.load_profile() and loaded.data==old and FileAccess.get_sha256(profile.path)==bytes_before,"carregamento antigo nao migra ou grava")
+ check(loaded.create_champion(1,"mage") and loaded.data.slots[1].deck==original,"criacao em perfil antigo conserva legalidade")
+ DirAccess.remove_absolute(profile.path)
+ if FileAccess.file_exists(profile.path+".tmp"):
+  DirAccess.remove_absolute(profile.path+".tmp")
+
+func test_reaction_cadence() -> void:
+ var game = fixture()
+ var view: Dictionary = game.view_for(0)
+ var own: Dictionary = view.own
+ var enemy: Dictionary = view.opponent
+ var guard: Dictionary = Catalog.DATA.guard
+ enemy.completed_turns = 8
+ enemy.attack_history.total = 1
+ enemy.attack_history.heavy = 1
+ var sparse: float = AI.reaction_exposure(guard,own,enemy)
+ enemy.attack_history.total = 8
+ enemy.attack_history.heavy = 8
+ var frequent: float = AI.reaction_exposure(guard,own,enemy)
+ check(sparse<frequent and sparse>0.0 and frequent<1.0,"cadencia publica afeta chance de ativacao")
+ var long: Dictionary = guard.duplicate(true)
+ long.duration = 3
+ check(AI.reaction_exposure(long,own,enemy)>frequent,"duracao aumenta janela de ativacao")
+ enemy.hand_count = 0
+ enemy.draw_count = 0
+ check(AI.reaction_exposure(guard,own,enemy)==0.0,"sem cartas nao ha ataque a antecipar")
+ enemy.hand_count = 5
+ enemy.draw_count = 10
+ var fused: Dictionary = Catalog.fuse_cards("guard","riposte")
+ var field: Array = [{"id":"dodge","remaining":1},{"id":"dodge","remaining":1}]
+ var total: float = 0.0
+ for item in fused.fusion_effects:
+  var single: Dictionary = fused.duplicate()
+  single.erase("fusion_effects")
+  single.effect = item.effect
+  single.value = item.value
+  total += AI.reaction_effect_score(single,"guard",field,own,enemy)
+ check(is_equal_approx(AI.reaction_score(fused,"guard",field,own,enemy),total*0.93-2.0),"fusao sofre custo de um unico espaco")
+ game.sides[0].hand = ["guard","riposte","heavy"]
+ game.sides[0].energy = 3
+ game.sides[1].field = [{"id":"ward","remaining":1}]
+ view = game.view_for(0)
+ var before: Dictionary = view.duplicate(true)
+ var plan: Dictionary = AI.choose_plan(view,"defensive")
+ check(view==before,"estimativa nao modifica visao publica")
+ game.sides[1].field = [{"id":"riposte","remaining":1}]
+ check(AI.choose_plan(game.view_for(0),"defensive")==plan,"cadencia nao consulta armadilhas ocultas")
+
+func test_mage_balance_ui() -> void:
+ var lab = load("res://duel_lab.tscn").instantiate()
+ lab.profile.path = "user://mage-balance-ui-"+Crypto.new().generate_random_bytes(8).hex_encode()+".save"
+ root.add_child(lab)
+ await process_frame
+ if not lab.profile.create_champion(0,"mage"):
+  check(false,"cria mago para ajuste")
+  lab.queue_free()
+  return
+ var identity: String = lab.profile.data.slots[0].id
+ var original: Array = Catalog.DECKS.mage.duplicate()
+ check(lab.profile.save_deck(0,identity,original),"restaura baralho original para teste")
+ lab.open_deck_editor(0)
+ await process_frame
+ await process_frame
+ var button: Button = lab.root.find_child("MageBalanceApply",true,false) as Button
+ check(is_instance_valid(button) and not button.disabled,"editor oferece troca com copia livre")
+ var before: Dictionary = lab.profile.data.duplicate(true)
+ var file_before: String = FileAccess.get_sha256(lab.profile.path)
+ lab.apply_mage_balance_hint()
+ check(lab.draft_deck.count("burning_bolt")==2 and lab.draft_deck.count("ward")==1,"troca apenas uma carta do rascunho")
+ check(lab.profile.data==before and FileAccess.get_sha256(lab.profile.path)==file_before,"ajuste nao compra ou salva")
+ lab.open_deck_editor(0)
+ check(lab.draft_deck==original,"descartar troca recupera baralho")
+ var old: Dictionary = before.duplicate(true)
+ old.collection = Catalog.starter_collection()
+ check(lab.profile.write_profile(old),"perfil sem segunda copia")
+ lab.open_deck_editor(0)
+ button = lab.root.find_child("MageBalanceApply",true,false) as Button
+ check(is_instance_valid(button) and button.disabled,"falta copia impede troca")
+ lab.apply_mage_balance_hint()
+ check(lab.draft_deck==original and lab.profile.data==old,"sem compra automatica")
+ var save_path: String = lab.profile.path
+ lab.queue_free()
+ await process_frame
+ DirAccess.remove_absolute(save_path)
+ if FileAccess.file_exists(save_path+".tmp"):
+  DirAccess.remove_absolute(save_path+".tmp")

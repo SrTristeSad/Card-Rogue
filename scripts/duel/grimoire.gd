@@ -98,7 +98,7 @@ static func sources(id: String,profile: Dictionary) -> Array[String]:
  if not Catalog.DATA.has(id):
   return result
  result.append("Loja de cartas: %d ouro por cópia (compra direta)." % Catalog.price(id))
- var starters: Dictionary = Catalog.starter_collection()
+ var starters: Dictionary = Catalog.new_account_collection()
  if starters.has(id):
   result.append("Coleção inicial compartilhada: %d cópia(s) no início de uma conta." % int(starters[id]))
  for tower in Champions.TOWER_REWARDS:
