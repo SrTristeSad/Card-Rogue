@@ -15,7 +15,7 @@ const VARIANTS = ["baseline","hp_85","attributes_75","combined"]
 func _initialize() -> void:
  call_deferred("run")
 
-func simulate(hero: String, enemy: Dictionary, attrs: Dictionary, seed_value: int, deck_override: Array = []) -> Dictionary:
+func simulate(hero: String, enemy: Dictionary, attrs: Dictionary, seed_value: int, deck_override: Array = [], collect_metrics: bool = false) -> Dictionary:
  var game = DuelEngine.new()
  var deck: Array = Catalog.DECKS[hero] if deck_override.is_empty() else deck_override
  var expected: Array = [deck.duplicate(),enemy.deck.duplicate()]
@@ -36,7 +36,24 @@ func simulate(hero: String, enemy: Dictionary, attrs: Dictionary, seed_value: in
   if game.winner==-1:
    if not game.end_turn(side) or not Audit.valid_state(game,expected):
     return {"error":"turn"}
- return {"winner":game.winner,"rounds":mini(game.round_number,Audit.MAX_ROUNDS),"hp":game.sides[0].hp}
+ var result: Dictionary = {"winner":game.winner,"rounds":mini(game.round_number,Audit.MAX_ROUNDS),"hp":game.sides[0].hp}
+ if collect_metrics:
+  var metrics: Dictionary = {"enemy_max_hp":game.sides[1].max_hp,"enemy_hp":game.sides[1].hp,"enemy_healed":0,"enemy_blocked":0,"enemy_damage_taken":0,"enemy_power_uses":0,"enemy_heal_reactions":0}
+  for event in game.events:
+   if int(event.get("side",-1))!=1:
+    continue
+   match str(event.type):
+    "heal":
+     metrics.enemy_healed += int(event.amount)
+    "damage":
+     metrics.enemy_damage_taken += int(event.amount)
+     metrics.enemy_blocked += int(event.get("blocked",0))
+    "boss_power":
+     metrics.enemy_power_uses += 1
+    "reaction":
+     metrics.enemy_heal_reactions += int(str(event.get("effect",""))=="heal")
+  result.metrics = metrics
+ return result
 
 func hero_attributes(hero: String,level_value: int) -> Dictionary:
  var attrs: Dictionary = Champions.empty_attributes()
@@ -178,8 +195,73 @@ func compare_patch(hero: String,original: Dictionary,adjusted: Dictionary,attrs:
   counts.paired_valid += 1
  return counts
 
+# Focused independent sample: the third boss has extreme sustain.
+# No candidate modifies the actual campaign, the profile or the card catalogue.
+const BLOOD_STEP = 29
+const BLOOD_SEEDS = [10007,10009,10037,10039,10061,10067,10069,10079,10091,10093,10099,10103,10111,10133,10139,10141,10151,10159,10163,10169,10177,10181,10193,10211,10223,10243,10247,10253,10259,10267,10271,10273]
+const BLOOD_VARIANTS = ["baseline","hp_70","attrs_50","sustain_deck","combined"]
+const BLOOD_SWAPS = [["blood_oath","guard"],["renegade_hunger","arcane"],["renegade_fangs","strike"]]
+
+func blood_candidate(original: Dictionary,variant: String) -> Dictionary:
+ var enemy: Dictionary = original.duplicate(true)
+ if variant in ["hp_70","combined"]:
+  enemy.hp = maxi(1,roundi(float(original.hp)*(0.70 if variant=="hp_70" else 0.80)))
+ if variant in ["attrs_50","combined"]:
+  for key in enemy.attributes:
+   enemy.attributes[key] = roundi(float(original.attributes[key])*(0.50 if variant=="attrs_50" else 0.75))
+ if variant in ["sustain_deck","combined"]:
+  for pair in BLOOD_SWAPS:
+   var index: int = enemy.deck.find(pair[0])
+   if index<0:
+    return {}
+   enemy.deck[index] = pair[1]
+ var collection: Dictionary = {}
+ for id in enemy.deck:
+  collection[id] = Catalog.copy_limit(id)
+ if not Catalog.valid_deck(enemy.deck,str(enemy["class"]),collection) or enemy.power!=original.power:
+  return {}
+ return enemy
+
+func blood_experiment(hero: String,original: Dictionary,attrs: Dictionary,deck: Array) -> Dictionary:
+ var results: Dictionary = {}
+ var baseline: Dictionary = {}
+ var attempts: int = 0
+ var errors: int = 0
+ for variant in BLOOD_VARIANTS:
+  var enemy: Dictionary = blood_candidate(original,variant)
+  if enemy.is_empty():
+   errors += 1
+   continue
+  var counts: Dictionary = {"wins":0,"losses":0,"timeouts":0,"errors":0,"paired_valid":0,"rescued":0,"regressed":0,"round_sum":0,"metrics":{}}
+  for seed_value in BLOOD_SEEDS:
+   attempts += 1
+   var outcome: Dictionary = simulate(hero,enemy,attrs,seed_value,deck,true)
+   if outcome.has("error"):
+    errors += 1
+    counts.errors += 1
+    continue
+   var won: bool = outcome.winner==0
+   counts.wins += int(won)
+   counts.losses += int(outcome.winner==1)
+   counts.timeouts += int(outcome.winner==-1)
+   counts.round_sum += int(outcome.rounds)
+   for key in outcome.metrics:
+    counts.metrics[key] = int(counts.metrics.get(key,0))+int(outcome.metrics[key])
+   if variant=="baseline":
+    baseline[seed_value] = won
+   elif baseline.has(seed_value):
+    counts.paired_valid += 1
+    counts.rescued += int(won and not bool(baseline[seed_value]))
+    counts.regressed += int(not won and bool(baseline[seed_value]))
+  counts.enemy_base_hp = enemy.hp
+  counts.enemy_attributes = enemy.attributes
+  counts.enemy_deck = enemy.deck
+  results[variant] = counts
+ return {"attempts":attempts,"errors":errors,"variants":results}
+
 func progression() -> Dictionary:
  var rows: Array = []
+ var blood: Dictionary = {"step":BLOOD_STEP+1,"seeds":BLOOD_SEEDS,"variants":BLOOD_VARIANTS,"classes":{},"attempts":0,"errors":0}
  var patch_rows: Array = []
  var patch_attempts: int = 0
  var patch_errors: int = 0
@@ -235,14 +317,21 @@ func progression() -> Dictionary:
     patch_row.classes[hero] = patch
     patch_attempts += int(patch.attempts)
     patch_errors += int(patch.errors)
+   if step==BLOOD_STEP:
+    var boss_test: Dictionary = blood_experiment(hero,enemy,attrs,state.deck)
+    blood.classes[hero] = boss_test.variants
+    blood.attempts += int(boss_test.attempts)
+    blood.errors += int(boss_test.errors)
    earn_story_rewards(state,step)
+  if step==BLOOD_STEP:
+   print("CAMPAIGN_BLOOD: "+JSON.stringify(blood))
   if patched:
    patch_rows.append(patch_row)
    print("CAMPAIGN_PATCH: "+JSON.stringify(patch_row))
   rows.append(row)
   print("CAMPAIGN_PROGRESSION: "+JSON.stringify(row))
   xp += Campaign.experience(step)
- return {"method":"actual new-profile starter vs affordable scripted deck changes, identical seed and attributes; assumes each prior encounter completed once, no mission or loss rewards","seeds":PROGRESSION_SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"totals":totals,"plans":UPGRADE_PLANS,"patch":{"method":"live adjustment vs original; same evolved deck, attributes and independent seed","seeds":PATCH_SEEDS,"attempts":patch_attempts,"errors":patch_errors,"encounters":patch_rows}}
+ return {"method":"actual new-profile starter vs affordable scripted deck changes, identical seed and attributes; assumes each prior encounter completed once, no mission or loss rewards","seeds":PROGRESSION_SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"totals":totals,"plans":UPGRADE_PLANS,"blood_experiment":blood,"patch":{"method":"live adjustment vs original; same evolved deck, attributes and independent seed","seeds":PATCH_SEEDS,"attempts":patch_attempts,"errors":patch_errors,"encounters":patch_rows}}
 
 func run() -> void:
  var rows: Array = []
@@ -297,5 +386,5 @@ func run() -> void:
   return
  file.store_string(JSON.stringify({"method":"AI vs AI; free classes, historical Catalog.DECKS (not current new-account mage), deterministic seeds, victory XP only, fixed attribute allocation; flags are exploratory, not human win rates","seeds":SEEDS,"attempts":attempts,"errors":errors,"encounters":rows,"confirmation":confirmed,"progression":progressed},"  "))
  file.close()
- print("CAMPAIGN_SUMMARY: "+JSON.stringify({"encounters":rows.size(),"attempts":attempts,"errors":errors,"confirmation_encounters":confirmed.encounters.size(),"confirmation_attempts":confirmed.attempts,"confirmation_errors":confirmed.errors,"progression_attempts":progressed.attempts,"progression_errors":progressed.errors,"progression_totals":progressed.totals,"patch_attempts":progressed.patch.attempts,"patch_errors":progressed.patch.errors}))
- quit(0 if errors==0 and attempts==Campaign.TOTAL*2*SEEDS.size() and confirmed.errors==0 and confirmed.attempts==confirmed.encounters.size()*2*VARIANTS.size()*CONFIRM_SEEDS.size() and progressed.errors==0 and progressed.attempts==Campaign.TOTAL*4*PROGRESSION_SEEDS.size() and progressed.patch.errors==0 and progressed.patch.attempts==Tower.STORY_BALANCE.size()*4*PATCH_SEEDS.size() else 1)
+ print("CAMPAIGN_SUMMARY: "+JSON.stringify({"encounters":rows.size(),"attempts":attempts,"errors":errors,"confirmation_encounters":confirmed.encounters.size(),"confirmation_attempts":confirmed.attempts,"confirmation_errors":confirmed.errors,"progression_attempts":progressed.attempts,"progression_errors":progressed.errors,"progression_totals":progressed.totals,"patch_attempts":progressed.patch.attempts,"patch_errors":progressed.patch.errors,"blood_attempts":progressed.blood_experiment.attempts,"blood_errors":progressed.blood_experiment.errors}))
+ quit(0 if errors==0 and attempts==Campaign.TOTAL*2*SEEDS.size() and confirmed.errors==0 and confirmed.attempts==confirmed.encounters.size()*2*VARIANTS.size()*CONFIRM_SEEDS.size() and progressed.errors==0 and progressed.attempts==Campaign.TOTAL*4*PROGRESSION_SEEDS.size() and progressed.patch.errors==0 and progressed.patch.attempts==Tower.STORY_BALANCE.size()*4*PATCH_SEEDS.size() and progressed.blood_experiment.errors==0 and progressed.blood_experiment.attempts==2*BLOOD_VARIANTS.size()*BLOOD_SEEDS.size() else 1)
