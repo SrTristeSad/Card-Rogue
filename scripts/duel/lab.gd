@@ -59,6 +59,7 @@ var campaign_index: int = 0
 var campaign_replay: bool = false
 var training_active: bool = false
 var training_from_draft: bool = false
+var training_story_step: int = -1
 var training_slot: int = -1
 var training_identity: String = ""
 var training_deck: Array = []
@@ -248,6 +249,7 @@ func action(parent: Node, value: String, callback: Callable, disabled: bool = fa
 
 func show_selection() -> void:
  preparation_context.clear()
+ training_story_step = -1
  clear()
  screen_mode = "selection"
  training_active = false
@@ -482,6 +484,7 @@ func open_training(slot: int,from_draft: bool = false) -> void:
  if not Catalog.valid_deck(chosen,entry["class"],profile.data.collection):
   return
  training_from_draft = from_draft
+ training_story_step = -1
  training_slot = slot
  training_identity = str(entry.id)
  training_deck = chosen.duplicate()
@@ -490,6 +493,14 @@ func open_training(slot: int,from_draft: bool = false) -> void:
  training_recipe_index = 0
  training_seed = int(randi())
  show_training_setup()
+
+# Resolve only the encounter that the player has already reached.
+func training_story_enemy(entry: Dictionary) -> Dictionary:
+ if entry.is_empty() or training_story_step<0 or training_story_step>=Campaign.TOTAL or preparation_context.is_empty():
+  return {}
+ if int(preparation_context.step)!=training_story_step or int(preparation_context.checkpoint)!=int(profile.data.campaign_step) or int(preparation_context.slot)!=training_slot or str(preparation_context.identity)!=training_identity:
+  return {}
+ return Tower.story_encounter(training_story_step,Champions.level_for(int(entry.xp)))
 
 func training_recipes() -> Array:
  var entry: Dictionary = training_entry()
@@ -512,6 +523,24 @@ func show_training_setup() -> void:
  line(root,"%s | %s | %d cartas" % [Champions.CLASS_NAMES[entry["class"]],"Rascunho nao salvo" if training_from_draft else "Baralho salvo",training_deck.size()],20)
  line(root,"Nenhum custo, XP, ouro, missao ou progresso de campanha. O baralho original permanece intacto.",18)
  var body: VBoxContainer = menu_panel(root,Color("82b9ae"))
+ if training_story_step>=0:
+  var encounter: Dictionary = training_story_enemy(entry)
+  if encounter.is_empty():
+   exit_training()
+   return
+  line(body,"TREINO DO CONFRONTO %d" % (training_story_step+1),24)
+  line(body,str(encounter.name),22)
+  var encounter_preview: Dictionary = Tower.public_preview(encounter)
+  line(body,"Vida inicial: %d HP" % int(encounter_preview.hp),18)
+  line(body,str(encounter_preview.tip),17)
+  if not encounter.power.is_empty():
+   line(body,Campaign.power_description(encounter.power),18)
+  line(body,"Mesmo adversário e regras da campanha. Mão aleatória, sem recompensas.",17)
+  var story_buttons = HBoxContainer.new()
+  root.add_child(story_buttons)
+  action(story_buttons,"Iniciar treino",begin_training)
+  action(story_buttons,"Voltar ao confronto",exit_training)
+  return
  line(body,"Adversario",20)
  var opponent = OptionButton.new()
  opponent.name = "TrainingOpponent"
@@ -559,15 +588,15 @@ func show_training_setup() -> void:
 
 func select_training_opponent(index: int) -> void:
  var classes: Array = Catalog.DECKS.keys()
- if screen_mode=="training_setup" and index>=0 and index<classes.size():
+ if training_story_step<0 and screen_mode=="training_setup" and index>=0 and index<classes.size():
   training_opponent = str(classes[index])
 
 func select_training_style(index: int) -> void:
- if screen_mode=="training_setup" and index>=0 and index<Training.STYLES.size():
+ if training_story_step<0 and screen_mode=="training_setup" and index>=0 and index<Training.STYLES.size():
   training_style = str(Training.STYLES[index])
 
 func select_training_recipe(index: int) -> void:
- if screen_mode!="training_setup" or index<0 or index>training_recipes().size():
+ if training_story_step>=0 or screen_mode!="training_setup" or index<0 or index>training_recipes().size():
   return
  training_recipe_index = index
  show_training_setup()
@@ -581,12 +610,21 @@ func begin_training() -> void:
  if entry.is_empty() or not Catalog.valid_deck(training_deck,entry["class"],profile.data.collection) or not Catalog.DECKS.has(training_opponent):
   exit_training()
   return
- var choices: Array = training_recipes()
+ var story_practice: bool = training_story_step>=0
+ var encounter: Dictionary = training_story_enemy(entry) if story_practice else {}
+ if story_practice and encounter.is_empty():
+  exit_training()
+  return
+ var choices: Array = [] if story_practice else training_recipes()
  if training_recipe_index<0 or training_recipe_index>choices.size():
   return
  var recipe: Dictionary = {} if training_recipe_index==0 else choices[training_recipe_index-1]
+ var enemy_deck: Array = encounter.deck if story_practice else Catalog.initial_deck(training_opponent,Catalog.new_account_collection())
+ var enemy_hp: int = int(encounter.hp) if story_practice else int(Champions.BASE_HP[training_opponent])
+ var enemy_attrs: Dictionary = encounter.attributes if story_practice else {}
+ var power: Dictionary = encounter.power if story_practice else {}
  var trial = DuelEngine.new()
- if not trial.setup(training_deck,Catalog.initial_deck(training_opponent,Catalog.new_account_collection()),training_seed,int(Champions.BASE_HP[entry["class"]]),int(Champions.BASE_HP[training_opponent]),entry.attributes,{},{}):
+ if not trial.setup(training_deck,enemy_deck,training_seed,int(Champions.BASE_HP[entry["class"]]),enemy_hp,entry.attributes,enemy_attrs,power):
   return
  if not Training.prepare(trial,recipe):
   return
@@ -596,14 +634,20 @@ func begin_training() -> void:
  selected_slot = training_slot
  selected_identity = training_identity
  champion = str(entry["class"])
- rival = training_opponent
- rival_name = str(Champions.CLASS_NAMES[rival])
- rival_style = training_style
- rival_hint = "Treinamento"
+ rival = str(encounter["class"]) if story_practice else training_opponent
+ rival_name = str(encounter.name) if story_practice else str(Champions.CLASS_NAMES[rival])
+ rival_style = str(encounter.style) if story_practice else training_style
+ rival_hint = str(encounter.hint) if story_practice else "Treinamento"
  tower_number = 0
  tower_floor = 0
  tower_route.clear()
  campaign_index = 0
+ if story_practice:
+  campaign_index = training_story_step
+  tower_number = Campaign.chapter(campaign_index)
+  tower_floor = Campaign.floor_index(campaign_index)
+  tower_route = Campaign.route(tower_number)
+  tower_level = Champions.level_for(int(entry.xp))
  challenge_active = false
  challenge_valid = false
  campaign_replay = false
@@ -623,6 +667,8 @@ func begin_training() -> void:
  if is_instance_valid(hand_scroll):
   hand_scroll.scroll_horizontal = 0
  status = "Treino livre. Nenhuma recompensa ou penalidade." if recipe.is_empty() else "Exercicio: "+str(recipe.card.name)+". Abra uma das duas primeiras cartas para fundir."
+ if story_practice:
+  status = "Treino do confronto. Nenhuma recompensa ou progresso."
  render()
 
 func restart_training(new_seed: bool = false) -> void:
@@ -639,12 +685,16 @@ func exit_training() -> void:
  if playback_busy:
   return
  var restore_draft: bool = training_from_draft and editor_slot==training_slot and editor_identity==training_identity and not training_entry().is_empty()
+ var restore_story: bool = training_story_step>=0
+ training_story_step = -1
  training_active = false
  training_from_draft = false
  training_slot = -1
  training_identity = ""
  training_deck.clear()
- if restore_draft:
+ if restore_story:
+  return_from_preparation()
+ elif restore_draft:
   show_deck_editor()
  else:
   show_selection()
@@ -689,7 +739,7 @@ func start_challenge(slot: int) -> void:
 # Keep the exact encounter, including replay/challenge and the story recap,
 # while the player voluntarily edits the deck or visits the card shop.
 func open_story_preparation(destination: String) -> void:
- if screen_mode!="story" or training_active or not profile.readable or destination not in ["editor","shop"]:
+ if screen_mode!="story" or training_active or not profile.readable or destination not in ["editor","shop","training"]:
   return
  if selected_slot<0 or selected_slot>=profile.data.slots.size() or campaign_index<0 or campaign_index>=Campaign.TOTAL:
   return
@@ -699,8 +749,21 @@ func open_story_preparation(destination: String) -> void:
  preparation_context = {"slot":selected_slot,"identity":selected_identity,"checkpoint":int(profile.data.campaign_step),"step":campaign_index,"replay":campaign_replay,"challenge":challenge_active,"challenge_valid":challenge_valid,"transition":story_transition}
  if destination=="editor":
   open_deck_editor(selected_slot)
- else:
+ elif destination=="shop":
   show_shop()
+ else:
+  if not Catalog.valid_deck(entry.deck,entry["class"],profile.data.collection):
+   preparation_context.clear()
+   return
+  training_story_step = campaign_index
+  training_slot = selected_slot
+  training_identity = selected_identity
+  training_from_draft = false
+  training_deck = entry.deck.duplicate()
+  training_opponent = "mage"
+  training_recipe_index = 0
+  training_seed = int(randi())
+  show_training_setup()
 
 func return_from_preparation() -> void:
  var context: Dictionary = preparation_context.duplicate(true)
@@ -849,6 +912,8 @@ func render() -> void:
    heading += " | "+str(visual.rank)
   if challenge_active:
    heading += " | Desafio "+("ativo" if challenge_valid else "falhou")
+  if training_active:
+   heading = "TREINO | "+heading
  var title_label: Label = inline_line(header,heading,16,true)
  title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  if challenge_active:
@@ -3256,7 +3321,13 @@ func show_story() -> void:
  edit_button.name = "StoryPrepareDeck"
  var shop_button: Button = action(controls,"Loja de cartas",open_story_preparation.bind("shop"),not profile.readable)
  shop_button.name = "StoryPrepareShop"
+ var practice_button: Button = action(controls,"Treinar confronto",open_story_preparation.bind("training"),not profile.readable)
+ practice_button.name = "StoryPractice"
  action(controls,"Voltar aos campeoes",show_selection)
+ for button in controls.get_children():
+  if button is Button:
+   button.clip_text = true
+   button.add_theme_font_size_override("font_size",16)
 
 func position_story_actors(stage: Control,actors: Array[AnimatedSprite2D]) -> void:
  if actors.size()!=2:
